@@ -1,3 +1,6 @@
+import { Group } from 'three';
+import { schedule } from './VillageSchedule.js';
+import { villageProp } from './VillageProps.js';
 import { detail } from './Art.js';
 
 const ink = 0x23243a,
@@ -7,24 +10,29 @@ const ink = 0x23243a,
 const skin = [0xe79c62, 0x96523a, 0xffc394, 0xba7045];
 const hair = [0x4c2a25, 0x292035, 0xb44929, 0xffdfaa, 0xc9d0dd];
 
-// Local station coordinates keep attendants with their counters when the map changes.
+// Coat, complexion, hair and hat.
 const cast = {
-  shop: [1.97, 0, 0.57, -0.68, 0xcd3053, 3, 1, 'turban'],
-  bank: [-1.46, 0, 0.33, 0.65, 0x234579, 0, 4, 'cap'],
-  thieving: [1.42, 0, 0.61, -0.72, 0x613697, 2, 1, 'hood'],
-  fishing: [-20.4, 0.52, 18.54, -1.25, 0x156191, 1, 4, 'knit'],
-  cooking: [1.42, 0, -0.51, -0.82, 0xc4492a, 3, 0, 'chef'],
-  smithing: [1.61, 0, 0.4, -0.65, 0x485577, 1, 2, 'goggles'],
-  crafting: [1.41, 0, -0.22, -0.78, 0x17776e, 2, 2, 'bun'],
-  farming: [-1.71, 0, 4.43, -0.75, 0x3a8247, 0, 2, 'straw'],
-  herblore: [1.41, 0, -0.38, -0.56, 0x196049, 1, 3, 'witch'],
-  astrology: [-2.55, 0, 0.61, 0.79, 0x493f9d, 3, 4, 'witch'],
-  prayer: [2.54, 0, 0.27, -0.53, 0x387f9f, 0, 3, 'hood'],
-  township: [-4.89, 0, 0.48, 0.68, 0x823637, 2, 0, 'cap'],
-  agility: [-1.59, 0, 0.74, 0.77, 0x2f8d87, 1, 1, 'bun'],
+  firemaking: [0xb4401e, 0, 4, 'knit'],
+  fletching: [0x357341, 3, 3, 'cap'],
+  runecrafting: [0x2750a2, 1, 4, 'hood'],
+  summoning: [0x99347e, 2, 0, 'witch'],
+  combat: [0x9c2538, 1, 1, 'cap'],
+  shop: [0xcd3053, 3, 1, 'turban'],
+  bank: [0x234579, 0, 4, 'cap'],
+  thieving: [0x613697, 2, 1, 'hood'],
+  fishing: [0x156191, 1, 4, 'knit'],
+  cooking: [0xc4492a, 3, 0, 'chef'],
+  smithing: [0x485577, 1, 2, 'goggles'],
+  crafting: [0x17776e, 2, 2, 'bun'],
+  farming: [0x3a8247, 0, 2, 'straw'],
+  herblore: [0x196049, 1, 3, 'witch'],
+  astrology: [0x493f9d, 3, 4, 'witch'],
+  prayer: [0x387f9f, 0, 3, 'hood'],
+  township: [0x823637, 2, 0, 'cap'],
+  agility: [0x2f8d87, 1, 1, 'bun'],
 };
 
-function attendant(body, arms, add, coat, face, locks, hat) {
+function attendant(body, arms, legs, knees, add, coat, face, locks, hat) {
   const disc = (c, y, w, h) => add('drum', c, 0, y, 0, w, h, w);
   const apron = hat === 'chef' || hat === 'goggles';
   const trim = hat === 'chef' ? cream : gold;
@@ -38,9 +46,10 @@ function attendant(body, arms, add, coat, face, locks, hat) {
   body('gem', trim, 0, 1.26, 0.317, 0.17, 0.24, 0.08);
   for (const s of [-1, 1]) {
     const reach = s < 0 ? 0.08 : 0.24;
-    body('drum', ink, s * 0.16, 0.45, 0, 0.265, 0.56, 0.29);
-    body('stone', leather, s * 0.16, 0.145, 0.05, 0.32, 0.31, 0.45);
-    body('drum', leather, s * 0.16, 0.27, 0, 0.31, 0.1, 0.32);
+    legs[s]('drum', ink, s * 0.16, 0.49, 0, 0.265, 0.39, 0.29);
+    knees[s]('stone', ink, s * 0.16, 0.33, 0, 0.27, 0.26, 0.29);
+    knees[s]('stone', leather, s * 0.16, 0.145, 0.05, 0.32, 0.31, 0.45);
+    knees[s]('drum', leather, s * 0.16, 0.27, 0, 0.31, 0.1, 0.32);
     arms[s]('stone', coat, s * 0.36, 1.15, 0, 0.3, 0.42, 0.36, s * 0.3);
     arms[s]('drum', coat, s * 0.425, 0.96, reach / 2, 0.22, 0.35, 0.23, 0, 0, -reach * 2.5);
     arms[s]('drum', trim, s * 0.425, 0.85, reach, 0.23, 0.075, 0.24);
@@ -93,59 +102,67 @@ function attendant(body, arms, add, coat, face, locks, hat) {
   }
 }
 
+function build(station, meta) {
+  const skill = meta.skill;
+  const [coat, complexion, style, hat] = cast[skill];
+  const root = new Group(),
+    hips = new Group();
+  root.name = skill + ' attendant';
+  root.position.y = skill === 'fishing' ? 0.52 : 0;
+  station.add(root);
+  root.add(hips);
+  hips.name = 'hips';
+  const rig = { root, hips };
+  const parts = {};
+  const collect =
+    (key) =>
+    (...args) =>
+      (parts[key] ??= []).push(args);
+  const pair = (suffix) => ({ '-1': collect('left' + suffix), 1: collect('right' + suffix) });
+  attendant(
+    collect('torso'),
+    pair(''),
+    pair('Leg'),
+    pair('Knee'),
+    collect('head'),
+    coat,
+    skin[complexion],
+    hair[style],
+    hat,
+  );
+
+  function joint(parent, key, x, y, px = 0, py = 0.62) {
+    const mesh = detail(parent, (add) => parts[key].forEach((args) => add(...args)));
+    mesh.geometry.translate(-x, -y, 0);
+    mesh.position.set(x - px, y - py, 0);
+    mesh.name = key;
+    mesh.userData.interact = meta;
+    rig[key] = mesh;
+    return mesh;
+  }
+  const torso = joint(hips, 'torso', 0, 0.62);
+  joint(torso, 'head', 0, 1.32);
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    joint(torso, side, sign * 0.36, 1.16);
+    const x = sign * 0.16;
+    const thigh = joint(hips, side + 'Leg', x, 0.62);
+    joint(thigh, side + 'Knee', x, 0.33, x);
+  }
+  villageProp(skill, rig.right);
+  return rig;
+}
+
 export function villagers(scene) {
-  const rigs = [];
+  const routines = [];
   for (const station of scene.children) {
     const meta = station.children.find((c) => c.userData.interact?.kind === 'zone')?.userData.interact;
     if (!meta || !cast[meta.skill]) continue;
-    const [x, y, z, yaw, coat, complexion, style, hat] = cast[meta.skill];
-    const model = detail(station, (body) => {
-      const parts = { head: [], left: [], right: [] };
-      const collect =
-        (part) =>
-        (...args) =>
-          parts[part].push(args);
-      attendant(
-        body,
-        { '-1': collect('left'), 1: collect('right') },
-        collect('head'),
-        coat,
-        skin[complexion],
-        hair[style],
-        hat,
-      );
-      const rig = { phase: rigs.length * 2.4 };
-      for (const [name, shapes] of Object.entries(parts)) {
-        const joint = detail(station, (add) => shapes.forEach((args) => add(...args)));
-        joint.position.set(
-          name === 'head' ? 0 : name === 'left' ? -0.36 : 0.36,
-          name === 'head' ? 1.32 : 1.16,
-          0,
-        );
-        joint.geometry.translate(-joint.position.x, -joint.position.y, 0);
-        joint.userData.interact = meta;
-        joint.name = name;
-        rig[name] = joint;
-      }
-      rigs.push(rig);
-    });
-    const { head, left, right } = rigs.at(-1);
-    model.add(head, left, right);
-    model.position.set(x, y, z);
-    model.rotation.y = yaw;
-    model.userData.interact = meta;
-    model.name = meta.skill + ' attendant';
+    routines.push(schedule(build(station, meta), meta.skill, routines.length));
   }
-  return (t) => {
-    for (const { head, left, right, phase } of rigs) {
-      const sway = Math.sin(t * 1.8 + phase);
-      const greeting = Math.max(0, Math.sin(t * 0.73 + phase)) ** 6;
-      head.rotation.y = 0.32 * Math.sin(t * 0.84 + phase);
-      head.rotation.x = 0.075 * sway + 0.17 * greeting;
-      head.rotation.z = 0.065 * Math.cos(t + phase);
-      left.rotation.x = -0.12 + 0.15 * sway;
-      right.rotation.x = -0.17 - greeting * 1.35;
-      right.rotation.z = 0.09 + greeting * (0.78 + 0.24 * Math.sin(8 * t + phase));
-    }
+  const update = (t) => {
+    for (const routine of routines) routine(t);
   };
+  update(0);
+  return update;
 }
