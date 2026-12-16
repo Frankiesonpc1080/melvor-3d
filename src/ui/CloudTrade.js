@@ -47,6 +47,8 @@ export async function pollCloudTrade(ui) {
   if (!c || ui.checkingTrade || !client || c.owner !== client.owner || c.slot !== client.slot) return;
   ui.checkingTrade = true;
   try {
+    await client.ensureFresh?.();
+    if(game.state.tradeEscrow !== hold || ui.cloudClient() !== client)return;
     const result = await client.request('/rest/v1/rpc/island_trade', 'POST', {
       tx: hold.tradeId,
       own_slot: c.slot,

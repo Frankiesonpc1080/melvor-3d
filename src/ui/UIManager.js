@@ -225,11 +225,20 @@ export class UIManager {
       });
     }
 
+    const chatLayout = window.matchMedia('(max-width: 920px)');
+    const restoreChat = () => {
+      let preference;
+      try { preference = localStorage.getItem('isle-chat-hidden'); } catch {}
+      this.setOsrsChatCollapsed(preference == null ? chatLayout.matches : preference === 'yes');
+    };
+    restoreChat();
+    chatLayout.addEventListener('change', restoreChat);
     if (this.osrsTabsEl) {
       this.osrsTabsEl.addEventListener('click', (e) => {
         const toggleBtn = e.target.closest('#osrs-chat-toggle');
         if (toggleBtn) {
           this.setOsrsChatCollapsed(!this.osrsChatCollapsed);
+          try { localStorage.setItem('isle-chat-hidden', this.osrsChatCollapsed ? 'yes' : 'no'); } catch {}
           return;
         }
         const tabBtn = e.target.closest('[data-osrs-tab]');
@@ -1026,13 +1035,18 @@ export class UIManager {
     if (this.osrsChatEl) this.osrsChatEl.classList.toggle('collapsed', this.osrsChatCollapsed);
     document.body.classList.toggle('osrs-chat-collapsed', this.osrsChatCollapsed);
     if (this.osrsToggleEl) {
-      this.osrsToggleEl.textContent = this.osrsChatCollapsed ? 'Show' : 'Hide';
+      this.osrsToggleEl.textContent = this.osrsChatCollapsed ? 'Chat' : 'Hide';
+      if (!collapsed) {
+        this.osrsToggleEl.classList.remove('unread');
+        this.osrsMsgsEl.scrollTop = this.osrsMsgsEl.scrollHeight;
+      }
       this.osrsToggleEl.setAttribute('aria-expanded', String(!this.osrsChatCollapsed));
     }
   }
 
   clearOsrsChat() {
     this.osrsChatFeed = [];
+    this.osrsToggleEl?.classList.remove('unread');
     this.renderOsrsChat();
   }
 
@@ -1046,6 +1060,7 @@ export class UIManager {
   pushOsrsMessage({ channel = 'game', name = '', text = '', isAdmin = false, isSelf = false } = {}) {
     const clean = String(text || '').trim();
     if (!clean) return;
+    if (this.osrsChatCollapsed && !isSelf && channel !== 'game') this.osrsToggleEl?.classList.add('unread');
     this.osrsChatFeed.push({
       channel,
       name: String(name || ''),
@@ -2774,11 +2789,17 @@ export class UIManager {
     this.showToast(text, ok ? 'levelup' : 'warn');
   }
 
+  pendingTradeMessage() {
+    const hold=this.game.state.tradeEscrow;
+    return hold.cloud ? 'Trade pending. Cloud settlement resumes automatically when connected.' :
+      'Reconnect with '+hold.partner+' to settle the previous trade.';
+  }
+
   initiateTrade(peerId) {
     if (!this.mp) return;
     const partner = this.tradePartner(peerId);
     if (!this.game.saveKey || !partner || partner === this.auth?.currentAccount?.usernameLower) return this.showToast('Waiting for player details.', 'warn');
-    if (this.game.state.tradeEscrow) return this.showToast('Reconnect with '+this.game.state.tradeEscrow.partner+' to settle the previous trade.', 'warn');
+    if (this.game.state.tradeEscrow) return this.showToast(this.pendingTradeMessage(), 'warn');
     if (this.tradeSession || this.incomingTrade) {
       this.showToast('Finish or cancel your current trade first.', 'warn');
       return;
@@ -2876,7 +2897,7 @@ export class UIManager {
     }
     this.tradeSession = null;
     this.closeModal();
-    if (this.game.state.tradeEscrow) this.showToast('Trade settling. Reconnect with your partner if interrupted.', 'info');
+    if (this.game.state.tradeEscrow) this.showToast(this.pendingTradeMessage(), 'info');
   }
 
   pushTradeOfferUpdate() {
@@ -3143,7 +3164,7 @@ export class UIManager {
     if (this.tradeSession && this.tradeSession.peerId === peerId) {
       this.tradeSession = null;
       this.closeModal();
-      this.showToast(this.game.state.tradeEscrow ? 'Trade pending. Reconnect with your partner to settle it.' : 'Trade cancelled: player disconnected.', 'warn');
+      this.showToast(this.game.state.tradeEscrow ? this.pendingTradeMessage() : 'Trade cancelled: player disconnected.', 'warn');
     }
     if (this.incomingTrade && this.incomingTrade.peerId === peerId) {
       this.incomingTrade = null;

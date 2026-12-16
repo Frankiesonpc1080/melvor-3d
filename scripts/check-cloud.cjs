@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
  try {
   let row,profile,verified=false;
   const errors=[];
+  let dropResponse=false;
   async function device(){
     const p=await b.newPage({viewport:{width:1360,height:850}});
     p.on('pageerror',e=>errors.push(e.message));
@@ -46,6 +47,7 @@ const assert=require('node:assert/strict');
       if(req.method()==='PATCH' && u.searchParams.get('revision')!=='eq.'+row.revision)
         return route.fulfill({json:[]});
       row={slot:req.postDataJSON().slot||row?.slot,payload:req.postDataJSON().payload,revision:(row?.revision||0)+1,updated_at:new Date().toISOString()};
+      if(dropResponse){dropResponse=false;return route.abort()}
       await route.fulfill({json:[row]});
     });
     await p.goto(process.argv[2]||'http://127.0.0.1:8129/');
@@ -122,6 +124,10 @@ const assert=require('node:assert/strict');
   await q.click('#btn-auth-login');
   await q.waitForSelector('#auth-overlay',{state:'hidden'});
   assert.equal(await q.evaluate(()=>game.state.gp),472);
+  dropResponse=true;
+  await q.evaluate(async()=>{game.state.gp=490;await ui.flushCloud()});
+  assert.equal(row.payload.gp,490);
+  assert.ok(await q.evaluate(()=>!!ui.cloudClient()));
   await q.evaluate(async()=>{game.state.gp=501;await ui.flushCloud()});
   await p.evaluate(()=>ui.flushCloud());
   assert.equal(row.payload.gp,501);

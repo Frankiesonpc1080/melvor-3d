@@ -35,11 +35,11 @@
   <link rel="stylesheet" href="./cozy-panels.css?v=20261216aa" />
   <link rel="stylesheet" href="./cozy-overlays.css?v=20261216ah" />
   <link rel="stylesheet" href="./village.css?v=20261216aa" />
-  <link rel="stylesheet" href="./isle.css?v=20261216ar" />
+  <link rel="stylesheet" href="./isle.css?v=20261216au" />
   <script type="importmap">
     {
       "imports": {
-        "./src/state/Cloud.js": "./src/state/Cloud.js?v=20261216ao",
+        "./src/state/Cloud.js": "./src/state/Cloud.js?v=20261216au",
         "./src/state/SaveStore.js": "./src/state/SaveStore.js?v=20261216ah",
         "./src/ui/DisplaySettings.js": "./src/ui/DisplaySettings.js?v=20261216ah",
         "./src/ui/Green.js": "./src/ui/Green.js?v=20261216ah",
@@ -48,7 +48,7 @@
         "./src/ui/JournalPlus.js": "./src/ui/JournalPlus.js?v=20261216ah",
         "./src/ui/SaveHealth.js": "./src/ui/SaveHealth.js?v=20261216ah",
         "./src/ui/TradeLedger.js": "./src/ui/TradeLedger.js?v=20261216ah",
-        "./src/ui/CloudTrade.js": "./src/ui/CloudTrade.js?v=20261216ah",
+        "./src/ui/CloudTrade.js": "./src/ui/CloudTrade.js?v=20261216au",
         "./src/ui/IconRenderer.js": "./src/ui/IconRenderer.js?v=20261216af",
         "./src/data/VillageDialogue.js": "./src/data/VillageDialogue.js?v=20261216aa",
         "./src/scene/VillageChat.js": "./src/scene/VillageChat.js?v=20261216aa",
@@ -174,10 +174,10 @@
         "./src/ui/Social.js": "./src/ui/Social.js?v=20261216ae",
         "three": "./vendor/three/three.module.js",
         "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
-        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216ar",
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216au",
         "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216ar",
         "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216ah",
-        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216at",
+        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216au",
         "./src/state/gameState.js": "./src/state/gameState.js?v=20261216ah",
         "./src/state/authManager.js": "./src/state/authManager.js?v=20261216ao"
       }
@@ -282,7 +282,7 @@
           <div id="osrs-chat-messages" class="osrs-chat-messages" role="log" aria-live="polite"></div>
           <form id="osrs-chat-form" class="osrs-input-row" onsubmit="return false">
             <span id="osrs-chat-prompt" class="osrs-prompt">Hero:</span>
-            <input id="osrs-chat-input" class="osrs-input" type="text" maxlength="140" autocomplete="off" placeholder="*" aria-label="Chat message" />
+            <input id="osrs-chat-input" class="osrs-input" type="text" maxlength="140" autocomplete="off" placeholder="Say hello…" enterkeyhint="send" aria-label="Chat message" />
           </form>
         </div>
         <div id="osrs-chat-tabs" class="osrs-chat-tabs" role="tablist" aria-label="Chat channels">
@@ -290,7 +290,7 @@
           <button type="button" class="osrs-tab" data-osrs-tab="game" role="tab" aria-selected="false"><span>Game</span><small>On</small></button>
           <button type="button" class="osrs-tab" data-osrs-tab="public" role="tab" aria-selected="false"><span>Public</span><small>On</small></button>
           <button type="button" class="osrs-tab" data-osrs-tab="trade" role="tab" aria-selected="false"><span>Trade</span><small>On</small></button>
-          <button type="button" id="osrs-chat-toggle" class="osrs-tab osrs-tab-red" aria-expanded="true" title="Hide / Show chatbox">Hide</button>
+          <button type="button" id="osrs-chat-toggle" aria-controls="osrs-chat-body" class="osrs-tab osrs-tab-red" aria-expanded="true" title="Hide / Show chatbox">Hide</button>
         </div>
       </div>
     </div>
@@ -521,6 +521,6 @@
       window.addEventListener('load',()=>clearTimeout(watchdog),{once:true});
     })();
   </script>
-  <script id="game-entry" type="module" src="./src/main.js?v=20261216as"></script>
+  <script id="game-entry" type="module" src="./src/main.js?v=20261216au"></script>
 </body>
 </html>

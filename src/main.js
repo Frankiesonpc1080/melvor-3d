@@ -424,8 +424,6 @@ mp.on('chat_message', (msg) => {
   });
   if (ui.currentView === 'multiplayer') {
     ui.updateMultiplayerLists();
-  } else if (!msg.isSelf && ui.osrsChatCollapsed) {
-    ui.showToast(`${msg.name}: ${msg.text}`, 'info');
   }
 });
 

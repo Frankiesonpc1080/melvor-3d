@@ -105,13 +105,21 @@ const assert = require('node:assert/strict');
       if (await p.evaluate(()=>document.body.classList.contains('panel-collapsed')))
         await p.click('#panel-collapse-btn');
       if (width < 700) assert.equal(await p.isVisible('#osrs-chat'),false);
-      else await p.click('[data-osrs-tab="public"]');
+      else {
+        if (await p.isVisible('#osrs-chat.collapsed')) await p.click('#osrs-chat-toggle');
+        await p.click('[data-osrs-tab="public"]');
+      }
       await p.click('#panel-collapse-btn');
+      if (await p.isVisible('#osrs-chat.collapsed')) await p.click('#osrs-chat-toggle');
       for (const channel of ['all','trade','public']) {
         const tab=p.locator('[data-osrs-tab="'+channel+'"]');
         await tab.click({timeout:3000});
         assert.equal(await tab.getAttribute('aria-selected'),'true');
       }
+      await p.click('#osrs-chat-toggle');
+      assert.equal(await p.isVisible('#osrs-chat-body'),false);
+      assert.ok((await p.locator('#osrs-chat').boundingBox()).width<110);
+      assert.equal(await p.evaluate(()=>localStorage.getItem('isle-chat-hidden')),'yes');
     }
     assert.deepEqual(errors, []);
     console.log({ boot: true, login: true, views: views.length, layouts: 5, search: true });

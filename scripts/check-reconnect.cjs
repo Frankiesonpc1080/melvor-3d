@@ -32,12 +32,21 @@ const assert=require('node:assert/strict');
       mp.sendChat('old room');
       mp.setRoom('garden');
       sockets[2].accept();
+      sockets[2].close();
+      await new Promise(resolve=>setTimeout(resolve,800));
+      sockets[3].close(); // primary retry fails
+      await new Promise(resolve=>setTimeout(resolve,2800));
+      sockets[4].accept();
+      await new Promise(resolve=>setTimeout(resolve,4300));
+      sockets[5].accept();
+      const restored=sockets[4].url!==sockets[0].url && sockets[5].url===sockets[0].url &&
+        mp.mqtt.ws===sockets[5] && sockets[4].readyState===3;
       mp.disconnect();
       return [sockets[0].url===sockets[1].url,
         sockets[1].sent.filter(x=>x.includes('queued once')).length,
-        sockets[2].sent.some(x=>x.includes('old room'))];
+        sockets[2].sent.some(x=>x.includes('old room')),restored];
     });
-    assert.deepEqual(result,[true,1,false]);
-    console.log('Startup retry, same broker reconnect, queued delivery and room isolation passed');
+    assert.deepEqual(result,[true,1,false,true]);
+    console.log('Startup retry, same broker reconnect, queued delivery room isolation and fallback recovery passed');
   } finally {await b.close()}
 })();

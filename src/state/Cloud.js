@@ -21,6 +21,7 @@ export class CloudSlot {
       keepalive: typeof document !== 'undefined' && document.hidden && !!json && new Blob([json]).size < 60000
     });
     if (!res.ok) {
+      if(res.status>=500 || res.status===408) throw Object.assign(Error('Cloud temporarily unavailable.'),{retryable:true});
       const errBody = await res.json().catch(()=>({}));
       const code = errBody.error_code || errBody.code;
       const detail = errBody.msg || errBody.error_description || '';
@@ -96,9 +97,19 @@ export class CloudSlot {
   async write(payload) {
     if (!this.token || this.revision === undefined) throw Error('Sign in first.');
     await this.ensureFresh();
+    // A lost PATCH response does not tell us whether the server applied the save.
+    // Advance only for our own immediately preceding write, never a trade or another device.
+    if (this.unansweredWrite && this.revision) {
+      const [saved]=await this.request(this.path,'GET');
+      if(saved?.revision===this.revision+1 && saved.payload.cloudWriteId===this.unansweredWrite)
+        this.revision=saved.revision;
+    }
+    this.unansweredWrite=crypto.randomUUID();
+    payload.cloudWriteId=this.unansweredWrite;
     const [row] = this.revision
       ? await this.request(this.path+'&revision=eq.'+this.revision,'PATCH',{payload})
       : await this.request('/rest/v1/island_saves','POST',{slot:this.slot,payload});
+    this.unansweredWrite=null;
     if (!row) throw Error('Cloud save changed on another device. Reconnect to compare saves.');
     this.revision=row.revision;
     return row;
@@ -142,11 +153,16 @@ export function cloudSaves(game,ui) {
       const row=await session.write(payload);
       if (client!==session) return;
       latest=row;
+      if(session.deviceKey.startsWith('island-cloud:'))localStorage.setItem(session.deviceKey+':revision',String(row.revision));
       enabled=true;
       status('Cloud saved · '+new Date(row.updated_at).toLocaleString());
       return true;
     } catch(e) {
       if(client!==session)return;
+      if(enabled && (e.retryable || e.name==='TimeoutError' || e.name==='TypeError')){
+        status('Saved on this device. Retrying cloud sync when connected.');
+        return false;
+      }
       enabled=false;
       status(e.message);
       ui.showToast('Cloud sync paused. '+e.message,'warn');
@@ -171,6 +187,10 @@ export function cloudSaves(game,ui) {
   const sync=()=>{if(enabled && !game.state.tradeEscrow) return upload()};
   setInterval(()=>{if(!document.hidden)sync()},30000);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});
+  window.addEventListener('online',()=>{
+    if(game.state.tradeEscrow?.cloud)ui.retryTrade();
+    else sync();
+  });
   ui.flushCloud=sync;
   ui.saveNow=async()=>{
     if (!enabled || game.state.tradeEscrow) {
@@ -243,11 +263,20 @@ export function cloudSaves(game,ui) {
     next.deviceKey='island-cloud:'+next.owner+':'+clean;
     const raw=localStorage.getItem(next.deviceKey);
     const local=raw && parseSave(raw);
-    if(!local?.tradeEscrow && (!local || local.lastSavedAt<=data.lastSavedAt ||
-        confirm('This device has a newer backup. Restore the older cloud save? Cancel keeps this device’s progress.'))){
+    // A device clock or beforeunload save can be newer than a completed trade.
+    // Only resume local progress automatically when the server revision still matches.
+    const revisionKey=next.deviceKey+':revision';
+    const known=Number(localStorage.getItem(revisionKey));
+    const pending=local?.tradeEscrow?.cloud;
+    const superseded=pending && row.revision>pending.revision+1;
+    const newerLocal=local && local.lastSavedAt>data.lastSavedAt;
+    const restoreNewRevision = row.revision>known && (known || !newerLocal || local?.tradeEscrow ||
+      confirm('This browser has a newer backup from before revision tracking. Restore the cloud save? Cancel keeps local progress.'));
+    if(superseded || (!local?.tradeEscrow && (!newerLocal || restoreNewRevision))){
       if(raw)localStorage.setItem(next.deviceKey+':backup:0',raw);
       localStorage.setItem(next.deviceKey,JSON.stringify(data));
     }
+    localStorage.setItem(revisionKey,String(row.revision));
     localStorage.setItem('isle-cloud-login','1');
     if(remember && next.refresh){
       localStorage.setItem(sessionKey,next.refresh);

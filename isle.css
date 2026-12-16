@@ -1246,3 +1246,38 @@ body.osrs-chat-collapsed .toast-container {
   .osrs-chat-body { height:90px; }
   body.panel-collapsed #osrs-chat { right:42px; }
 }
+
+/* Keep the island clear until the player asks for chat. */
+#osrs-chat.collapsed { width:fit-content; right:auto; }
+#osrs-chat.collapsed .osrs-chat-tabs { display:block; border:0; padding:0; background:none; box-shadow:none; }
+#osrs-chat.collapsed [data-osrs-tab] { display:none; }
+#osrs-chat.collapsed #osrs-chat-toggle {
+  flex-direction:row; gap:7px; min-height:42px; padding:0 15px;
+  font-size:14px; border-radius:22px; border:1px solid #dbae65;
+  color:#fff2d2; background:#103c38ed; box-shadow:0 3px 8px #22190640;
+}
+#osrs-chat-toggle.unread::after {
+  content:''; width:8px; height:8px; background:#ffc760; border-radius:50%;
+}
+@media(max-width:920px) {
+  #osrs-chat { max-width:380px; bottom:max(12px,env(safe-area-inset-bottom)); }
+  #osrs-chat:not(.collapsed) {
+    background:#113e3bed; border:1px solid #d6ac65; border-radius:15px;
+    overflow:hidden; box-shadow:0 4px 12px #14232240;
+  }
+  #osrs-chat .osrs-chat-body { height:clamp(96px,16dvh,136px); background:none; border:0; outline:none; box-shadow:none; }
+  #osrs-chat .osrs-chat-messages { background:none; font:14px/1.4 system-ui,sans-serif; padding:6px 10px; }
+  #osrs-chat .osrs-sender { color:#ffda8a; }
+  #osrs-chat :is(.osrs-pub-text,.osrs-game-text) { color:#fff9e8; }
+  #osrs-chat .osrs-trade-text { color:#abfadd; }
+  #osrs-chat .osrs-input-row { min-height:34px; background:#fff6df; border:none; margin:0 5px; border-radius:8px; }
+  #osrs-chat .osrs-prompt { display:none; }
+  #osrs-chat .osrs-input { color:#153d39; font-size:16px; }
+  #osrs-chat .osrs-input::placeholder { color:#69563e; }
+  #osrs-chat .osrs-chat-tabs { background:none; padding:4px; border:none; }
+  #osrs-chat .osrs-tab { background:none; border:none; box-shadow:none; color:#fff4d9; font-size:13px; min-height:36px; }
+  #osrs-chat .osrs-tab.active { background:#ffe1a1; color:#153d39; border-radius:8px; }
+  #osrs-chat .osrs-tab small { display:none; }
+  #osrs-chat #osrs-chat-toggle { color:#ffda91; }
+  body.panel-collapsed #osrs-chat.collapsed { bottom:max(10px,env(safe-area-inset-bottom)); }
+}

@@ -197,12 +197,39 @@ class WssMqttClient {
 
   scheduleReconnect(wasLive=false) {
     clearTimeout(this.reconnectTimer);
+    if (this.primaryProbe) {
+      this.reconnectTimer = setTimeout(() => this.openSocket(), 15000);
+      return;
+    }
     // Brokers have independent rooms. Retry a working route before switching.
     if (!wasLive) this.brokerIdx = (this.brokerIdx + 1) % BROKERS.length;
     this.reconnectTimer = setTimeout(() => this.openSocket(), wasLive ? 500 : 2500);
   }
 
+  // Keep the fallback usable while checking whether the main island is reachable.
+  probePrimary(promote) {
+    if (this.brokerIdx === 0 || this.probe || this.probeTimer) return;
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = null;
+      const probe = this.probe = new WssMqttClient(this.onMessage, status => {
+        if (status !== 'connected' || this.disposed || this.probe !== probe) return;
+        this.probe = null;
+        probe.primaryProbe = false;
+        probe.onStatus = this.onStatus;
+        this.dispose();
+        promote(probe);
+        probe.onStatus('connected');
+      });
+      probe.primaryProbe = true;
+      probe.connect(this.topics);
+    }, 4000);
+  }
+
   cleanupSocket() {
+    clearTimeout(this.probeTimer);
+    this.probeTimer = null;
+    this.probe?.dispose();
+    this.probe = null;
     clearTimeout(this.connectTimer);
     clearInterval(this.pingTimer);
     clearTimeout(this.reconnectTimer);
@@ -363,6 +390,7 @@ export class MultiplayerClient {
         this.status = st;
         this.emit('status_changed');
         if (st === 'connected') {
+          this.mqtt.probePrimary(primary=>{this.mqtt=primary});
           if (this.lastPayload) this.broadcastState(this.lastPayload);
           for (const packet of this.pendingChat.splice(0)) {
             if (Date.now()-packet.ts < 12000) this.mqtt.publish(baseTopic+'/chat', JSON.stringify(packet));
