@@ -589,7 +589,7 @@ export class UIManager {
     this.ppEl.textContent = this.game.state.prayerPoints.toLocaleString();
     if (this.brandSubEl) {
       const diff = this.game.getDifficultyConfig();
-      const acct = this.auth?.currentAccount?.username || this.game.state.playerName || 'Guest';
+      const acct = this.game.state.playerName || this.auth?.currentAccount?.username || 'Guest';
       this.brandSubEl.textContent = `${acct} • ${diff.short}`;
       this.brandSubEl.style.color = diff.color;
     }
@@ -2472,7 +2472,7 @@ export class UIManager {
     let chosenDiff = this.game.state.difficulty || 'medium';
     this.modalCardEl.innerHTML = `
       <h2>Reset Account?</h2>
-      <div class="card-meta">Resetting <strong>${this.esc(this.auth?.currentAccount?.username || this.game.state.playerName || 'this account')}</strong> erases all skill levels, bank items, and GP. Pick your new XP rate:</div>
+      <div class="card-meta">Resetting <strong>${this.esc(this.game.state.playerName || this.auth?.currentAccount?.username || 'this account')}</strong> erases all skill levels, bank items, and GP. Pick your new XP rate:</div>
       <div class="combat-controls-row" id="reset-diff-row">
         ${Object.values(DIFFICULTY_MODES).map((d) => `
           <button type="button" class="style-pill ${chosenDiff === d.id ? 'active' : ''}" data-reset-diff="${d.id}">${d.name} (${d.xpMult}×)</button>

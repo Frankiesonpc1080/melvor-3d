@@ -84,8 +84,7 @@ export class CloudSlot {
     this.revision = row?.revision || 0;
     return row;
   }
-  async write(payload) {
-    if (!this.token || this.revision === undefined) throw Error('Sign in first.');
+  async ensureFresh(){
     if (this.expires < Date.now()+60000) {
       const auth = await this.request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:this.refresh});
       this.onRotate?.(this.refresh,auth.refresh_token);
@@ -93,6 +92,10 @@ export class CloudSlot {
       this.refresh=auth.refresh_token;
       this.expires=Date.now()+auth.expires_in*1000;
     }
+  }
+  async write(payload) {
+    if (!this.token || this.revision === undefined) throw Error('Sign in first.');
+    await this.ensureFresh();
     const [row] = this.revision
       ? await this.request(this.path+'&revision=eq.'+this.revision,'PATCH',{payload})
       : await this.request('/rest/v1/island_saves','POST',{slot:this.slot,payload});
@@ -121,7 +124,9 @@ export function cloudSaves(game,ui) {
     status('Disconnected');
   }
   game.on('save_status', e=>{
-    if (e.kind==='logout') { ui.forgetCloud(); disconnect(); }
+    if (e.kind==='logout') {
+      client?.request('/auth/v1/logout?scope=local','POST').catch(()=>{});
+      ui.forgetCloud(); disconnect(); }
     else if (['conflict','error','corrupt'].includes(e.kind)) enabled=false;
   });
   async function upload() {
@@ -147,6 +152,22 @@ export function cloudSaves(game,ui) {
       ui.showToast('Cloud sync paused. '+e.message,'warn');
     } finally {writing=false;}
   }
+  async function checkSession(){
+    const slot=client;
+    if(!slot?.token || document.hidden || writing)return;
+    try{
+      await slot.ensureFresh();
+      const rows=await slot.request('/rest/v1/rpc/island_devices','POST',{sign_out:null});
+      if(client===slot && rows===null){
+        disconnect();
+        ui.closeModal();
+        ui.hooks.onLogout();
+        ui.showAuthError('This session was signed out. Sign in again.');
+      }
+    } catch(e){if(e.expired && client===slot){disconnect();ui.closeModal();ui.hooks.onLogout()}}
+  }
+  setInterval(checkSession,45000);
+  document.addEventListener('visibilitychange',checkSession);
   const sync=()=>{if(enabled && !game.state.tradeEscrow) return upload()};
   setInterval(()=>{if(!document.hidden)sync()},30000);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});
@@ -238,9 +259,25 @@ export function cloudSaves(game,ui) {
   };
   return function mount(parent) {
     if (!cloudProject.url || !cloudProject.key) return;
+    const slot=client;
+    if(slot?.token && slot.deviceKey===game.saveKey){
+      mountAccount(parent,ui,game,slot,()=>client===slot,async name=>{
+        if(!enabled || writing || game.state.tradeEscrow)throw Error('Finish syncing or trading before renaming.');
+        const old=game.state.playerName;
+        game.state.playerName=name;
+        if(!await upload()){
+          game.setPlayerName(old);
+          throw Error('Rename failed. Reconnect cloud saves.');
+        }
+        game.setPlayerName(name);
+        ui.mp.setName(name);
+        ui.renderAll();
+        return 'Character renamed.';
+      });
+    }
     const section=document.createElement('details');
     section.className='extra-tools';
-    section.innerHTML='<summary>Cloud saves</summary><p>Sign in to the same cloud account and character name on each device. Cloud sign-in lasts for this session. Upload enables backups every 30 seconds.</p><input type="email" placeholder="Email" autocomplete="email"><input type="password" placeholder="Cloud password" autocomplete="current-password"><p id="cloud-status" role="status"></p>';
+    section.innerHTML='<summary>Cloud saves</summary><p>Sign in to the same cloud account and character name on each device. Use Remember me on the sign-in screen to stay signed in. Upload enables backups every 30 seconds.</p><input type="email" placeholder="Email" autocomplete="email"><input type="password" placeholder="Cloud password" autocomplete="current-password"><p id="cloud-status" role="status"></p>';
     parent.querySelector('.save-tools').before(section);
     const [email,password]=section.querySelectorAll('input');
     const add=(label,fn)=>{
@@ -276,5 +313,98 @@ export function cloudSaves(game,ui) {
     });
     add('Disconnect',disconnect);
     status(message || 'Not connected');
+  };
+}
+
+function deviceLabel(agent='') {
+  const ua=agent || '';
+  const platform=/iPhone|iPad|Android|Windows|Macintosh|Linux/.exec(ua)?.[0] || 'Unknown device';
+  const browser=/Edg/.test(ua)?'Edge':/Firefox|FxiOS/.test(ua)?'Firefox':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Browser';
+  return browser+' on '+platform;
+}
+
+function mountAccount(parent,ui,game,slot,active,rename){
+  const panel=document.createElement('details');
+  panel.className='extra-tools';
+  panel.id='account-settings';
+  panel.innerHTML=`<summary>Account settings</summary>
+    <p id="account-email"></p>
+    <form id="account-name"><label>Character name<input name="character" required pattern="[a-zA-Z0-9_\\-]{3,16}" maxlength="16"></label>
+      <button class="btn btn-primary">Change character name</button></form>
+    <form id="account-mail"><label>New email<input type="email" name="email" autocomplete="email" required></label>
+      <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+      <button class="btn btn-primary">Change email</button></form>
+    <form id="account-password"><label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+      <label>New password<input type="password" minlength="8" name="password" autocomplete="new-password" required></label>
+      <label>Confirm new password<input type="password" name="repeat" autocomplete="new-password" required></label>
+      <button class="btn btn-primary">Change password</button></form>
+    <p role="status" aria-live="polite"></p>
+    <strong>Signed-in devices</strong><button id="devices-refresh" class="btn">Refresh</button>
+    <div id="device-list"></div>`;
+  parent.querySelector('h2').after(panel);
+  const find=s=>panel.querySelector(s);
+  const status=find('[role=status]');
+  find('[name=character]').value=game.state.playerName;
+  async function run(fn){
+    if(panel.inert || !active())return;
+    panel.inert=true;
+    status.textContent='Working…';
+    try {
+      await slot.ensureFresh();
+      if(active())status.textContent=await fn() || '';
+    } catch(e){status.textContent=e.message}
+    finally{panel.inert=false}
+  }
+  async function devices(sign_out=null){
+    const rows=await slot.request('/rest/v1/rpc/island_devices','POST',{sign_out});
+    const list=find('#device-list');
+    list.replaceChildren();
+    if(!Array.isArray(rows))throw Error('Session ended. Sign in again.');
+    for(const row of rows){
+      const item=document.createElement('p');
+      const label=deviceLabel(row.agent);
+      item.textContent=label+' · Signed in '+new Date(row.started).toLocaleString()+' ';
+      const button=document.createElement('button');
+      button.className='btn';
+      button.textContent=row.current?'Log out here':'Log out';
+      button.onclick=()=>{
+        if(row.current){ui.closeModal();document.getElementById('btn-logout').click();return}
+        if(confirm('Log out '+label+'?'))run(async()=>{await devices(row.id);return 'Device signed out.'});
+      };
+      item.append(button);
+      list.append(item);
+    }
+  }
+  let user;
+  function refresh(){run(async()=>{
+    user=await slot.request('/auth/v1/user','GET');
+    find('#account-email').textContent=user.email;
+    await devices();
+  })}
+  panel.ontoggle=()=>{if(panel.open)refresh()};
+  find('#devices-refresh').onclick=refresh;
+  for(const form of panel.querySelectorAll('form'))form.onsubmit=e=>{
+    e.preventDefault();
+    const data=Object.fromEntries(new FormData(form));
+    run(async()=>{
+      if(data.character)return rename(data.character);
+      if(!user)throw Error('Refresh account details first.');
+      if(data.password && data.password!==data.repeat)throw Error('Passwords do not match.');
+      if(data.email?.toLowerCase()===user.email.toLowerCase())throw Error('Choose a different email.');
+      const proof=new CloudSlot('');
+      const auth=await proof.request('/auth/v1/token?grant_type=password','POST',{email:user.email,password:data.current});
+      proof.token=auth.access_token;
+      try{
+        if(auth.user.id!==slot.owner || !active())throw Error('Sign in again.');
+        const path=data.email ? '/auth/v1/user?redirect_to='+encodeURIComponent('https://frankiesonpc1080.github.io/melvor-3d/') : '/auth/v1/user';
+        await slot.request(path,'PUT',data.email?{email:data.email}:{password:data.password});
+        // Supabase revokes other sessions on a password change.
+        if(data.password)proof.token=null;
+      }finally{
+        if(proof.token)await proof.request('/auth/v1/logout?scope=local','POST').catch(()=>{});
+        form.reset();
+      }
+      return data.email?'Check both inboxes and follow the confirmation links to finish changing your email.':'Password updated.';
+    });
   };
 }

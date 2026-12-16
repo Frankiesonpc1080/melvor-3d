@@ -16,6 +16,12 @@ const assert=require('node:assert/strict');
     });
     await p.route('https://*.supabase.co/**',async route=>{
       const req=route.request(),u=new URL(req.url());
+      if(u.pathname==='/rest/v1/rpc/island_devices'){
+        const rows=[{id:'here',current:true,agent:'Chrome Windows',started:new Date().toISOString()}];
+        if(!req.postDataJSON().sign_out)rows.push({id:'there',current:false,agent:'Safari iPhone',started:new Date().toISOString()});
+        return route.fulfill({json:rows});
+      }
+      if(u.pathname==='/auth/v1/user' && req.method()==='GET')return route.fulfill({json:{id:'fake',email:'tester@example.invalid'}});
       if(u.pathname==='/auth/v1/signup'){
         profile=req.postDataJSON().data;
         return route.fulfill({json:{id:'fake'}});
@@ -123,7 +129,19 @@ const assert=require('node:assert/strict');
   await q.reload();
   await q.waitForFunction(()=>!!window.ui?.cloudClient());
   assert.equal(await q.evaluate(()=>game.state.gp),501);
-  await q.click('#btn-logout');
+  await q.click('#btn-settings');
+  await q.click('#account-settings summary');
+  await q.waitForSelector('#device-list button');
+  assert.equal(await q.locator('#device-list button').count(),2);
+  q.once('dialog',d=>d.accept());
+  await q.locator('#device-list button').last().click();
+  await q.waitForFunction(()=>document.querySelectorAll('#device-list button').length===1);
+  await q.fill('#account-name input','NewJuniper');
+  await q.click('#account-name button');
+  await q.waitForFunction(()=>game.state.playerName==='NewJuniper');
+  await q.waitForFunction(()=>!document.querySelector('#account-settings').inert);
+  assert.equal(row.payload.playerName,'NewJuniper');
+  await q.locator('#device-list button').first().click();
   assert.equal(await q.evaluate(()=>ui.rememberedCloud()),null);
   assert.deepEqual(errors,[]);
   console.log('Cloud link, second device restore, revision conflict passed.');

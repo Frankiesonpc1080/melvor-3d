@@ -48,3 +48,9 @@ python scripts/sync_wiki_data.py
 The browser checks use Chrome and Playwright Core against a local server on port 8129. Run the JavaScript checks from the repo root with Node 24. The cloud browser test intercepts external requests. SQL checks use isolated fixtures inside a rolled-back transaction.
 
 For an independent deployment, apply the migrations in `supabase/migrations` in filename order, configure email confirmation and the site URL in Supabase Auth, and set the project URL and **publishable** key in `src/state/Cloud.js`. Never include a service-role key in the site. The private trade ledger is accessible only through the transaction function. Cloud storage and trade settlement do not validate locally earned XP or make combat server-authoritative.
+
+### Account settings
+
+While signed into the cloud, open **Save & Settings → Account settings**. A character rename keeps the original save slot and account permissions. Password and email changes require the current password. Confirm an email change from both inboxes.
+
+Each device entry represents a browser session. Browser labels are approximate. Signing out a session blocks cloud save access immediately. Open games check for revocation every 45 seconds and when returning to the tab. Offline copies remain on that device.

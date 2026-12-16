@@ -162,7 +162,7 @@ function buildLocalMpSnapshot() {
 
   return {
     name: mp.name,
-    username: auth.currentAccount?.username || game.state.playerName || mp.name,
+    username: game.state.playerName || auth.currentAccount?.username || mp.name,
     accountRole: game.accountRole,
     isAdmin: Boolean(game.state.isAdmin) && game.isAdminAuthorized(),
     hp: game.state.playerHp,
@@ -224,6 +224,10 @@ saveHealth(game);
 const arrival = new URL(location.href);
 const signupCode = arrival.searchParams.get('code');
 const mailLink = new URLSearchParams(arrival.hash.slice(1));
+if(mailLink.get('type')==='email_change' || mailLink.has('access_token')){
+  arrival.hash='';
+  history.replaceState(null,'',arrival);
+}
 const recovery = mailLink.get('recovery');
 const signupHash = mailLink.get('signup');
 const failedLink = mailLink.has('error');
