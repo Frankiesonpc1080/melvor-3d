@@ -1380,7 +1380,9 @@ export class SceneController {
     this.hero.skillPhase = this.cue
       ? Math.min(0.999, (this.cue.elapsed + dt) / this.cue.duration)
       : action?.duration > 0
-        ? (action.elapsed / action.duration) % 1
+        ? (this.hero.mode === 'woodcutting'
+          ? ((action.elapsed / action.duration) * Math.max(2, Math.round(action.duration / 1.1))) % 1
+          : (action.elapsed / action.duration) % 1)
         : (this.elapsedTime / 2) % 1;
     const depleted =
       this.hero.mode === 'mining' &&

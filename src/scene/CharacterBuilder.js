@@ -236,7 +236,8 @@ export class CharacterBuilder {
       this.swingImpulse = Math.max(0, this.swingImpulse - dt / .52);
       return;
     }
-    if (this.mode !== 'idle' && skillMotion(this, t, this.skillPhase ?? (t / 2) % 1, this.mode)) return;
+    const fallbackPhase = this.mode === 'woodcutting' ? (t / 1.1) % 1 : (t / 2) % 1;
+    if (this.mode !== 'idle' && skillMotion(this, t, this.skillPhase ?? fallbackPhase, this.mode)) return;
 
     const breath = Math.sin(t * 2.5);
     this.leftKnee.rotation.x = this.rightKnee.rotation.x = .06;

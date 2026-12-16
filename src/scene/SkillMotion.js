@@ -39,7 +39,7 @@ function beat(p, peak, width) {
 
 // The same contact frames drive the body, tool and debris.
 export const impacts = {
-  woodcutting: [0.68, 0.285],
+  woodcutting: [0.58],
   mining: [0.68, 0.285],
   fishing: [0.27, 0.74],
   smithing: [0.37, 0.68],
@@ -137,11 +137,43 @@ export function skillMotion(hero, t, phase, mode) {
     hero.leftWrist.rotation.x = 0.35 * flex;
   }
   switch (mode) {
-    case 'woodcutting':
+    case 'woodcutting': {
+      const smooth = T.MathUtils.smoothstep;
+      const wind = smooth(p, 0.04, 0.42) * (1 - smooth(p, 0.44, 0.56));
+      const strike = smooth(p, 0.44, 0.58) * (1 - smooth(p, 0.62, 0.90));
+      const recoil = beat(p, 0.66, 0.14);
+      const bend = 0.12 - 0.30 * wind + 0.34 * strike + 0.05 * recoil;
+      const twist = 0.58 * wind - 0.34 * strike - 0.10 * recoil;
+      const crouch = 0.16 + 0.24 * strike - 0.08 * wind + 0.06 * recoil;
+      const shift = 0.09 * wind - 0.06 * strike;
+      body(bend, twist, 0.14 - 0.16 * wind + 0.08 * strike, crouch, shift, 0.16);
+      hero.headGroup.rotation.y -= 0.45 * twist;
+
+      hero.rightArmPivot.rotation.set(
+        -0.95 - 1.40 * wind + 0.42 * strike - 0.12 * recoil,
+        0.18 * wind - 0.22 * strike,
+        0.34 * wind - 0.26 * strike,
+      );
+      hero.rightElbow.rotation.x = -0.45 - 0.50 * wind + 0.32 * strike;
+      hero.rightWrist.rotation.set(
+        0.18 - 0.48 * wind + 0.62 * strike,
+        0.12 * wind - 0.16 * strike,
+        -0.18 * wind + 0.14 * strike,
+      );
+
+      hero.leftArmPivot.rotation.set(
+        -0.88 - 1.25 * wind + 0.38 * strike - 0.10 * recoil,
+        -0.28 - 0.16 * wind + 0.24 * strike,
+        0.42 - 0.14 * wind + 0.12 * strike,
+      );
+      hero.leftElbow.rotation.x = -0.58 - 0.42 * wind + 0.28 * strike;
+      hero.leftWrist.rotation.x = 0.25 + 0.20 * strike;
+      break;
+    }
     case 'mining': {
       // Open the notch, draw back and drive the full stroke. Let the knees
       // absorb the blow before the shoulders pull the tool out of the cut.
-      const axe = mode === 'woodcutting';
+      const axe = false;
       const first = p < 0.39;
       const q = first ? p / 0.39 : (p - 0.39) / 0.61;
       const strike = ((first ? 0.285 : 0.68) - (first ? 0 : 0.39)) / (first ? 0.39 : 0.61);
