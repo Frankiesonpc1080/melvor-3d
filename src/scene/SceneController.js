@@ -336,6 +336,7 @@ export class SceneController {
       combatLvl: peer.combatLvl ?? 3,
       activity: peer.activity || 'Idle',
       isLocal: false,
+      isAdmin: Boolean(peer.isAdmin),
     });
   }
 

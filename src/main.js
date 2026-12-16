@@ -38,6 +38,7 @@ function buildLocalMpSnapshot() {
 
   return {
     name: mp.name,
+    isAdmin: Boolean(game.state.isAdmin),
     hp: game.state.playerHp,
     maxHp,
     combatLvl: cStats.combatLevel,

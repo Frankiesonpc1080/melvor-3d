@@ -317,7 +317,7 @@ export class CharacterBuilder {
 
   buildNameplate() {
     this.nameCanvas = document.createElement('canvas');
-    this.nameCanvas.width = 320;
+    this.nameCanvas.width = 384;
     this.nameCanvas.height = 112;
     this.nameCtx = this.nameCanvas.getContext('2d');
     this.nameTex = new THREE.CanvasTexture(this.nameCanvas);
@@ -329,27 +329,28 @@ export class CharacterBuilder {
     });
     this.nameSprite = new THREE.Sprite(mat);
     this.nameSprite.position.set(0, 2.75, 0);
-    this.nameSprite.scale.set(3.4, 1.19, 1);
+    this.nameSprite.scale.set(4.0, 1.17, 1);
     this.nameSprite.renderOrder = 12;
     this.root.add(this.nameSprite);
   }
 
-  updateNameplate({ name = 'Hero', hp = 100, maxHp = 100, combatLvl = 3, activity = 'Idle', isLocal = true }) {
+  updateNameplate({ name = 'Hero', hp = 100, maxHp = 100, combatLvl = 3, activity = 'Idle', isLocal = true, isAdmin = false }) {
     const safeMax = Math.max(1, Number(maxHp) || 100);
     const safeHp = Math.max(0, Math.min(safeMax, Math.round(Number(hp) ?? safeMax)));
     const safeName = String(name || 'Hero').slice(0, 16);
     const actText = String(activity || 'Idle').slice(0, 18);
-    const key = `${safeName}|${safeHp}|${safeMax}|${combatLvl}|${actText}|${isLocal}`;
+    const adminFlag = Boolean(isAdmin);
+    const key = `${safeName}|${safeHp}|${safeMax}|${combatLvl}|${actText}|${isLocal}|${adminFlag}`;
     if (key === this.nameplateKey) return;
     this.nameplateKey = key;
 
     const ctx = this.nameCtx;
-    const W = 320;
+    const W = 384;
     const H = 112;
     ctx.clearRect(0, 0, W, H);
 
     // 1. Health Bar ABOVE the Nametag
-    const barW = 210;
+    const barW = 220;
     const barH = 20;
     const barX = (W - barW) / 2;
     const barY = 8;
@@ -383,30 +384,50 @@ export class CharacterBuilder {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(`${safeHp} / ${safeMax}`, W / 2, barY + barH / 2 + 0.5);
 
-    // 2. Nametag Pill directly BELOW Health Bar
-    const label = `${safeName} [CB ${combatLvl}]`;
-    ctx.font = 'bold 18px Segoe UI, sans-serif';
-    const textW = Math.min(280, ctx.measureText(label).width + 26);
-    const pillX = (W - textW) / 2;
+    // 2. Nametag Pill directly BELOW Health Bar (with red [ADMIN] tag when enabled)
+    ctx.font = 'bold 17px Segoe UI, sans-serif';
+    const nameStr = `${safeName} `;
+    const adminStr = adminFlag ? '[ADMIN] ' : '';
+    const cbStr = `[CB ${combatLvl}]`;
+    const wName = ctx.measureText(nameStr).width;
+    const wAdmin = adminFlag ? ctx.measureText(adminStr).width : 0;
+    const wCb = ctx.measureText(cbStr).width;
+    const totalTextW = wName + wAdmin + wCb;
+    const pillW = Math.min(368, totalTextW + 26);
+    const pillX = (W - pillW) / 2;
     const pillY = 35;
     const pillH = 30;
 
-    ctx.fillStyle = 'rgba(12, 18, 28, 0.90)';
+    ctx.fillStyle = 'rgba(12, 18, 28, 0.92)';
     ctx.beginPath();
-    ctx.roundRect(pillX, pillY, textW, pillH, 9);
+    ctx.roundRect(pillX, pillY, pillW, pillH, 9);
     ctx.fill();
 
-    ctx.strokeStyle = isLocal ? '#f59e0b' : '#38bdf8';
+    ctx.strokeStyle = adminFlag ? '#ef4444' : (isLocal ? '#f59e0b' : '#38bdf8');
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(pillX, pillY, textW, pillH, 9);
+    ctx.roundRect(pillX, pillY, pillW, pillH, 9);
     ctx.stroke();
 
+    ctx.textAlign = 'left';
+    let curX = (W - totalTextW) / 2;
+    const textY = pillY + pillH / 2 + 0.5;
     ctx.fillStyle = isLocal ? '#fef3c7' : '#e0f2fe';
-    ctx.fillText(label, W / 2, pillY + pillH / 2 + 0.5);
+    ctx.fillText(nameStr, curX, textY);
+    curX += wName;
+
+    if (adminFlag) {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillText(adminStr, curX, textY);
+      curX += wAdmin;
+    }
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(cbStr, curX, textY);
 
     // 3. Activity Subtitle below Nametag
     if (actText && actText !== 'Idle') {
+      ctx.textAlign = 'center';
       ctx.font = '600 13px Segoe UI, sans-serif';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';

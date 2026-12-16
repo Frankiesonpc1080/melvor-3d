@@ -67,6 +67,7 @@ function createInitialState() {
     accountCreated: false,
     playerName: '',
     difficulty: 'medium',
+    isAdmin: false,
     gp: 75,
     slayerCoins: 0,
     prayerPoints: 15,
@@ -521,6 +522,90 @@ export class GameState {
     const cfg = DIFFICULTY_MODES[difficulty];
     this.save();
     this.emit('toast', { text: `XP Rate set to ${cfg.short} (${cfg.name})`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  toggleAdmin() {
+    this.state.isAdmin = !this.state.isAdmin;
+    this.save();
+    this.emit('toast', {
+      text: this.state.isAdmin ? '[ADMIN] Mode Enabled!' : 'Admin Mode Disabled.',
+      kind: this.state.isAdmin ? 'levelup' : 'info',
+    });
+    this.emit('state_changed');
+    return this.state.isAdmin;
+  }
+
+  adminSetSkillLevel(skillId, level) {
+    if (!SKILLS_META[skillId]) return;
+    const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(level) || 1)));
+    this.state.skills[skillId] = xpForLevel(lvl);
+    if (skillId === 'hitpoints') {
+      this.state.playerHp = this.getPlayerMaxHp();
+    }
+    this.save();
+    this.emit('toast', { text: `Set ${SKILLS_META[skillId].name} to Lv ${lvl}`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  adminMaxAllSkills(level = 99) {
+    const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(level) || 99)));
+    const xp = xpForLevel(lvl);
+    for (const id of Object.keys(SKILLS_META)) {
+      this.state.skills[id] = xp;
+    }
+    this.state.playerHp = this.getPlayerMaxHp();
+    this.save();
+    this.emit('toast', { text: `All 24 skills set to Level ${lvl}!`, kind: 'levelup' });
+    this.emit('state_changed');
+  }
+
+  adminSetCurrency(key, val) {
+    const allowed = ['gp', 'slayerCoins', 'prayerPoints', 'stardust', 'goldenStardust'];
+    if (!allowed.includes(key)) return;
+    this.state[key] = Math.max(0, Math.floor(Number(val) || 0));
+    this.save();
+    this.emit('state_changed');
+  }
+
+  adminAddCurrency(key, delta) {
+    const allowed = ['gp', 'slayerCoins', 'prayerPoints', 'stardust', 'goldenStardust'];
+    if (!allowed.includes(key)) return;
+    this.state[key] = Math.max(0, (this.state[key] || 0) + Math.floor(Number(delta) || 0));
+    this.save();
+    this.emit('toast', { text: `+${Number(delta).toLocaleString()} ${key}`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  adminUnlockAllUpgrades() {
+    this.state.upgrades.axeTier = SHOP_UPGRADES.axes.length;
+    this.state.upgrades.pickaxeTier = SHOP_UPGRADES.pickaxes.length;
+    this.state.upgrades.rodTier = SHOP_UPGRADES.rods.length;
+    this.state.upgrades.fireTier = SHOP_UPGRADES.fires.length;
+    this.state.upgrades.autoEatTier = SHOP_UPGRADES.autoEat.length;
+    this.state.upgrades.multiTree = true;
+    this.state.maxBankSlots = Math.max(120, this.state.maxBankSlots);
+    this.save();
+    this.emit('equipment_changed');
+    this.emit('toast', { text: 'All Tools & Upgrades Unlocked!', kind: 'levelup' });
+    this.emit('state_changed');
+  }
+
+  adminSpawnItem(itemId, qty = 1, autoEquip = false) {
+    const item = ITEMS[itemId];
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    if (!item) return;
+    if (!this.state.bank[itemId] && this.getBankUsedSlots() >= this.state.maxBankSlots) {
+      this.state.maxBankSlots += 24;
+    }
+    this.state.bank[itemId] = (this.state.bank[itemId] || 0) + count;
+    if (autoEquip && item.category === 'equipment' && item.slot) {
+      this.equipItem(itemId);
+      this.emit('toast', { text: `Spawned & Equipped ${item.name}!`, kind: 'gp' });
+      return;
+    }
+    this.save();
+    this.emit('toast', { text: `Spawned ${count.toLocaleString()}× ${item.name}`, kind: 'gp' });
     this.emit('state_changed');
   }
 
@@ -1127,15 +1212,17 @@ export class GameState {
     if (!item || item.category !== 'equipment' || !item.slot) return;
     if ((this.state.bank[itemId] || 0) < 1) return;
     const req = item.reqLevel || 1;
-    if (item.slot === 'weapon') {
-      const checkSkill = item.combatType === 'ranged' ? 'ranged' : (item.combatType === 'magic' ? 'magic' : 'attack');
-      if (this.getSkillLevel(checkSkill) < req) {
-        this.emit('toast', { text: `Requires ${SKILLS_META[checkSkill].name} Level ${req}.`, kind: 'warn' });
+    if (!this.state.isAdmin) {
+      if (item.slot === 'weapon') {
+        const checkSkill = item.combatType === 'ranged' ? 'ranged' : (item.combatType === 'magic' ? 'magic' : 'attack');
+        if (this.getSkillLevel(checkSkill) < req) {
+          this.emit('toast', { text: `Requires ${SKILLS_META[checkSkill].name} Level ${req}.`, kind: 'warn' });
+          return;
+        }
+      } else if (item.slot !== 'quiver' && this.getSkillLevel('defence') < req) {
+        this.emit('toast', { text: `Requires Defence Level ${req}.`, kind: 'warn' });
         return;
       }
-    } else if (item.slot !== 'quiver' && this.getSkillLevel('defence') < req) {
-      this.emit('toast', { text: `Requires Defence Level ${req}.`, kind: 'warn' });
-      return;
     }
 
     const prev = this.state.equipment[item.slot];

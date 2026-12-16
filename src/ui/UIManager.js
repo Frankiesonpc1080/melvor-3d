@@ -44,6 +44,9 @@ export class UIManager {
     this.panelSearch = '';
     this.agilitySlotIdx = 0;
     this.welcomeDiff = 'medium';
+    this.adminSubTab = 'stats';
+    this.adminGearSlot = 'all';
+    this.adminSpawnQty = 100;
 
     this.navEl = document.getElementById('skill-nav');
     this.panelHeaderEl = document.getElementById('panel-header');
@@ -64,6 +67,7 @@ export class UIManager {
     this.modalOverlayEl = document.getElementById('modal-overlay');
     this.modalCardEl = document.getElementById('modal-card');
     this.brandSubEl = document.getElementById('brand-sub');
+    this.adminBtnEl = document.getElementById('btn-admin-toggle');
     this.welcomeOverlayEl = document.getElementById('welcome-overlay');
     this.welcomeNameEl = document.getElementById('welcome-name-input');
     this.welcomeErrorEl = document.getElementById('welcome-error');
@@ -112,6 +116,15 @@ export class UIManager {
 
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
     document.getElementById('btn-reset-account').addEventListener('click', () => this.openResetConfirmModal());
+    this.adminBtnEl.addEventListener('click', () => {
+      const enabled = this.game.toggleAdmin();
+      if (enabled) {
+        this.panelSearch = '';
+        this.setView('admin', false);
+      } else if (this.currentView === 'admin') {
+        this.setView('overview', false);
+      }
+    });
 
     document.getElementById('welcome-diff-grid').addEventListener('click', (e) => {
       const card = e.target.closest('[data-diff]');
@@ -232,19 +245,48 @@ export class UIManager {
         case 'mp-send-chat': {
           const inp = document.getElementById('mp-chat-input');
           if (inp && this.mp && inp.value.trim()) {
-            this.mp.sendChat(inp.value);
+            this.mp.sendChat(inp.value, this.game.state.isAdmin);
             inp.value = '';
             this.updateMultiplayerLists();
           }
           break;
         }
+        case 'admin-tab': this.adminSubTab = d.tab; this.panelSearch = ''; this.renderPanel(); break;
+        case 'admin-slot': this.adminGearSlot = d.slot; this.renderPanel(); break;
+        case 'admin-qty': this.adminSpawnQty = Number(d.qty) || 1; this.renderPanel(); break;
+        case 'admin-max-all': this.game.adminMaxAllSkills(Number(d.lvl) || 99); break;
+        case 'admin-heal': {
+          this.game.state.playerHp = this.game.getPlayerMaxHp();
+          this.game.save();
+          this.game.emit('state_changed');
+          this.showToast('Hero healed to full HP!', 'info');
+          break;
+        }
+        case 'admin-add-cur': this.game.adminAddCurrency(d.key, Number(d.val)); break;
+        case 'admin-set-cur': {
+          const inp = document.getElementById(`admin-cur-${d.key}`);
+          if (inp) this.game.adminSetCurrency(d.key, inp.value);
+          break;
+        }
+        case 'admin-unlock-upgrades': this.game.adminUnlockAllUpgrades(); break;
+        case 'admin-set-skill': {
+          if (d.lvl) {
+            this.game.adminSetSkillLevel(d.skill, Number(d.lvl));
+          } else {
+            const inp = document.getElementById(`admin-lvl-${d.skill}`);
+            if (inp) this.game.adminSetSkillLevel(d.skill, inp.value);
+          }
+          break;
+        }
+        case 'admin-spawn': this.game.adminSpawnItem(d.id, Number(d.qty) || this.adminSpawnQty, false); break;
+        case 'admin-equip': this.game.adminSpawnItem(d.id, 1, true); break;
       }
     });
 
     this.panelBodyEl.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       if (e.target.id === 'mp-chat-input' && this.mp && e.target.value.trim()) {
-        this.mp.sendChat(e.target.value);
+        this.mp.sendChat(e.target.value, this.game.state.isAdmin);
         e.target.value = '';
         this.updateMultiplayerLists();
       } else if (e.target.id === 'mp-name-input' && this.mp) {
@@ -301,6 +343,11 @@ export class UIManager {
       this.brandSubEl.textContent = `${diff.short} XP`;
       this.brandSubEl.style.color = diff.color;
     }
+    if (this.adminBtnEl) {
+      const adm = Boolean(this.game.state.isAdmin);
+      this.adminBtnEl.classList.toggle('active', adm);
+      this.adminBtnEl.textContent = adm ? '[ADMIN] ON' : 'Admin';
+    }
     this.renderNav();
     const typingInMp =
       this.currentView === 'multiplayer' &&
@@ -349,6 +396,7 @@ export class UIManager {
     this.navEl.innerHTML = `
       ${item('overview', 'island', '#22c55e', 'Island Overview')}
       ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} On`)}
+      ${this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}
       <div class="nav-section-label">Combat</div>
       ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
       ${item('equipment', 'shield', '#60a5fa', 'Equipment')}
@@ -430,6 +478,7 @@ export class UIManager {
     switch (this.currentView) {
       case 'overview':     this.renderOverview(); break;
       case 'multiplayer':  this.renderMultiplayer(); break;
+      case 'admin':        this.renderAdmin(); break;
       case 'woodcutting':  this.renderWoodcutting(); break;
       case 'mining':       this.renderMining(); break;
       case 'fishing':      this.renderFishing(); break;
@@ -515,12 +564,14 @@ export class UIManager {
     const actName = act ? (SKILLS_META[act.type]?.name || act.type) : 'Idle';
     const peers = this.mp.getPeers();
 
+    const myAdminTag = this.game.state.isAdmin ? '<span class="admin-tag">[ADMIN]</span>' : '';
+
     return `
       <div class="action-card active">
         <div class="card-top">
           <div class="card-icon">${svgIcon('users', '#f59e0b', 18)}</div>
           <div class="card-title-col">
-            <div class="card-name">${this.esc(this.mp.name)} (You)</div>
+            <div class="card-name">${this.esc(this.mp.name)} ${myAdminTag}(You)</div>
             <div class="card-meta">CB ${cStats.combatLevel} • HP ${this.game.state.playerHp}/${maxHp} • ${actName}</div>
           </div>
           <span class="badge badge-gold">Local</span>
@@ -533,7 +584,7 @@ export class UIManager {
             <div class="card-top">
               <div class="card-icon">${svgIcon('users', '#38bdf8', 18)}</div>
               <div class="card-title-col">
-                <div class="card-name">${this.esc(p.name || 'Friend')}</div>
+                <div class="card-name">${this.esc(p.name || 'Friend')}${p.isAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}</div>
                 <div class="card-meta">CB ${p.combatLvl || 3} • HP ${p.hp ?? 100}/${p.maxHp ?? 100} • ${this.esc(p.activity || 'Idle')}</div>
               </div>
               <button class="btn btn-primary btn-sm" data-action="mp-locate" data-id="${this.esc(p.id)}">Locate</button>
@@ -549,7 +600,7 @@ export class UIManager {
       return '<div class="card-meta">No island messages yet. Say hello to your friends!</div>';
     }
     return this.mp.chatLog
-      .map((m) => `<div class="chat-line"><span class="chat-author ${m.isSelf ? 'self' : 'peer'}">${this.esc(m.name)}:</span><span>${this.esc(m.text)}</span></div>`)
+      .map((m) => `<div class="chat-line"><span class="chat-author ${m.isSelf ? 'self' : 'peer'}">${this.esc(m.name)}${m.isAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}:</span><span>${this.esc(m.text)}</span></div>`)
       .join('');
   }
 
@@ -605,6 +656,137 @@ export class UIManager {
     `;
     const chatEl = document.getElementById('mp-chat-log');
     if (chatEl) chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  renderAdmin() {
+    this.renderPlainHeader('Admin Tools', 'settings', '#ef4444', 'Edit skill levels, currencies, and spawn any weapon, armor, or item.', '[ADMIN] ON');
+
+    let tabBody = '';
+    if (this.adminSubTab === 'stats') {
+      const currencies = [
+        { key: 'gp', label: 'Gold Pieces (GP)' },
+        { key: 'slayerCoins', label: 'Slayer Coins' },
+        { key: 'prayerPoints', label: 'Prayer Points' },
+        { key: 'stardust', label: 'Stardust' },
+        { key: 'goldenStardust', label: 'Golden Stardust' },
+      ];
+      tabBody = `
+        <div class="action-card">
+          <div class="card-meta">Quick Actions</div>
+          <div class="bank-actions">
+            <button class="btn btn-primary btn-sm" data-action="admin-max-all" data-lvl="99">Max All 99</button>
+            <button class="btn btn-primary btn-sm" data-action="admin-max-all" data-lvl="120">Max All 120</button>
+            <button class="btn btn-emerald btn-sm" data-action="admin-heal">Full Heal</button>
+            <button class="btn btn-emerald btn-sm" data-action="admin-unlock-upgrades">Unlock All Tools</button>
+            <button class="btn btn-sm" data-action="admin-add-cur" data-key="gp" data-val="1000000">+1M GP</button>
+            <button class="btn btn-sm" data-action="admin-add-cur" data-key="slayerCoins" data-val="10000">+10k SC</button>
+            <button class="btn btn-sm" data-action="admin-add-cur" data-key="prayerPoints" data-val="10000">+10k PP</button>
+          </div>
+        </div>
+        <div class="nav-section-label" style="padding-left:0">Currencies</div>
+        <div class="card-grid">
+          ${currencies.map((c) => `
+            <div class="action-card">
+              <div class="mp-row">
+                <span class="card-name" style="flex:1">${c.label}</span>
+                <input id="admin-cur-${c.key}" class="admin-num-input" style="width:92px" type="number" min="0" value="${this.game.state[c.key] || 0}" />
+                <button class="btn btn-primary btn-sm" data-action="admin-set-cur" data-key="${c.key}">Set</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="nav-section-label" style="padding-left:0">Edit All 24 Skill Levels</div>
+        <div class="card-grid">
+          ${Object.values(SKILLS_META).map((sk) => {
+            const lvl = this.game.getSkillLevel(sk.id);
+            return `
+              <div class="action-card">
+                <div class="mp-row">
+                  <span>${svgIcon(sk.iconKey, sk.color, 15)}</span>
+                  <span class="card-name" style="flex:1">${sk.name}</span>
+                  <input id="admin-lvl-${sk.id}" class="admin-num-input" type="number" min="1" max="120" value="${lvl}" />
+                  <button class="btn btn-primary btn-sm" data-action="admin-set-skill" data-skill="${sk.id}">Set</button>
+                  <button class="btn btn-sm" data-action="admin-set-skill" data-skill="${sk.id}" data-lvl="99">99</button>
+                  <button class="btn btn-sm" data-action="admin-set-skill" data-skill="${sk.id}" data-lvl="120">120</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } else if (this.adminSubTab === 'gear') {
+      const slotFilters = [
+        { id: 'all', label: 'All' },
+        { id: 'weapon', label: 'Weapon' },
+        { id: 'shield', label: 'Shield' },
+        { id: 'helmet', label: 'Helm' },
+        { id: 'body', label: 'Body' },
+        { id: 'legs', label: 'Legs' },
+        { id: 'acc', label: 'Cape/Acc' },
+        { id: 'quiver', label: 'Ammo' },
+      ];
+      const gear = Object.values(ITEMS).filter((it) => {
+        if (it.category !== 'equipment') return false;
+        if (!this.matchesSearch(it.name)) return false;
+        if (this.adminGearSlot === 'all') return true;
+        if (this.adminGearSlot === 'acc') return ['cape', 'amulet', 'ring', 'gloves', 'boots'].includes(it.slot);
+        return it.slot === this.adminGearSlot;
+      }).slice(0, 60);
+
+      tabBody = `
+        ${this.searchBoxHtml('Search weapons & armor (e.g. Dragon, Rune, Bow)...')}
+        <div class="subtabs">
+          ${slotFilters.map((f) => `<button class="subtab ${this.adminGearSlot === f.id ? 'active' : ''}" data-action="admin-slot" data-slot="${f.id}">${f.label}</button>`).join('')}
+        </div>
+        <div class="card-grid">
+          ${gear.map((it) => `
+            <div class="action-card">
+              <div class="card-top">
+                <div class="card-icon">${itemIconHtml(it, 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${it.name}</div>
+                  <div class="card-meta">${it.slot} • Lv ${it.reqLevel || 1} • Atk +${it.attackBonus || 0} Str +${it.strengthBonus || 0} Def +${it.defenceBonus || 0}</div>
+                </div>
+                <button class="btn btn-sm" data-action="admin-spawn" data-id="${it.id}" data-qty="1">+1</button>
+                <button class="btn btn-emerald btn-sm" data-action="admin-equip" data-id="${it.id}">Equip</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else {
+      const qtys = [1, 10, 100, 1000, 10000];
+      const list = Object.values(ITEMS).filter((it) => this.matchesSearch(`${it.name} ${it.category}`)).slice(0, 60);
+      tabBody = `
+        ${this.searchBoxHtml('Search any of the 973 wiki items...')}
+        <div class="subtabs">
+          ${qtys.map((q) => `<button class="subtab ${this.adminSpawnQty === q ? 'active' : ''}" data-action="admin-qty" data-qty="${q}">×${q.toLocaleString()}</button>`).join('')}
+        </div>
+        <div class="card-grid">
+          ${list.map((it) => `
+            <div class="action-card">
+              <div class="card-top">
+                <div class="card-icon">${itemIconHtml(it, 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${it.name}</div>
+                  <div class="card-meta">${it.category} • Owned: ${(this.game.state.bank[it.id] || 0).toLocaleString()}</div>
+                </div>
+                <button class="btn btn-primary btn-sm" data-action="admin-spawn" data-id="${it.id}" data-qty="${this.adminSpawnQty}">Spawn ×${this.adminSpawnQty.toLocaleString()}</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    this.panelBodyEl.innerHTML = `
+      <div class="subtabs">
+        <button class="subtab ${this.adminSubTab === 'stats' ? 'active' : ''}" data-action="admin-tab" data-tab="stats">Stats &amp; GP</button>
+        <button class="subtab ${this.adminSubTab === 'gear' ? 'active' : ''}" data-action="admin-tab" data-tab="gear">Weapons &amp; Armor</button>
+        <button class="subtab ${this.adminSubTab === 'items' ? 'active' : ''}" data-action="admin-tab" data-tab="items">All Items</button>
+      </div>
+      ${tabBody}
+    `;
   }
 
   renderWoodcutting() {

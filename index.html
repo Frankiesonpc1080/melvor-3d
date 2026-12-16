@@ -20,21 +20,24 @@
       <canvas id="scene-canvas"></canvas>
       <div id="world-tooltip" class="world-tooltip hidden"></div>
 
-      <div id="status-pill" class="status-pill">
-        <div class="status-pill-left">
-          <span id="pill-icon" class="pill-icon"></span>
-          <div class="pill-info">
-            <div id="pill-title" class="pill-title">Idle on Melvor Isle</div>
-            <div id="pill-subtitle" class="pill-subtitle">Click a skill or 3D zone to begin</div>
+      <div id="top-hud-bar" class="top-hud-bar">
+        <div id="status-pill" class="status-pill">
+          <div class="status-pill-left">
+            <span id="pill-icon" class="pill-icon"></span>
+            <div class="pill-info">
+              <div id="pill-title" class="pill-title">Idle on Melvor Isle</div>
+              <div id="pill-subtitle" class="pill-subtitle">Click a skill or 3D zone to begin</div>
+            </div>
           </div>
-        </div>
-        <div class="pill-center">
-          <div class="pill-bar-track">
-            <div id="pill-bar-fill" class="pill-bar-fill" style="width: 0%"></div>
+          <div class="pill-center">
+            <div class="pill-bar-track">
+              <div id="pill-bar-fill" class="pill-bar-fill" style="width: 0%"></div>
+            </div>
+            <div id="pill-meta" class="pill-meta">Ready</div>
           </div>
-          <div id="pill-meta" class="pill-meta">Ready</div>
+          <button id="pill-stop-btn" class="btn btn-danger btn-sm hidden" title="Stop current activity">Stop</button>
         </div>
-        <button id="pill-stop-btn" class="btn btn-danger btn-sm hidden" title="Stop current activity">Stop</button>
+        <button id="btn-admin-toggle" class="btn-admin-top" title="Toggle Admin Mode">Admin</button>
       </div>
 
       <div class="camera-hint">

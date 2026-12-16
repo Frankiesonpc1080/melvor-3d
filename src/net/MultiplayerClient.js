@@ -372,7 +372,7 @@ export class MultiplayerClient {
         const first = this.seenChatKeys.values().next().value;
         this.seenChatKeys.delete(first);
       }
-      this.pushChat(data.id, data.name, data.text, false);
+      this.pushChat(data.id, data.name, data.text, false, Boolean(data.isAdmin));
     }
   }
 
@@ -388,11 +388,11 @@ export class MultiplayerClient {
     }
   }
 
-  sendChat(text) {
+  sendChat(text, isAdmin = false) {
     const clean = String(text || '').trim().slice(0, 140);
     if (!clean) return;
-    const packet = { id: this.peerId, name: this.name, text: clean, ts: Date.now() };
-    this.pushChat(this.peerId, this.name, clean, true);
+    const packet = { id: this.peerId, name: this.name, text: clean, isAdmin: Boolean(isAdmin), ts: Date.now() };
+    this.pushChat(this.peerId, this.name, clean, true, Boolean(isAdmin));
     if (this.bc) {
       try { this.bc.postMessage({ kind: 'chat', data: packet }); } catch {}
     }
@@ -401,8 +401,8 @@ export class MultiplayerClient {
     }
   }
 
-  pushChat(id, name, text, isSelf) {
-    const msg = { id, name, text, isSelf, ts: Date.now() };
+  pushChat(id, name, text, isSelf, isAdmin = false) {
+    const msg = { id, name, text, isSelf, isAdmin, ts: Date.now() };
     this.chatLog.push(msg);
     if (this.chatLog.length > 40) this.chatLog.shift();
     this.emit('chat_message', msg);
