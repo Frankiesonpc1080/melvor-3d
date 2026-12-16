@@ -220,7 +220,10 @@ function syncNameplateAndBroadcast(pushNetwork = false) {
 
 saveHealth(game);
 const arrival = new URL(location.href);
-const confirmedLink = arrival.searchParams.has('code');
+const signupCode = arrival.searchParams.get('code');
+const failedLink = new URLSearchParams(arrival.hash.slice(1)).has('error');
+const confirmedLink = signupCode || failedLink;
+if (failedLink) arrival.hash='';
 if (confirmedLink) {
   arrival.searchParams.delete('code');
   history.replaceState(null,'',arrival);
@@ -236,11 +239,20 @@ if (sessionAccount) {
   try { hasCloudLogin = !!localStorage.getItem('isle-cloud-login'); } catch {}
   const hasLocalAccts = auth.hasAnyAccounts();
   const returning = confirmedLink || hasLocalAccts || hasCloudLogin;
-  const preferCloud = confirmedLink || (hasCloudLogin && !hasLocalAccts);
+  const preferCloud = !!confirmedLink || hasCloudLogin || !hasLocalAccts;
   ui.showAuthScreen(returning ? 'login' : 'register', { preferCloud });
   if (confirmedLink) {
     const hint = document.getElementById('confirm-mail');
-    hint.textContent='Sign in to open your cloud character.';
+    hint.textContent='Opening your cloud character…';
+    ui.authBusy=true;
+    (signupCode ? ui.confirmSignup(signupCode) : Promise.reject()).then(account=>{
+      ui.hideAuthScreen();
+      enterAccount(account,false);
+      ui.showToast('Email confirmed. Cloud saves active.', 'info');
+    }).catch(()=>{
+      hint.textContent=failedLink ? 'This link expired or was already used. Try signing in.' :
+        'Sign in with your character name, email and password to continue.';
+    }).finally(()=>{ui.authBusy=false});
     hint.classList.remove('hidden');
   }
 }

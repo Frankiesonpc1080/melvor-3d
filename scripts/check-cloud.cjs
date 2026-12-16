@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
  try {
-  let row,profile,verified=false;
+  let row,profile,challenge,verified=false;
   const errors=[];
   async function device(){
     const p=await b.newPage({viewport:{width:1360,height:850}});
@@ -17,10 +17,17 @@ const assert=require('node:assert/strict');
     await p.route('https://*.supabase.co/**',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.pathname==='/auth/v1/signup'){
+        assert.equal(u.searchParams.get('redirect_to'),'https://frankiesonpc1080.github.io/melvor-3d/');
+        challenge=req.postDataJSON().code_challenge;
         profile=req.postDataJSON().data;
         return route.fulfill({json:{id:'fake'}});
       }
       if(profile && !verified)return route.fulfill({status:400,json:{error_code:'email_not_confirmed'}});
+      if(u.searchParams.get('grant_type')==='pkce'){
+        const {auth_code,code_verifier}=req.postDataJSON();
+        assert.equal(auth_code,'demo');
+        assert.equal(require('node:crypto').createHash('sha256').update(code_verifier).digest('base64url'),challenge);
+      }
       if(u.pathname.startsWith('/auth/'))return route.fulfill({json:{user:{id:'fake',user_metadata:profile},access_token:'session',expires_in:3600}});
       if(req.method()==='GET')return route.fulfill({json:row?[row]:[]});
       if(req.method()==='PATCH' && u.searchParams.get('revision')!=='eq.'+row.revision)
@@ -46,8 +53,11 @@ const assert=require('node:assert/strict');
   await fresh.waitForSelector('#auth-error');
   assert.equal(row,undefined);
   verified=true;
-  await fresh.fill('#login-password','cloud-example');
-  await fresh.click('#btn-auth-login');
+  await fresh.setViewportSize({width:390,height:844});
+  await fresh.goto(new URL('?code=demo',fresh.url()).href);
+  await fresh.waitForFunction(()=>window.ui?.cloudClient());
+  assert.equal(new URL(fresh.url()).searchParams.has('code'),false);
+  await fresh.setViewportSize({width:1360,height:850});
   await fresh.waitForSelector('#auth-overlay',{state:'hidden'});
   assert.equal(row.payload.playerName,'Ashwood');
   assert.equal(row.payload.difficulty,'easy');

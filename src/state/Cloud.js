@@ -39,24 +39,28 @@ export class CloudSlot {
   }
   async connect(email, password, create, profile) {
     const body={email,password};
+    let pendingVerifier;
     let path='/auth/v1/token?grant_type=password';
     if(create){
       body.data=profile;
-      // Confirmation verifies the address only. Require a fresh password sign-in
-      // instead of sending session tokens through the email redirect.
       const random=crypto.getRandomValues(new Uint8Array(32));
       const base64=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
       const verifier=new TextEncoder().encode(base64(random));
       body.code_challenge=base64(new Uint8Array(await crypto.subtle.digest('SHA-256',verifier)));
       body.code_challenge_method='s256';
+      if(profile) pendingVerifier=base64(random);
       path='/auth/v1/signup?redirect_to='+encodeURIComponent('https://frankiesonpc1080.github.io/melvor-3d/');
     }
     const auth = await this.request(path,'POST',body);
     if (!auth.access_token) {
-      const err=Error('Check your inbox and tap the confirmation link (if it opens a localhost error page, your email is still confirmed — come back here and sign in!).');
+      if(pendingVerifier) localStorage.setItem('isle-signup-verifier',pendingVerifier);
+      const err=Error('Check your inbox. Open the link in this browser to start playing automatically, or sign in here after confirming.');
       err.pendingConfirmation=true;
       throw err;
     }
+    return this.open(auth);
+  }
+  async open(auth) {
     this.profile=auth.user.user_metadata || {};
     this.owner = auth.user.id;
     this.token = auth.access_token;
@@ -136,12 +140,24 @@ export function cloudSaves(game,ui) {
   ui.pauseCloud=()=>{enabled=false;status('Cloud changed. Reconnect and compare saves.')};
   ui.cloudClient=()=>client?.token && client.deviceKey===game.saveKey &&
     (enabled || game.state.tradeEscrow?.cloud) ? client : null;
-  ui.cloudLogin=async (username,email,password,difficulty)=>{
+  ui.confirmSignup=async code=>{
+    const code_verifier=localStorage.getItem('isle-signup-verifier');
+    if(!code_verifier) throw Error('Sign in here with your character name, email and password to continue.');
+    const session=await new CloudSlot('').request('/auth/v1/token?grant_type=pkce','POST',{auth_code:code,code_verifier});
+    localStorage.removeItem('isle-signup-verifier');
+    const name=session.user?.user_metadata?.character;
+    if(typeof name!=='string') throw Error('Sign in to link your character.');
+    return openCharacter(name,next=>next.open(session));
+  };
+  ui.cloudLogin=(username,email,password,difficulty)=>{
+    const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
+    return openCharacter(username,next=>next.connect(email,password,!!profile,profile));
+  };
+  async function openCharacter(username,connect){
     const clean=username.trim().toLowerCase();
     if(!/^[a-z0-9_-]{3,16}$/.test(clean)) throw Error('Username must be 3–16 characters (letters, numbers, _ or -).');
     const next=new CloudSlot(ui.auth.getSaveKey(clean));
-    const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
-    let row=await next.connect(email,password,!!profile,profile);
+    let row=await connect(next);
     if(!row){
       const metadata=next.profile;
       if(typeof metadata.character!=='string' || metadata.character.toLowerCase()!==clean)

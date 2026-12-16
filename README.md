@@ -8,7 +8,7 @@ A browser-based 3D Three.js idle RPG inspired by **Melvor Idle**, powered by the
 
 ## Saves and recovery
 
-Cloud saves are the default. Create an account with a character name, email, cloud password and training pace. Confirm your email, then sign in with those same details. Your first verified login creates the cloud save automatically. Use **Sign in** on another device to continue. Cloud credentials stay in memory for this session.
+Cloud saves are the default. Create an account with a character name, email, cloud password and training pace. Open the confirmation link in the registering browser to sign in automatically. In a different browser, sign in with those same details after confirming. Your first verified login creates the cloud save automatically. Use **Sign in** on another device to continue. Cloud credentials stay in memory for this session.
 
 For an existing local character, select **Use a local character on this device** and sign in. To migrate, open **Settings → Cloud saves**, register, confirm the email, sign in there and choose **Upload & sync**. This step is only for migrating a previous local save. Upload only if this device has the progress you want to keep.
 
