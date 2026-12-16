@@ -41,22 +41,15 @@ export class CloudSlot {
   }
   async connect(email, password, create, profile) {
     const body={email,password};
-    let pendingVerifier;
     let path='/auth/v1/token?grant_type=password';
     if(create){
       body.data=profile;
-      const random=crypto.getRandomValues(new Uint8Array(32));
-      const base64=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-      const verifier=new TextEncoder().encode(base64(random));
-      body.code_challenge=base64(new Uint8Array(await crypto.subtle.digest('SHA-256',verifier)));
-      body.code_challenge_method='s256';
-      if(profile) pendingVerifier=base64(random);
-      path='/auth/v1/signup?redirect_to='+encodeURIComponent('https://frankiesonpc1080.github.io/melvor-3d/');
+      // The confirmation template sends a one-time token hash to the game.
+      path='/auth/v1/signup';
     }
     const auth = await this.request(path,'POST',body);
     if (!auth.access_token) {
-      if(pendingVerifier) localStorage.setItem('isle-signup-verifier',pendingVerifier);
-      const err=Error('Check your inbox. Open the link in this browser to start playing automatically, or sign in here after confirming.');
+      const err=Error('Check your inbox. Open the confirmation link to start playing, or sign in here after confirming.');
       err.pendingConfirmation=true;
       throw err;
     }

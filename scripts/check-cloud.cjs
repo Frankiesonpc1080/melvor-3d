@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
  try {
-  let row,profile,challenge,verified=false;
+  let row,profile,verified=false;
   const errors=[];
   async function device(){
     const p=await b.newPage({viewport:{width:1360,height:850}});
@@ -17,8 +17,6 @@ const assert=require('node:assert/strict');
     await p.route('https://*.supabase.co/**',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.pathname==='/auth/v1/signup'){
-        assert.equal(u.searchParams.get('redirect_to'),'https://frankiesonpc1080.github.io/melvor-3d/');
-        challenge=req.postDataJSON().code_challenge;
         profile=req.postDataJSON().data;
         return route.fulfill({json:{id:'fake'}});
       }
@@ -26,7 +24,7 @@ const assert=require('node:assert/strict');
         assert.equal(req.postDataJSON().email,'tester@example.invalid');
         return route.fulfill({json:{}});
       }
-      if(u.pathname==='/auth/v1/verify'){
+      if(u.pathname==='/auth/v1/verify' && req.postDataJSON().type==='recovery'){
         assert.deepEqual(req.postDataJSON(),{type:'recovery',token_hash:'test-reset'});
         return route.fulfill({json:{access_token:'recovery-session'}});
       }
@@ -36,11 +34,7 @@ const assert=require('node:assert/strict');
         return route.fulfill({json:{email:'tester@example.invalid'}});
       }
       if(profile && !verified)return route.fulfill({status:400,json:{error_code:'email_not_confirmed'}});
-      if(u.searchParams.get('grant_type')==='pkce'){
-        const {auth_code,code_verifier}=req.postDataJSON();
-        assert.equal(auth_code,'demo');
-        assert.equal(require('node:crypto').createHash('sha256').update(code_verifier).digest('base64url'),challenge);
-      }
+      if(u.pathname==='/auth/v1/verify')assert.deepEqual(req.postDataJSON(),{type:'signup',token_hash:'demo'});
       if(u.pathname.startsWith('/auth/'))return route.fulfill({json:{user:{id:'fake',user_metadata:profile},access_token:'session',expires_in:3600}});
       if(req.method()==='GET')return route.fulfill({json:row?[row]:[]});
       if(req.method()==='PATCH' && u.searchParams.get('revision')!=='eq.'+row.revision)
@@ -84,9 +78,9 @@ const assert=require('node:assert/strict');
   await recovery.close();
   verified=true;
   await fresh.setViewportSize({width:390,height:844});
-  await fresh.goto(new URL('?code=demo',fresh.url()).href);
+  await fresh.goto(new URL('?mail=1#signup=demo',fresh.url()).href);
   await fresh.waitForFunction(()=>window.ui?.cloudClient());
-  assert.equal(new URL(fresh.url()).searchParams.has('code'),false);
+  assert.equal(new URL(fresh.url()).hash,'');
   await fresh.setViewportSize({width:1360,height:850});
   await fresh.waitForSelector('#auth-overlay',{state:'hidden'});
   assert.equal(row.payload.playerName,'Ashwood');
