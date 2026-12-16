@@ -1,0 +1,273 @@
+import * as T from 'three';
+import { ITEMS } from '../data/gameData.js';
+
+const gold = 0xffc45f,
+  dark = 0x263044,
+  wood = 0x79442c,
+  white = 0xf0faff;
+const sides = [-1, 1];
+const shapes = {
+  box: new T.BoxGeometry(),
+  band: new T.CylinderGeometry(0.5, 0.52, 1, 10),
+  gem: new T.OctahedronGeometry(0.5),
+  puff: new T.DodecahedronGeometry(0.55),
+  tip: new T.ConeGeometry(0.55, 1, 6),
+};
+
+// One buffer per moving attachment, rebuilt only on appearance changes.
+function attach(hero, parent, draw) {
+  const positions = [],
+    colors = [],
+    p = new T.Vector3(),
+    tint = new T.Color(),
+    joint = new T.Object3D();
+  function piece(kind, c, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
+    joint.position.set(x, y, z);
+    joint.rotation.set(rx, ry, rz);
+    joint.scale.set(w, h, d);
+    joint.updateMatrix();
+    tint.set(c);
+    const {
+      index,
+      attributes: { position },
+    } = shapes[kind];
+    for (let i = 0; i < (index?.count ?? position.count); i++) {
+      p.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(joint.matrix);
+      positions.push(p.x, p.y, p.z);
+      colors.push(tint.r, tint.g, tint.b);
+    }
+  }
+  draw(piece);
+  if (!positions.length) return;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mesh = new T.Mesh(
+    geo,
+    new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.53, metalness: 0.15 }),
+  );
+  mesh.castShadow = true;
+  parent.add(mesh);
+  hero.gearMeshes.push(mesh);
+}
+
+export function clearGear(hero) {
+  for (const mesh of hero.gearMeshes || []) {
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  hero.gearMeshes = [];
+}
+
+export function outfit(hero, equipment, type, tools, style) {
+  const key = JSON.stringify([equipment, type, tools, style]);
+  if (hero.gearKey === key) return;
+  clearGear(hero);
+  const gear = Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, ITEMS[id]]));
+  const color = (slot) => gear[slot]?.tierColor || 0x87abc9;
+  attach(hero, hero.headGroup, (p) => {
+    if (!gear.helmet) {
+      p('puff', wood, 0, 0.46, -0.05, 0.72, 0.39, 0.69);
+      for (let i = -2; i <= 2; i++)
+        p(
+          'puff',
+          i % 2 ? wood : 0x582f24,
+          i * 0.108,
+          0.476 + 0.045 * Math.sin(i),
+          0.219,
+          0.18,
+          0.19,
+          0.187,
+          0,
+          0,
+          -0.39,
+        );
+      for (const s of sides) p('box', wood, s * 0.25, 0.38, -0.08, 0.078, 0.22, 0.36);
+      return;
+    }
+    const c = color('helmet');
+    p('band', c, 0, 0.46, 0, 0.76, 0.19, 0.76);
+    p('puff', c, 0, 0.55, 0, 0.69, 0.32, 0.69);
+    p('band', gold, 0, 0.39, 0, 0.78, 0.05, 0.78);
+    p('gem', gold, 0, 0.48, 0.365, 0.13, 0.19, 0.07);
+    if (/hat|hood/i.test(gear.helmet.name)) p('tip', c, 0, 0.78, -0.04, 0.65, 0.63, 0.64, -0.24);
+    else {
+      for (const s of sides) p('box', c, s * 0.274, 0.256, 0.067, 0.072, 0.28, 0.38, 0.12);
+      p('puff', 0xb62c47, 0, 0.701, -0.064, 0.14, 0.26, 0.54, 0.31);
+    }
+  });
+  attach(hero, hero.torsoGroup, (p) => {
+    if (gear.body) {
+      const c = color('body');
+      p('box', c, 0, 0.46, 0, 0.738, 0.46, 0.475);
+      p('puff', c, 0, 0.531, 0.04, 0.9, 0.51, 0.53);
+      for (const s of sides) p('box', gold, s * 0.14, 0.476, 0.299, 0.32, 0.043, 0.047, 0, 0, s * 0.42);
+      p('band', c, 0, 0.064, 0, 0.887, 0.125, 0.58);
+    }
+    if (gear.amulet) {
+      for (const s of sides) p('box', gold, s * 0.1, 0.646, 0.34, 0.03, 0.329, 0.03, 0, 0, -s * 0.67);
+      p('gem', color('amulet'), 0, 0.511, 0.35, 0.153, 0.202, 0.085);
+    }
+    if (gear.cape) {
+      for (let i = -3; i <= 3; i++)
+        p(
+          'box',
+          Math.abs(i) === 3 ? gold : color('cape'),
+          i * 0.104,
+          0.235,
+          -0.371 + 0.014 * Math.abs(i),
+          0.116,
+          1.04 - Math.abs(i) * 0.047,
+          0.067,
+          0.19,
+          0,
+          i * 0.032,
+        );
+    }
+    if (gear.quiver) {
+      p('band', wood, -0.241, 0.53, -0.49, 0.254, 0.669, 0.254, 0, 0, 0.48);
+      for (let i = 0; i < 3; i++)
+        p('puff', color('quiver'), -0.47 + i * 0.058, 0.932, -0.49, 0.077, 0.32, 0.09, 0, 0, 0.59 - i * 0.15);
+    }
+  });
+  for (const s of sides) {
+    attach(hero, s < 0 ? hero.leftLeg : hero.rightLeg, (p) => {
+      if (gear.legs) {
+        p('box', color('legs'), 0, 0.148, 0, 0.312, 0.47, 0.334);
+        p('puff', color('legs'), 0, 0.028, 0.138, 0.34, 0.26, 0.18);
+      }
+      if (gear.boots) {
+        p('box', color('boots'), 0, -0.202, 0.054, 0.344, 0.321, 0.427);
+        p('box', gold, 0, -0.069, 0.045, 0.352, 0.065, 0.435);
+        p('box', dark, 0, -0.336, 0.054, 0.35, 0.064, 0.44);
+      }
+    });
+    attach(hero, s < 0 ? hero.leftArmPivot : hero.rightArmPivot, (p) => {
+      if (gear.body) p('puff', color('body'), 0, 0.021, 0, 0.47, 0.438, 0.488);
+      if (gear.gloves) {
+        p('band', color('gloves'), 0, -0.425, 0, 0.37, 0.18, 0.38);
+        p('puff', color('gloves'), 0, -0.612, 0, 0.348, 0.318, 0.354);
+      }
+      if (s > 0 && gear.ring) p('gem', color('ring'), 0.16, -0.611, 0.036, 0.11, 0.114, 0.102);
+    });
+  }
+  if (gear.shield)
+    attach(hero, hero.shieldGroup, (p) => {
+      for (const [x, r, c] of [
+        [-0.06, 0.81, gold],
+        [-0.1, 0.71, color('shield')],
+        [-0.143, 0.31, dark],
+      ]) {
+        p('band', c, x, 0, 0, r, 0.063, r, 0, 0, Math.PI / 2);
+      }
+      p('gem', gold, -0.19, 0, 0, 0.165, 0.39, 0.251);
+      for (let j = 0; j < 8; j++)
+        p(
+          'puff',
+          gold,
+          -0.137,
+          0.31 * Math.sin((j * Math.PI) / 4),
+          0.31 * Math.cos((j * Math.PI) / 4),
+          0.046,
+          0.061,
+          0.061,
+        );
+    });
+  attach(hero, hero.handItemGroup, (p) => held(p, type, tools, style, gear.weapon));
+  hero.gearKey = key;
+}
+
+function held(p, type, tools, style, item) {
+  const name = item?.name || '',
+    c = item?.tierColor || 0x9eb7dc;
+  const axis = Math.PI / 2;
+  const shaft = (tint, z, r, len) => p('band', tint, 0, 0, z, r, len, r, axis);
+  function grip(len) {
+    shaft(wood, (len - 0.25) / 2, 0.087, len + 0.25);
+    shaft(gold, -0.24, 0.111, 0.06);
+    shaft(gold, 0.128, 0.11, 0.05);
+  }
+  if (type === 'fishing') {
+    grip(0.33);
+    p('tip', tools?.rod || wood, 0, 0.29, 1.003, 0.089, 1.51, 0.089, 1.174);
+    p('band', gold, 0, -0.082, 0.22, 0.174, 0.088, 0.174, 0, 0, axis);
+    p('band', white, 0, 0.064, 1.69, 0.012, 1.004, 0.012);
+    p('puff', 0xf32e3a, 0, -0.432, 1.69, 0.135, 0.185, 0.135);
+    p('band', white, 0, -0.438, 1.69, 0.144, 0.044, 0.144);
+  } else if (type === 'mining') {
+    grip(0.74);
+    for (const s of sides)
+      p('tip', tools?.pickaxe || c, s * 0.196, 0, 0.644, 0.167, 0.45, 0.161, 0, s * 0.31, -s * axis);
+    shaft(gold, 0.712, 0.172, 0.067);
+  } else if (type === 'crafting' || type === 'smithing') {
+    grip(0.61);
+    p('box', dark, 0, 0, 0.542, 0.231, 0.422, 0.25);
+    for (const s of sides) p('box', c, 0, s * 0.207, 0.542, 0.247, 0.068, 0.266);
+    shaft(gold, 0.671, 0.12, 0.052);
+  } else if (type === 'herblore') {
+    p('puff', 0x36e4ae, 0, 0, 0.19, 0.342, 0.388, 0.342);
+    p('band', gold, 0, 0.186, 0.19, 0.188, 0.08, 0.188);
+    p('band', wood, 0, 0.246, 0.19, 0.127, 0.06, 0.127);
+  } else if (
+    ['runecrafting', 'summoning'].includes(type) ||
+    (type === 'combat' && style === 'magic') ||
+    (type !== 'woodcutting' && /wand|staff/i.test(name) && type !== 'fletching')
+  ) {
+    const z = /wand/i.test(name) ? 0.61 : 0.994;
+    grip(z);
+    shaft(gold, z, 0.15, 0.109);
+    for (const s of sides) p('tip', gold, s * 0.097, 0, z + 0.11, 0.101, 0.323, 0.116, axis, 0, -s * 0.46);
+    p(
+      'gem',
+      /fire/i.test(name) ? 0xff5724 : /water/i.test(name) ? 0x47ddee : 0xa774ff,
+      0,
+      0,
+      z + 0.218,
+      0.231,
+      0.236,
+      0.373,
+    );
+  } else if (
+    type === 'fletching' ||
+    (type === 'combat' && style === 'ranged') ||
+    (type !== 'woodcutting' && /bow/i.test(name))
+  ) {
+    const cross = /crossbow/i.test(name);
+    if (cross) grip(0.62);
+    const z = cross ? 0.494 : 0.053;
+    for (const s of sides) {
+      p('band', wood, 0, s * 0.144, z - 0.032, 0.093, 0.31, 0.096, -s * 0.288);
+      p('band', c, 0, s * 0.421, z - 0.163, 0.069, 0.325, 0.077, -s * 0.608);
+      p('puff', gold, 0, s * 0.55, z - 0.251, 0.094, 0.086, 0.085);
+    }
+    p('band', white, 0, 0, z - 0.25, 0.012, 1.102, 0.012);
+  } else if (type === 'woodcutting' || /axe/i.test(name)) {
+    grip(0.77);
+    p('box', dark, 0, 0, 0.688, 0.155, 0.202, 0.216);
+    p('band', type === 'woodcutting' ? tools?.axe || c : c, 0, 0.176, 0.688, 0.082, 0.245, 0.381);
+    p('box', white, 0, 0.29, 0.688, 0.064, 0.048, 0.383);
+    shaft(gold, 0.812, 0.123, 0.058);
+  } else if (item) {
+    grip(0.179);
+    const len = /dagger/i.test(name) ? 0.431 : /2h/i.test(name) ? 1.015 : 0.792;
+    p('box', gold, 0, 0, 0.176, 0.372, 0.084, 0.067);
+    p('gem', c, 0, 0, 0.172, 0.133, 0.154, 0.132);
+    p('box', c, 0, 0, 0.197 + len * 0.389, 0.149, 0.067, len * 0.78);
+    p(
+      'tip',
+      c,
+      /scimitar/i.test(name) ? 0.04 : 0,
+      0,
+      0.197 + len * 0.887,
+      0.165,
+      len * 0.274,
+      0.075,
+      axis,
+      0,
+      /scimitar/i.test(name) ? -0.41 : 0,
+    );
+    p('box', white, 0, 0.034, 0.205 + len * 0.361, 0.025, 0.013, len * 0.719);
+  }
+}

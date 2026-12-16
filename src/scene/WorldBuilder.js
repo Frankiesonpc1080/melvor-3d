@@ -1,3 +1,5 @@
+import { villagers } from './Villagers.js';
+import { landscape, trail, foliage, dress } from './Art.js';
 import * as THREE from 'three';
 import { MINING_ORES, TREES } from '../data/gameData.js';
 
@@ -95,6 +97,7 @@ export class WorldBuilder {
 
     this.buildSkyAndOcean();
     this.buildIslandBase();
+    landscape(scene);
     this.buildPaths();
     this.buildForestZone();
     this.buildMiningZone();
@@ -109,6 +112,7 @@ export class WorldBuilder {
     this.buildAgilityCourse();
     this.buildTownshipVista();
     this.buildCombatArena();
+    villagers(scene);
     this.buildDecor();
     this.buildSelectionRing();
   }
@@ -156,14 +160,27 @@ export class WorldBuilder {
 
     const grass = new THREE.Mesh(
       new THREE.CylinderGeometry(32.5, 34.0, 0.8, 32),
-      flatMat(0x52a347, { roughness: 0.88 })
+      flatMat(0x84b755, { roughness: 0.88 })
     );
+    const meadow = new Uint8Array(256 * 256 * 4);
+    for (let i = 0; i < meadow.length; i += 4) {
+      const x = (i / 4) % 256, z = Math.floor(i / 1024);
+      const patch = Math.sin(x * .18 + Math.cos(z * .31)) * Math.cos(z * .23 + Math.sin(x * .13));
+      const fleck = Math.sin(i * 13.131 + x * z) * 8;
+      meadow.set([218 + patch * 29 + fleck, 233 + patch * 14 + fleck, 219 - patch * 20, 255], i);
+    }
+    const map = new THREE.DataTexture(meadow, 256, 256);
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.generateMipmaps = true;
+    map.needsUpdate = true;
+    grass.material.map = map;
     grass.position.y = -0.35;
     grass.receiveShadow = true;
     this.scene.add(grass);
 
     // Forest mound
-    const fm = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 0.45, 14), flatMat(0x438e3d));
+    const fm = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 0.45, 14), flatMat(0x498450));
     fm.position.set(-18, 0.05, -14);
     fm.receiveShadow = true;
     this.scene.add(fm);
@@ -182,7 +199,6 @@ export class WorldBuilder {
   }
 
   buildPaths() {
-    const mat = flatMat(0xb69568, { roughness: 0.95 });
     const segs = [
       { x: 0, z: 9, w: 4.2, d: 14, ry: 0 },
       { x: -8, z: -2, w: 2.6, d: 20, ry: 0.72 },
@@ -191,13 +207,7 @@ export class WorldBuilder {
       { x: -11, z: 12, w: 2.4, d: 14, ry: 1.1 },
       { x: 10, z: 12, w: 2.8, d: 14, ry: -1.1 },
     ];
-    for (const s of segs) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(s.w, 0.12, s.d), mat);
-      m.position.set(s.x, 0.03, s.z);
-      m.rotation.y = s.ry;
-      m.receiveShadow = true;
-      this.scene.add(m);
-    }
+    for (const s of segs) trail(this.scene, s);
   }
 
   buildForestZone() {
@@ -235,6 +245,7 @@ export class WorldBuilder {
       crown.position.y = 2.75 * st.scale;
       crown.castShadow = true;
       g.add(crown);
+      foliage(g, st, i);
 
       if (st.magic) {
         const orb = new THREE.Mesh(
@@ -268,8 +279,8 @@ export class WorldBuilder {
 
   buildMiningZone() {
     const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.8, 0), flatMat(0x4b5563, { roughness: 0.96 }));
-    cliff.scale.set(2.4, 1.4, 1.1);
-    cliff.position.set(19, 2.0, -21);
+    cliff.scale.set(2.4, .73, .85);
+    cliff.position.set(19, 1.0, -21);
     cliff.castShadow = true;
     this.scene.add(cliff);
 
@@ -301,6 +312,10 @@ export class WorldBuilder {
         const ang = (j / 4) * Math.PI * 2;
         const v = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), vMat);
         v.position.set(Math.cos(ang) * 0.66, 0.68, Math.sin(ang) * 0.66);
+        v.scale.set(1.25, 2.6 + j * .46, 1.25);
+        v.position.y = 1.18;
+        v.rotation.z = -.48 * Math.cos(ang);
+        v.rotation.x = .48 * Math.sin(ang);
         rockBody.add(v);
       }
       g.add(rockBody);
@@ -342,13 +357,15 @@ export class WorldBuilder {
     const glow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.3), flatMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.9 }));
     glow.position.set(1.2, 2.1, 4.6);
     pier.add(post, glow);
+    dress(pier, 'pier');
     dock.add(pier);
 
     const boat = new THREE.Group();
-    boat.position.set(-25, -1.3, 19);
+    boat.position.set(-25, .29, 19);
     boat.rotation.y = 0.6;
     boat.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 3.0), flatMat(0x8b5a2b)));
     this.rowboat = boat;
+    dress(boat, 'boat');
     dock.add(boat);
 
     for (let i = 0; i < 3; i++) {
@@ -357,7 +374,7 @@ export class WorldBuilder {
         new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(-25.5 + i * 1.1, -1.5, 22.8 - i * 0.9);
+      ring.position.set(-25.5 + i * 1.1, .23, 22.8 - i * 0.9);
       ring.userData.phase = i * 2.1;
       dock.add(ring);
       this.ripples.push(ring);
@@ -388,6 +405,7 @@ export class WorldBuilder {
     this.flames.push(f1);
     this.fireLights.push(fLight);
 
+    dress(camp, 'cooking');
     tagInteractable(camp, { kind: 'zone', skill: 'cooking', label: 'Cooking Hearth', sub: 'Open Cooking' });
     this.interactables.push(camp);
     this.scene.add(camp);
@@ -407,6 +425,7 @@ export class WorldBuilder {
     this.bonfireFlames = [bf1, bf2];
     this.flames.push(bf1, bf2);
 
+    dress(bon, 'firemaking');
     tagInteractable(bon, { kind: 'zone', skill: 'firemaking', label: 'Bonfire Pit', sub: 'Open Firemaking' });
     this.interactables.push(bon);
     this.scene.add(bon);
@@ -424,6 +443,7 @@ export class WorldBuilder {
     const anvil = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.65, 0.52), flatMat(0x334155, { metalness: 0.7 }));
     anvil.position.set(-1.5, 0.35, 1.2);
     forge.add(body, ember, anvil);
+    dress(forge, 'smithing');
     tagInteractable(forge, { kind: 'zone', skill: 'smithing', label: 'Blacksmith Forge', sub: 'Open Smithing' });
     this.interactables.push(forge);
     this.scene.add(forge);
@@ -440,6 +460,7 @@ export class WorldBuilder {
     bull.rotation.x = Math.PI / 2;
     bull.position.y = 1.45;
     fletch.add(stand, disc, bull);
+    dress(fletch, 'fletching');
     tagInteractable(fletch, { kind: 'zone', skill: 'fletching', label: 'Fletching Range', sub: 'Open Fletching' });
     this.interactables.push(fletch);
     this.scene.add(fletch);
@@ -455,6 +476,7 @@ export class WorldBuilder {
     gem.userData.phase = 0.8;
     this.floaters.push(gem);
     craft.add(table, gem);
+    dress(craft, 'crafting');
     tagInteractable(craft, { kind: 'zone', skill: 'crafting', label: 'Crafting Bench', sub: 'Open Crafting' });
     this.interactables.push(craft);
     this.scene.add(craft);
@@ -469,6 +491,7 @@ export class WorldBuilder {
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.95, 1.15), flatMat(0xfbbf24, { metalness: 0.7 }));
     band.position.y = 0.48;
     bank.add(chest, band);
+    dress(bank, 'bank');
     tagInteractable(bank, { kind: 'zone', skill: 'bank', label: 'Island Bank', sub: 'Open Bank' });
     this.interactables.push(bank);
     this.scene.add(bank);
@@ -482,6 +505,7 @@ export class WorldBuilder {
     awning.position.set(0, 2.15, 0.1);
     awning.rotation.x = 0.18;
     shop.add(counter, awning);
+    dress(shop, 'shop');
     tagInteractable(shop, { kind: 'zone', skill: 'shop', label: 'Market Shop', sub: 'Open Shop' });
     this.interactables.push(shop);
     this.scene.add(shop);
@@ -491,9 +515,8 @@ export class WorldBuilder {
     alley.position.set(-7.2, 0.05, 15.0);
     const stall = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.8, 1.3), flatMat(0x312e81));
     stall.position.y = 0.9;
-    const npc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 1.4, 7), flatMat(0xa78bfa));
-    npc.position.set(1.1, 0.7, 0.4);
-    alley.add(stall, npc);
+    alley.add(stall);
+    dress(alley, 'thieving');
     tagInteractable(alley, { kind: 'zone', skill: 'thieving', label: 'Thieving Alley', sub: 'Open Thieving' });
     this.interactables.push(alley);
     this.scene.add(alley);
@@ -514,9 +537,11 @@ export class WorldBuilder {
       const cropGroup = new THREE.Group();
       cropGroup.position.y = 0.24;
       plot.add(soil, cropGroup);
+      dress(plot, 'plot');
       farm.add(plot);
       this.farmingPlotMeshes.push({ plot, cropGroup });
     }
+    dress(farm, 'farming');
     tagInteractable(farm, { kind: 'zone', skill: 'farming', label: 'Farming Terrace', sub: 'Open Farming' });
     this.interactables.push(farm);
     this.scene.add(farm);
@@ -534,6 +559,7 @@ export class WorldBuilder {
     ob.userData.phase = 0;
     this.floaters.push(ob);
     rc.add(base, ob);
+    dress(rc, 'runecrafting');
     tagInteractable(rc, { kind: 'zone', skill: 'runecrafting', label: 'Runecrafting Altar', sub: 'Open Runecrafting' });
     this.interactables.push(rc);
     this.scene.add(rc);
@@ -549,6 +575,7 @@ export class WorldBuilder {
     star.userData.phase = 1.8;
     this.floaters.push(star);
     pr.add(altar, star);
+    dress(pr, 'prayer');
     tagInteractable(pr, { kind: 'zone', skill: 'prayer', label: 'Prayer Shrine', sub: 'Open Prayer' });
     this.interactables.push(pr);
     this.scene.add(pr);
@@ -563,6 +590,7 @@ export class WorldBuilder {
     const brew = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.15, 10), flatMat(0x34d399, { emissive: 0x10b981, emissiveIntensity: 0.9 }));
     brew.position.y = 1.08;
     herb.add(caul, brew);
+    dress(herb, 'herblore');
     tagInteractable(herb, { kind: 'zone', skill: 'herblore', label: 'Apothecary Cauldron', sub: 'Open Herblore' });
     this.interactables.push(herb);
     this.scene.add(herb);
@@ -579,6 +607,7 @@ export class WorldBuilder {
     orb.userData.phase = 2.5;
     this.floaters.push(orb);
     sum.add(ring, orb);
+    dress(sum, 'summoning');
     tagInteractable(sum, { kind: 'zone', skill: 'summoning', label: 'Summoning Obelisk', sub: 'Open Summoning' });
     this.interactables.push(sum);
     this.scene.add(sum);
@@ -592,8 +621,11 @@ export class WorldBuilder {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1.55, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), flatMat(0x7c3aed));
     dome.position.y = 2.4;
     const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.9, 6), flatMat(0xfbbf24, { metalness: 0.7 }));
-    scope.position.set(0, 3.0, 1.0);
-    scope.rotation.x = -0.8;
+    scope.position.set(0, 3.72, 1.43);
+    scope.rotation.x = 1.13;
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(.29,.29,.18,10),flatMat(0x43cddd));
+    lens.position.y = .94;
+    scope.add(lens);
     obs.add(tower, dome, scope);
 
     for (let i = 0; i < 4; i++) {
@@ -606,6 +638,7 @@ export class WorldBuilder {
       obs.add(star);
     }
 
+    dress(obs, 'astrology');
     tagInteractable(obs, { kind: 'zone', skill: 'astrology', label: 'Observatory', sub: 'Open Astrology' });
     this.interactables.push(obs);
     this.scene.add(obs);
@@ -624,6 +657,7 @@ export class WorldBuilder {
       pR.position.x = 0.9;
       agi.add(hurdle, pL, pR);
     }
+    dress(agi, 'agility');
     tagInteractable(agi, { kind: 'zone', skill: 'agility', label: 'Agility Ridge', sub: 'Open Agility' });
     this.interactables.push(agi);
     this.scene.add(agi);
@@ -633,6 +667,7 @@ export class WorldBuilder {
     const town = new THREE.Group();
     town.position.set(-10, 0.05, 22.5);
     town.add(this.townBuildingGroup);
+    dress(town, 'township');
     tagInteractable(town, { kind: 'zone', skill: 'township', label: 'Melvor Township', sub: 'Open Township' });
     this.interactables.push(town);
     this.scene.add(town);
@@ -680,6 +715,7 @@ export class WorldBuilder {
     spawnPad.position.set(2.5, 0.16, 0);
     arena.add(spawnPad);
 
+    dress(arena, 'combat');
     tagInteractable(arena, { kind: 'zone', skill: 'combat', label: 'Combat Colosseum', sub: 'Open Combat & Dungeons' });
     this.interactables.push(arena);
     this.scene.add(arena);
@@ -745,32 +781,32 @@ export class WorldBuilder {
     for (let i = 0; i < this.farmingPlotMeshes.length; i++) {
       const slot = this.farmingPlotMeshes[i];
       const data = plots[i];
-      slot.cropGroup.clear();
+      if (slot.cropId !== data?.cropId) {
+        slot.cropGroup.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); });
+        slot.cropGroup.clear();
+        slot.cropId = data?.cropId;
+        if (slot.cropId) dress(slot.cropGroup, 'crop');
+      }
       if (!data || !data.cropId) continue;
       const progress = data.ready ? 1.0 : Math.max(0.25, data.elapsed / data.duration);
       const col = data.ready ? 0xfbbf24 : (data.type === 'herb' ? 0x34d399 : 0x65a30d);
-      const stalk = new THREE.Mesh(new THREE.ConeGeometry(0.32 * progress, 1.1 * progress, 6), flatMat(col));
-      stalk.position.y = 0.55 * progress;
-      slot.cropGroup.add(stalk);
+      slot.cropGroup.scale.y = progress;
+      slot.cropGroup.children[0].material.color.set(col);
     }
   }
 
   syncTownshipBuildings(township) {
-    this.townBuildingGroup.clear();
     const total = Object.values(township.buildings || {}).reduce((a, b) => a + b, 0);
     const count = Math.min(10, Math.max(2, total));
-    for (let i = 0; i < count; i++) {
+    const group = this.townBuildingGroup;
+    group.children.forEach((child,i) => { child.visible = i < count; });
+    for (let i = group.children.length; i < count; i++) {
       const col = i % 4;
       const row = Math.floor(i / 4);
       const house = new THREE.Group();
       house.position.set(col * 2.5 - 3.6, 0, row * 2.6 - 2.0);
-      const walls = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 1.4), flatMat(0xe2e8f0));
-      walls.position.y = 0.55;
-      walls.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.25, 0.9, 4), flatMat(i % 2 === 0 ? 0xdc2626 : 0xb45309));
-      roof.position.y = 1.55;
-      roof.rotation.y = Math.PI / 4;
-      house.add(walls, roof);
+      dress(house, 'house');
+      tagInteractable(house, { kind: 'zone', skill: 'township', label: 'Melvor Township', sub: 'Open Township' });
       this.townBuildingGroup.add(house);
     }
   }
@@ -808,7 +844,7 @@ export class WorldBuilder {
       f.rotation.y += dt * 1.3;
     }
     if (this.rowboat) {
-      this.rowboat.position.y = -1.32 + Math.sin(t * 1.8) * 0.11;
+      this.rowboat.position.y = .29 + Math.sin(t * 1.8) * 0.11;
       this.rowboat.rotation.z = Math.sin(t * 1.4) * 0.06;
     }
     for (const r of this.ripples) {
