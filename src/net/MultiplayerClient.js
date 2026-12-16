@@ -230,6 +230,7 @@ export class MultiplayerClient {
     this.name = this.loadPlayerName();
     this.peers = new Map(); // peerId -> { ...data, lastSeen }
     this.chatLog = [];
+    this.seenChatKeys = new Set();
     this.status = 'connecting';
     this.bc = null;
     this.mqtt = null;
@@ -364,6 +365,13 @@ export class MultiplayerClient {
         if (this.lastPayload) this.broadcastState(this.lastPayload);
       }
     } else if (kind === 'chat') {
+      const chatKey = `${data.id}:${data.ts || 0}:${data.text}`;
+      if (this.seenChatKeys.has(chatKey)) return;
+      this.seenChatKeys.add(chatKey);
+      if (this.seenChatKeys.size > 120) {
+        const first = this.seenChatKeys.values().next().value;
+        this.seenChatKeys.delete(first);
+      }
       this.pushChat(data.id, data.name, data.text, false);
     }
   }
