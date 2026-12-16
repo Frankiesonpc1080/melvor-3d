@@ -1,7 +1,9 @@
+import { Trades } from './Trades.js';
+import { observatory } from './Observatory.js';
 import { townLots, districts, districtCount } from './TownPlan.js';
 import { townTerrain } from './TownTerrain.js';
 import { townCrowd } from './TownCrowd.js';
-import { agilityCourse } from './AgilityCourse.js';
+import { agilityCourse, agilityFloor } from './AgilityCourse.js';
 import { landmark, turf, water, terrace } from './IslandFinish.js';
 import { farmSlot, showPlot } from './Farming.js';
 import { skyLife } from './SkyLife.js';
@@ -9,6 +11,7 @@ import { seaLife, wave } from './SeaLife.js';
 import { gardenPaths } from './GardenPaths.js';
 import { arenaArt } from './ArenaArt.js';
 import { stock, settleTown, cullTown } from './Workshops.js';
+import { Rituals } from './Rituals.js';
 import { relic } from './Relics.js';
 import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
@@ -42,21 +45,21 @@ export const ZONE_SPOTS = {
   woodcutting:  new THREE.Vector3(-16.0, 0, -11.0),
   mining:       new THREE.Vector3(16.0, 0, -11.0),
   fishing:      new THREE.Vector3(-22.2, 0.52, 20.6),
-  cooking:      new THREE.Vector3(-3.0, 0, 6.2),
-  firemaking:   new THREE.Vector3(-6.2, 0, 6.2),
-  smithing:     new THREE.Vector3(3.6, 0, 6.65),
+  cooking:      new THREE.Vector3(-3.8, 0, 6.32),
+  firemaking:   new THREE.Vector3(-7.2, 0, 6.587),
+  smithing:     new THREE.Vector3(3.7, 0, 6.7),
   fletching:    new THREE.Vector3(7.5, 0, 6.2),
-  crafting:     new THREE.Vector3(5.65, 0, 9),
+  crafting:     new THREE.Vector3(5.73, 0, 9.2),
   bank:         new THREE.Vector3(-2.0, 0, 13.0),
   shop:         new THREE.Vector3(2.2, 0, 13.0),
   thieving:     new THREE.Vector3(-7.2, 0, 16.58),
   farming:      new THREE.Vector3(-22, 0, 1.1),
   runecrafting: new THREE.Vector3(-2.42, 0, -15.38),
-  prayer:       new THREE.Vector3(2.6, 0, -15.77),
-  herblore:     new THREE.Vector3(19.95, 0, 4.24),
+  prayer:       new THREE.Vector3(3.16, 0, -15.063),
+  herblore:     new THREE.Vector3(21.2, 0, 3.469),
   summoning:    new THREE.Vector3(20.85, 0, -2.1),
-  astrology:    new THREE.Vector3(0.6, 1.1, -22.15),
-  agility:      new THREE.Vector3(-26.5, 0, -1.5),
+  astrology:    new THREE.Vector3(0, 3.98, -24.12),
+  agility:      new THREE.Vector3(-26.5, agilityFloor, -1.5),
   township:     new THREE.Vector3(-9.5, 0, 21.5),
   combat:       new THREE.Vector3(15.5, 0, 16.0),
 };
@@ -82,7 +85,7 @@ export const CAMERA_PRESETS = {
   prayer:       { pos: new THREE.Vector3(7, 11, -3),       target: new THREE.Vector3(2.5, 1.8, -16.5) },
   herblore:     { pos: new THREE.Vector3(31, 11, 10),      target: new THREE.Vector3(21, 1.4, 0) },
   summoning:    { pos: new THREE.Vector3(32, 11, 7),       target: new THREE.Vector3(22.5, 1.4, -2) },
-  astrology:    { pos: new THREE.Vector3(0, 14, -10),      target: new THREE.Vector3(0, 2.5, -25) },
+  astrology:    { pos: new THREE.Vector3(-6, 10.8, -15),   target: new THREE.Vector3(0, 4.1, -25.5) },
   agility:      { pos: new THREE.Vector3(-16, 7.1, 0.4),  target: new THREE.Vector3(-26.5, 1, -4) },
   township:     { pos: new THREE.Vector3(-14, 14, 34),     target: new THREE.Vector3(-10, 1.5, 22) },
   equipment:    { pos: new THREE.Vector3(0, 28, 38),       target: new THREE.Vector3(0, 1.2, 3) },
@@ -124,6 +127,7 @@ export class WorldBuilder {
     stock(scene, 'mine');
     stock(scene, 'lumber');
     this.buildFishingZone();
+    this.trades = new Trades();
     this.buildHearthAndBonfire();
     this.buildWorkshopZone();
     this.buildMarketAndThieving();
@@ -149,6 +153,7 @@ export class WorldBuilder {
     this.animateSnow = winter(scene);
     this.buildDecor();
     this.buildSelectionRing();
+    this.rituals = new Rituals(this);
   }
 
   buildSkyAndOcean() {
@@ -479,15 +484,12 @@ export class WorldBuilder {
       st.position.set(Math.cos(a) * 0.9, 0.14, Math.sin(a) * 0.9);
       camp.add(st);
     }
-    fire(camp, .94, .48);
-    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), flatMat(0x1e293b, { metalness: 0.5 }));
-    pot.position.y = 1.15;
     const fLight = new THREE.PointLight(0xff8c2b, 2.0, 12);
     fLight.position.y = 1.5;
-    camp.add(pot, fLight);
+    camp.add(fLight);
     this.fireLights.push(fLight);
 
-    dress(camp, 'cooking');
+    this.trades.kitchen(camp, fire(camp, .88, .428));
     tagInteractable(camp, { kind: 'zone', skill: 'cooking', label: 'Cooking Hearth', sub: 'Open Cooking' });
     this.interactables.push(camp);
     this.scene.add(camp);
@@ -503,6 +505,7 @@ export class WorldBuilder {
     this.bonfireFlames = [fire(bon,1.74,.55)];
 
     dress(bon, 'firemaking');
+    this.trades.firewood(bon, this.bonfireFlames[0]);
     tagInteractable(bon, { kind: 'zone', skill: 'firemaking', label: 'Bonfire Pit', sub: 'Open Firemaking' });
     this.interactables.push(bon);
     this.scene.add(bon);
@@ -523,6 +526,7 @@ export class WorldBuilder {
     forge.add(body, ember, anvil);
     dress(forge, 'smithing');
     stock(forge, 'smithing');
+    this.trades.smithy(forge);
     tagInteractable(forge, { kind: 'zone', skill: 'smithing', label: 'Blacksmith Forge', sub: 'Open Smithing' });
     this.interactables.push(forge);
     this.scene.add(forge);
@@ -538,16 +542,9 @@ export class WorldBuilder {
     // Crafting Bench (7.2, 0, 9.2)
     const craft = new THREE.Group();
     craft.position.set(7.2, 0.05, 9.2);
-    const table = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 1.0), flatMat(0x8b5a2b));
-    table.position.y = 0.45;
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), flatMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.4 }));
-    gem.position.set(0, 1.25, 0);
-    gem.userData.baseY = 1.25;
-    gem.userData.phase = 0.8;
-    this.floaters.push(gem);
-    craft.add(table, gem);
-    dress(craft, 'crafting');
+    this.trades.atelier(craft);
     tagInteractable(craft, { kind: 'zone', skill: 'crafting', label: 'Crafting Bench', sub: 'Open Crafting' });
+    craft.children[0].userData.interact = craft.userData.interact;
     this.interactables.push(craft);
     this.scene.add(craft);
   }
@@ -642,7 +639,7 @@ export class WorldBuilder {
     const herb = new THREE.Group();
     herb.position.set(21.2, 0.05, 2.0);
     relic(herb, 'herblore', this.floaters);
-    dress(herb, 'herblore');
+    this.trades.kettle(herb);
     stock(herb, 'herblore');
     tagInteractable(herb, { kind: 'zone', skill: 'herblore', label: 'Apothecary Cauldron', sub: 'Open Herblore' });
     this.interactables.push(herb);
@@ -662,18 +659,8 @@ export class WorldBuilder {
     const obs = new THREE.Group();
     obs.position.set(0, 1.1, -25.5);
     this.towerLights=landmark(obs,'observatory');
+    this.observatory = observatory(obs);
     terrace(obs);
-    for (let i = 0; i < 4; i++) {
-      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), flatMat(0xffcb68, { emissive: 0xffcb68, emissiveIntensity: 1.0 }));
-      const a = (i / 4) * Math.PI * 2;
-      star.position.set(Math.cos(a) * 2.5, 3.6, Math.sin(a) * 2.5);
-      star.userData.baseY = 3.6;
-      star.userData.phase = i * 1.2;
-      this.floaters.push(star);
-      obs.add(star);
-    }
-
-
     tagInteractable(obs, { kind: 'zone', skill: 'astrology', label: 'Observatory', sub: 'Open Astrology' });
     this.interactables.push(obs);
     this.scene.add(obs);
@@ -824,13 +811,15 @@ export class WorldBuilder {
     }
   }
 
-  syncTownshipBuildings(township) {
+  syncTownshipBuildings(township, reserved = false) {
     const group = this.townBuildingGroup;
     settleTown(group, township.buildings, township.order);
     const count = group.userData.ids.length;
-    if (count === this.occupied.length) return;
-    this.occupied = townLots.slice(0, count);
-    const n = districtCount(count);
+    if (count !== this.occupied.length) this.occupied = townLots.slice(0, count);
+    // Prepare the road and remove the vacant garden before the builders arrive.
+    const plots = count + Number(reserved);
+    if (this.groundLots?.length !== plots) this.groundLots = townLots.slice(0, plots);
+    const n = districtCount(plots);
     if (n !== this.districts.length) this.districts = districts.slice(0, n);
   }
 
@@ -843,8 +832,8 @@ export class WorldBuilder {
 
   update(t, dt, env, camera, heroPosition) {
     if (camera) cullTown(this.townBuildingGroup,camera,env?.sunDir);
-    this.animateTown(this.districts, env?.night ?? 0, t, this.occupied);
-    if (camera) this.animateCrowd(t, dt, env, camera, this.districts, this.occupied, heroPosition);
+    this.animateTown(this.districts, env?.night ?? 0, t, this.groundLots ?? this.occupied);
+    if (camera) this.animateCrowd(t, dt, env, camera, this.districts, this.occupied, heroPosition, this.groundLots?.[this.occupied.length]);
     this.animateLandscape(t);
     this.animateGarden(t);
     this.growFarmingPlots();

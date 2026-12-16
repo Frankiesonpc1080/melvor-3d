@@ -124,7 +124,7 @@ const { chromium } = require('playwright-core');
         start();
         const clock = arrive(mode);
         until(() => clock.elapsed > clock.duration * 0.5, mode + ' work');
-        check(sc.framed === mode && handwork.root.visible, mode + ' hands');
+        check(sc.framed === mode && (mode === 'astrology' ? sc.scene.getObjectByName('Celestial map').visible : handwork.root.visible), mode + ' hands');
         if (mode === 'agility') check(hero.step.position.length() > 3, 'course traversal');
         const bar = ui.panelBodyEl.querySelector('.active [data-bar-id]');
         check(bar && parseFloat(bar.style.width) >= 50, mode + ' progress');

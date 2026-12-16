@@ -109,7 +109,8 @@ const { chromium } = require('playwright-core');
         if (type === 'woodcutting') a.trees = [{ id: rec.id, duration: 2, elapsed: 1.78 }];
         sc.syncState(g);
         tick(55);
-        assert(sc.handwork.root.visible && sc.handwork.product.visible, type);
+        assert(type === 'astrology' ? sc.scene.getObjectByName('Celestial map').visible :
+          sc.handwork.root.visible && sc.handwork.product.visible, type);
         if (rec) assert(sc.handwork.product.name.includes(data.ITEMS[rec.itemId].name), type + ' product');
         if (['crafting', 'fishing', 'fletching'].includes(type)) snap(type);
         sc.handwork.complete({ skill: type, targetId: rec?.id });

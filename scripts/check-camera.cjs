@@ -1,0 +1,138 @@
+// Follow real routes inside a paused scene. No account writes or screenshot baselines.
+const { chromium } = require('playwright-core');
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/src/main.js*', async (r) => {
+      const response = await r.fetch();
+      await r.fulfill({
+        response,
+        body:
+          (await response.text()).replace('  game.tick(dt);', '  if(window.pause)return;game.tick(dt);') +
+          '\nObject.assign(window,{game,ui,sc:sceneCtrl,pause:true});',
+      });
+    });
+    const follow = async () => {
+      const d = await import('./src/data/gameData.js');
+      const { hero: h, controls, camera } = sc;
+      const { state } = game;
+      document.getElementById('auth-overlay').classList.add('hidden');
+      sc.renderer.render = () => {};
+      sc.chat = null;
+      game.save = () => {};
+      const check = (ok, msg) => {
+        if (!ok) throw Error(msg);
+      };
+      ui.setView('fletching');
+      document.body.classList.remove('panel-collapsed');
+      sc.updateViewOffset();
+      const eye = () => camera.position.clone().sub(controls.target);
+      function onScreen(point, message) {
+        camera.updateMatrixWorld();
+        const { left, right, bottom = innerHeight } = sc.chatBounds;
+        const v = point.project(camera);
+        const x = (innerWidth * (1 + v.x)) / 2,
+          y = (innerHeight * (1 - v.y)) / 2;
+        check(
+          x > left && x < right && y > 58 && y < bottom && v.z < 1,
+          h.mode + ' ' + message + ' hidden at ' + innerWidth + 'x' + innerHeight,
+        );
+      }
+      let frames = 0;
+      const tick = (dt = 0.05) => {
+        const before = controls.getAzimuthalAngle();
+        sc.update(dt);
+        const turn = controls.getAzimuthalAngle() - before;
+        check(Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < dt * 5.01, h.mode + ' yaw jump');
+        check(eye().length() >= 4.499, h.mode + ' orbit cut through player');
+        frames++;
+      };
+      function visit(type, details = {}, dt = 0.05) {
+        const act = (state.activeActivity = { type, duration: 2, elapsed: 0, ...details });
+        sc.syncState(game, true);
+        let time = 0;
+        do {
+          tick(dt);
+          time += dt;
+          if (time > 0.6) onScreen(h.root.position.clone().setY(h.root.position.y + 1.2), 'travel');
+          check(time < 10, type + ' route');
+        } while (!sc.readyFor(act));
+        check(sc.framed === type && sc.following, type + ' arrival');
+        // Even the shortest recipes should be framed by the first contact.
+        for (let t = 0; t < 0.4; t += dt) tick(dt);
+        check(
+          controls.target.distanceTo(h.root.position.clone().add(sc.focusOffset)) < 0.05,
+          type + ' focus',
+        );
+        for (const obj of [h.headGroup, h.rightWrist, h.root])
+          onScreen(obj.getWorldPosition(h.root.position.clone()), 'pose');
+        return eye();
+      }
+      const variants = [
+        ['woodcutting', { trees: [{ id: d.TREES[0].id, elapsed: 0, duration: 2 }] }],
+        ['mining', { oreId: d.MINING_ORES[0].id }],
+        ['fishing', { fishId: d.FISH_LIST[0].id }],
+        ['firemaking', { logId: d.FIREMAKING_LOGS[0].id }],
+        ['smithing', { recipeId: d.SMITHING_RECIPES[0].id }],
+        ['fletching', { recipeId: d.FLETCHING_RECIPES[0].id }],
+        ['crafting', { recipeId: d.CRAFTING_RECIPES[0].id }],
+        ['herblore', { recipeId: d.HERBLORE_POTIONS[0].id }],
+        ['runecrafting', { recipeId: d.RUNECRAFTING_RECIPES[0].id }],
+        ['summoning', { recipeId: d.SUMMONING_FAMILIARS[0].id }],
+        ['agility', { obsId: d.AGILITY_OBSTACLES[0].id }],
+        ['astrology', { constId: d.ASTROLOGY_CONSTELLATIONS[0].id }],
+        ['thieving', { npcId: d.THIEVING_NPCS[0].id }],
+        ['township'],
+        ['prayer'],
+      ];
+      for (const [type, details] of variants) visit(type, details);
+      const grill = visit('cooking', { recipeId: d.COOKING_RECIPES[0].id });
+      const oven = visit(
+        'cooking',
+        { recipeId: d.COOKING_RECIPES.find((r) => /bread|pie/.test(r.id)).id },
+        1 / 60,
+      );
+      check(
+        oven.distanceTo(grill) > 0.1 && oven.distanceTo(sc.world.trades.camera.cooking) < 0.18,
+        'same station new recipe',
+      );
+      for (const plotIdx of [0, 5, 1, 4, 2, 3]) visit('farming', { plotIdx });
+      controls.dispatchEvent({ type: 'start' });
+      camera.position.copy(controls.target).add(eye().set(4, 6, 4));
+      controls.update();
+      const manual = eye();
+      for (let i = 0; i < 12; i++) tick();
+      check(eye().distanceTo(manual) < 0.001, 'manual camera overwritten');
+      game.startCombat(d.MONSTERS[0].id);
+      for (let i = 0; i < 160 && !sc.readyFor(state.activeActivity); i++) tick();
+      check(sc.framed === 'combat', 'arena');
+      for (let i = 0; i < 12; i++) tick();
+      onScreen(h.root.position.clone(), 'hero');
+      onScreen(h.lookTarget.clone(), 'opponent');
+      const button = document.getElementById('btn-camera-reset');
+      button.click();
+      for (let i = 0; i < 55; i++) tick();
+      check(!sc.following && !sc.camFlight && eye().length() > 60, 'island overview');
+      button.click();
+      for (let i = 0; i < 24; i++) tick();
+      check(sc.following && sc.framed === 'combat' && eye().length() < 16, 'resume follow');
+      return { skills: variants.length + 2, combat: true, frames };
+    };
+    for (const [width, height] of [
+      [1280, 800],
+      [375, 667],
+      [1024, 768],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(process.argv[2] || 'http://127.0.0.1:8129/');
+      const result = await page.evaluate(follow);
+      if (errors.length) throw Error(errors.join(', '));
+      console.log(width, result, 'camera transitions passed');
+    }
+  } finally {
+    await browser.close();
+  }
+})();

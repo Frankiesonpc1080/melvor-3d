@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { tradeNames } from './Trades.js';
 import { itemModel } from './ItemModels.js';
 import { detail } from './Art.js';
 import { benchPose, reach } from './SkillMotion.js';
@@ -33,7 +34,7 @@ const tables = {
   summoning: SUMMONING_FAMILIARS,
 };
 const ease = T.MathUtils.smoothstep;
-const benches = new Set(['smithing', 'crafting', 'township', 'fletching']);
+const benches = new Set(['township', 'fletching']);
 const emptyHands = new Set(['herblore', 'summoning', 'runecrafting', 'prayer', 'thieving']);
 function token(mode) {
   const group = new T.Group();
@@ -183,7 +184,8 @@ export class Handwork {
     if (!this.product) return;
     const age = done?.age ?? 0;
     // Short recipes need both hands back for the first stroke of the next cycle.
-    const progress = done ? Math.max(age / 0.7, p < 0.5 ? p / 0.26 : 0) : 0;
+    const inspection = tradeNames.has(mode) ? 0.155 : 0.26;
+    const progress = done ? Math.max(age / 0.7, p < 0.5 ? p / inspection : 0) : 0;
     const show = done ? 1 - ease(progress, 0.56, 1) : 0;
     if (done) {
       done.age += dt;
@@ -192,9 +194,14 @@ export class Handwork {
     this.root.visible = true;
     const catching = mode === 'fishing';
     this.line.visible = this.float.visible = catching;
+    // The workshop resolves both hands and uses these same recipe meshes.
+    if (tradeNames.has(mode)) {
+      this.showResult = done ? show : null;
+      return;
+    }
     const lift = done
       ? show
-      : mode === 'firemaking' || (act.instant && mode !== 'township')
+      : act.instant && mode !== 'township'
         ? 0
         : ease(p, 0.75, 0.99);
     if (benches.has(mode)) {
@@ -279,14 +286,12 @@ export class Handwork {
       item.position.y += 0.12 * Math.sin(transfer * Math.PI);
       item.rotation.z += transfer * (act.plant ? 0.83 : -0.31);
       size = act.plant ? 0.41 * (1 - ease(transfer, 0.6, 1)) : 0.7 * ease(p, impact - 0.035, impact + 0.08);
-    } else if (mode === 'firemaking' || (mode === 'prayer' && act.propId)) {
-      const fire = mode === 'firemaking';
-      const impact = act.impact ?? (fire ? 0.64 : 0.57);
+    } else if (mode === 'prayer' && act.propId) {
+      const impact = act.impact ?? 0.57;
       const drop = done ? 1 : ease(p, impact - 0.32, impact);
-      const target = fire ? this.end.copy(h.lookTarget).applyMatrix4(this.inverse) : this.end.set(0, 0, 0.86);
-      target.y = fire ? 0.54 : 0.02;
+      const target = this.end.set(0, 0.02, 0.86);
       item.position.lerp(target, drop);
-      item.position.y += Math.sin(drop * Math.PI) * (fire ? 0.43 : 0.13);
+      item.position.y += Math.sin(drop * Math.PI) * 0.13;
       item.rotation.z += drop * 0.75;
       size *= 1 - ease(p, impact - 0.05, impact + 0.15);
       if (done) size = 0;
@@ -299,25 +304,6 @@ export class Handwork {
     } else if (mode === 'agility') {
       size = act.building ? 0 : 0.44 * (done ? show : ease(p, 0.81, 0.95));
       item.position.y += 0.25 * Math.sin(lift * Math.PI);
-    } else if (mode === 'cooking' || mode === 'herblore') {
-      // Put the actual raw ingredient into this station, then scoop out the result.
-      const brew = mode === 'herblore';
-      const vessel = this.end.copy(h.lookTarget).applyMatrix4(this.inverse);
-      vessel.y = brew ? 1.25 : 1.55;
-      vessel.z -= brew ? 0.32 : 0.13;
-      const enter = ease(p, 0.14, brew ? 0.44 : 0.37),
-        collect = done ? 1 : ease(p, 0.63, 0.91);
-      if (this.material) {
-        this.material.position.lerp(vessel, enter);
-        this.material.position.y += Math.sin(enter * Math.PI) * 0.62;
-        this.material.rotation.z += enter * 2.1;
-        this.material.scale.setScalar(0.53 * this.material.userData.unit * (1 - ease(enter, 0.72, 1)));
-        this.material.visible = !done && enter < 1;
-      }
-      item.position.lerp(vessel, 1 - collect);
-      item.position.y += Math.sin(collect * Math.PI) * 0.58;
-      item.rotation.z += brew ? 0.21 * Math.sin(t * 8) * (1 - lift) : 0.9 * (1 - collect);
-      size = (brew ? 0.62 : 0.76) * (done ? show : ease(p, 0.53, 0.71));
     } else if (mode === 'summoning' || mode === 'runecrafting') {
       const right = h.rightWrist.getWorldPosition(this.tip).applyMatrix4(this.inverse);
       item.position.lerp(right, 0.5);
@@ -393,6 +379,5 @@ export class Handwork {
     h.workpiece = item.visible ? item : this.material?.visible ? this.material : null;
     item.scale.setScalar(size * item.userData.unit);
     if (mode === 'township') item.scale.y *= 0.3 + 0.7 * transform;
-    if (mode === 'smithing' || mode === 'crafting') item.scale.y *= 0.31 + 0.69 * lift;
   }
 }

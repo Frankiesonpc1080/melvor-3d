@@ -382,6 +382,7 @@ export function townCrowd(scene) {
   const rotate = new T.Euler(0, 0, 0, 'YXZ'),
     color = new T.Color();
   const state = { stride: 0 };
+  let marketClock = 0, watching = 0, watchX = 0, watchZ = 0;
   let planKey = '',
     blocks = [],
     clock = 0;
@@ -456,7 +457,7 @@ export function townCrowd(scene) {
       }
     }
   }
-  return (t, dt, env = {}, camera, districts = [], occupied = [], heroPosition) => {
+  return (t, dt, env = {}, camera, districts = [], occupied = [], heroPosition, site) => {
     const key = districts.length + ':' + occupied.length;
     if (key !== planKey) {
       blocks = plan(districts, occupied);
@@ -464,7 +465,16 @@ export function townCrowd(scene) {
     }
     // Integrate weather pace. Multiplying elapsed time by rain would teleport
     // a walker as soon as cloud cover changed.
-    clock += dt * (1 + 0.23 * (env.rain || 0) - 0.095 * (env.snow || 0));
+    const step = dt * (1 + 0.23 * (env.rain || 0) - 0.095 * (env.snow || 0));
+    clock += step;
+    // The narrow High Street has no third lane. Pause the shoppers to watch
+    // the crew from either side, then let them resume from the same spots.
+    if (site && site[1] < 26 && abs(site[0] + 9.91) < 2.1 && heroPosition &&
+        Math.hypot(heroPosition.x + 9.91, heroPosition.z - site[1]) < 3.8) {
+      [watchX, watchZ] = site;
+      watching = min(1, watching + dt * 3.2);
+    } else watching = max(0, watching - dt * 1.27);
+    marketClock += step * (1 - watching);
     for (const mesh of parts.batches) mesh.count = 0;
     const hour = env.hour ?? 12;
     const mapView = camera?.position.y > 105;
@@ -492,10 +502,17 @@ export function townCrowd(scene) {
           if (j >= lane.night && env.rain > 0.67 && id % 4 === 0) continue;
           const far = block.distance > 56 ** 2 || parts.coat.count === nearLimit;
           if (far && parts.distant.count === farLimit) break;
-          sample(lane, clock + block.offset + (j * lane.duration) / lane.count, state);
+          const market = lane.seed === 5;
+          sample(lane, (market ? marketClock : clock) + block.offset + (j * lane.duration) / lane.count, state);
           let x = (block.cx || 0) + state.x,
             z = (block.cz || 0) + state.z;
-          if (heroPosition && state.sit === 0) {
+          if (market && watching) {
+            const dz = z - watchZ;
+            const blend = watching * (1 - smooth(abs(dz), 1.25, 2.6));
+            z += (dz < 0 ? -1 : 1) * max(0, 1.22 - abs(dz) * 0.6) * watching;
+            state.walk *= 1 - watching;
+            state.yaw = turnTo(state.yaw, Math.atan2(watchX - x, watchZ - z), blend);
+          } else if (heroPosition && state.sit === 0) {
             const dx = x - heroPosition.x,
               dz = z - heroPosition.z;
             const space = Math.hypot(dx, dz);

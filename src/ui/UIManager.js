@@ -1,3 +1,4 @@
+import { milestones, professions, workTier } from '../data/workLevels.js';
 import { districtName } from '../scene/TownPlan.js';
 import { openVillage } from './VillagePanel.js';
 import {
@@ -563,12 +564,18 @@ export class UIManager {
     const meta = SKILLS_META[skillId];
     const p = this.game.getSkillProgress(skillId);
     const pool = hasPool ? this.game.getMasteryPoolInfo(skillId) : null;
+    const tier = workTier(p.level);
+    const uniform = professions[skillId]?.[0];
     this.panelHeaderEl.innerHTML = `
       <div class="panel-title-row">
         <h2 class="panel-title">${tradeIcon(skillId, svgIcon(meta.iconKey, meta.color, 19))}<span>${meta.name}</span></h2>
         <span class="badge badge-gold">Lv ${p.level} / 120</span>
       </div>
       <div class="panel-sub">${subtitle}</div>
+      ${uniform ? `<div class="work-tier" title="Station upgrades at levels ${milestones.join(', ')}">
+        <b>${uniform}</b><span aria-hidden="true">${milestones.map(v => `<i class="${p.level >= v ? 'lit' : ''}"></i>`).join('')}</span>
+        <span>${milestones[tier] ? 'Next upgrade · Lv ' + milestones[tier] : 'Fully upgraded'}</span>
+      </div>` : ''}
       <div class="skill-xp-wrap">
         <div class="skill-xp-labels"><span>XP: ${p.xp.toLocaleString()}</span><span>Next: ${p.nextXp.toLocaleString()}</span></div>
         <div class="xp-track"><div class="xp-fill" style="width:${p.pct.toFixed(1)}%"></div></div>

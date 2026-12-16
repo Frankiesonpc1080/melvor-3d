@@ -459,3 +459,24 @@
     bottom: 8px;
   }
 }
+
+.work-tier {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin-top:5px;
+  color:#735339;
+  font-size:11px;
+}
+.work-tier b {color:#2b6655}
+.work-tier span:last-child {margin-left:auto}
+.work-tier i {
+  display:inline-block;
+  width:7px; height:7px;
+  transform:rotate(45deg);
+  margin-right:5px;
+  background:#e2cfaa;
+  box-shadow:inset 0 0 0 1px #a78053;
+}
+.work-tier i.lit {background:#ca812c; box-shadow:inset 0 0 0 1px #945316, inset 2px 2px #ffdc78}
+@media (max-height:650px){.work-tier{display:none}}

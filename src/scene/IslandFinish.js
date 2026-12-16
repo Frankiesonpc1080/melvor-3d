@@ -323,7 +323,11 @@ export function footShadows(scene, hero, enemy, residents) {
     patch.count = 0;
     for (const actor of actors) {
       if (!actor.root.visible) continue;
-      actor.root.getWorldPosition(temp.position);
+      // Agility uses local rig motion while the network anchor stays at the start line.
+      if (actor === hero && hero.mode === 'agility' && !hero.isMoving) {
+        hero.step.getWorldPosition(temp.position);
+        temp.position.y = hero.root.position.y;
+      } else actor.root.getWorldPosition(temp.position);
       const { x, z } = temp.position;
       const arena = (x - 18) ** 2 + (z - 16) ** 2 < 36;
       temp.position.y = arena ? 0.169 : Math.max(0.121, temp.position.y + 0.022);

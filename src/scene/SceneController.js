@@ -1,4 +1,9 @@
-import { workRoute } from './WorkRoutes.js';
+import { WorkLife } from './WorkLife.js';
+import { StationGrowth } from './StationGrowth.js';
+import { professions, workTier } from '../data/workLevels.js';
+import { Construction, siteRoute } from './Construction.js';
+import { workRoute, observatoryHeight } from './WorkRoutes.js';
+import { agilityHeight } from './AgilityCourse.js';
 import { impacts } from './SkillMotion.js';
 import { TownView } from './TownView.js';
 import { townHit } from './Workshops.js';
@@ -60,11 +65,14 @@ export class SceneController {
     this.controls.addEventListener('start', () => {
       this.town.map = false;
       this.camFlight = null;
+      this.userOrbit = true;
     });
 
     this.world = new WorldBuilder(this.scene);
     this.world.focus = this.controls.target;
     this.town = new TownView(this);
+    this.site = new Construction(this.scene);
+    this.growth = new StationGrowth(this.scene);
     this.updateClimate = climate(this.scene,this.world,this.renderer);
     this.hero = new CharacterBuilder(this.scene, false);
     this.handwork = new Handwork(this.hero);
@@ -74,9 +82,12 @@ export class SceneController {
     this.motion = new THREE.Vector3();
     this.focus = new THREE.Vector3();
     this.focusOffset = new THREE.Vector3();
+    this.orbit = new THREE.Spherical();
+    this.view = new THREE.Vector3();
     this.enemy = new EnemyBuilder(this.scene);
     this.updateFootShadows = footShadows(this.scene,this.hero,this.enemy,this.world.residents);
     this.effects = new EffectsManager(this.scene);
+    this.workLife = new WorkLife(this);
     this.festival = new LevelFestival(this.scene, this.hero);
     this.skillFx = new SkillEffects(this.scene);
     this.combatFx = new CombatEffects(this.scene);
@@ -104,7 +115,8 @@ export class SceneController {
       const sheet = window.matchMedia('(min-height: 530px)').matches && !collapsed;
       const bottom = sheet ? h - panelEl.offsetHeight - 9 : h;
       this.chatBounds.bottom = bottom;
-      this.camera.zoom = sheet ? Math.min(.68,Math.max(.43,w/h*1.12)) : Math.min(1,w/h*1.54);
+      // Keep the full-height skyline shot above the open action sheet.
+      this.camera.zoom = sheet ? Math.max(0.3, (Math.min(w, bottom - 58) * 1.12) / h) : Math.min(1, (w / h) * 1.54);
       this.camera.setViewOffset(w,h,0,sheet?(h-bottom-58)/2:0,w,h);
       if(this.town.map)this.town.fit();
       return;
@@ -112,6 +124,9 @@ export class SceneController {
     const leftW = w <= 920 ? 0 : sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
     const rightW = !collapsed && panelEl ? panelEl.getBoundingClientRect().width + 14 : 0;
     if (w - leftW - rightW > 180) this.chatBounds = {left:leftW, right:w-rightW};
+    // Make room for the entire agility run and both sides of the arena on
+    // narrow tablets, where the skill and action panels share the screen.
+    this.camera.zoom = Math.min(1, (this.chatBounds.right - this.chatBounds.left) * 1.28 / h);
     const centerInGap = leftW + (w - leftW - rightW) / 2;
     const offsetX = w / 2 - centerInGap;
     this.camera.setViewOffset(w, h, offsetX, 0, w, h);
@@ -328,9 +343,7 @@ export class SceneController {
     if (enabled) {
       this.town.clear();
       this.atGate = false;
-      const target = this.hero.root.position.clone();
-      target.y += 1.1;
-      this.camFlight = {target, pos: target.clone().add(new THREE.Vector3(5.9,4.2,-4.3))};
+      this.camFlight = null;
     }
   }
 
@@ -345,14 +358,14 @@ export class SceneController {
     hero.manual = null;
     if ((!f && !r) || this.combat || this.cue) {
       if (this.roaming || Math.hypot(pos.x - hero.targetPos.x, pos.z - hero.targetPos.z) < 0.14) return;
-      if (this.world.districts.length && pos.z >= 26) {
+      if (this.world.districts.length && pos.z >= 26 && hero.targetPos.z < 40) {
         hero.manual = townExit(pos, hero.targetPos, this.motion);
         this.routeTarget = null;
         if (hero.manual) return;
       }
       if (!this.routeTarget?.equals(hero.targetPos)) {
         this.routeTarget = hero.targetPos.clone();
-        this.route = workRoute(this.world, pos, hero.targetPos);
+        this.route = (hero.targetPos.z >= 40 ? siteRoute : workRoute)(this.world, pos, hero.targetPos);
       }
       while (this.route.length) {
         const next = this.route[0];
@@ -381,7 +394,9 @@ export class SceneController {
       }
     }
     const summit = Math.hypot(next.x, next.z + 25.5);
-    if (summit < 7.5) next.y = 1.1 * THREE.MathUtils.smoothstep(7.5 - summit, 0, 2);
+    const raised = observatoryHeight(next.x, next.z) ?? agilityHeight(next.x, next.z);
+    if (raised != null) next.y = raised;
+    else if (summit < 7.5) next.y = 1.1 * THREE.MathUtils.smoothstep(7.5 - summit, 0, 2);
     else if (Math.hypot(next.x + 18, next.z + 14) < 11) next.y = 0.275;
     else if (Math.hypot(next.x - 18, next.z + 14) < 11) next.y = 0.355;
     else if (next.z > 29 && next.z < 40 && Math.abs(next.x + 10) < 2) next.y = 0.08;
@@ -435,7 +450,7 @@ export class SceneController {
       game,
       account: game.state,
       instant: true,
-      duration: pet ? 3.6 : 1.85,
+      duration: pet ? 3.6 : pose.buildingId ? 3.35 : 1.85,
       elapsed: 0,
       original: game.state.activeActivity,
     };
@@ -457,7 +472,9 @@ export class SceneController {
       };
       this.setFollow(false);
       this.controls.minDistance = 3.2;
-      this.camFlight = { target, pos: this.clearView(target, true) };
+      cue.shot = { target, pos: this.clearView(target, true) };
+      this.camFlight = null;
+      this.framed = null;
     }
     this.syncState(game, true);
   }
@@ -484,13 +501,16 @@ export class SceneController {
         cue.applied = true;
         if (cue.buildingId) {
           this.syncState(cue.game);
-          this.town.locate(cue.lot);
+          // Mark the new building without interrupting follow or a manual orbit.
+          this.town.locate(cue.lot, false);
         }
         if (cue.building) {
           this.world.syncAgility(cue.obsId);
           this.effects.spawnBurst(this.hero.lookTarget, 0xffcd78, 25, 2.4);
         }
         if (cue.bonfire) this.world.syncBonfire(cue.account.bonfire);
+        this.workLife.complete({skill:cue.type});
+        this.growth.fill(cue.type,true);
         cue.game.emit('skill_cue', cue.type);
         this.flushRewards(cue);
       }
@@ -571,6 +591,7 @@ export class SceneController {
     const tree = act?.trees?.[0]?.id;
     const changed = act !== this.activity || tree !== this.tree;
     this.tree = tree;
+    if (changed && act?.type !== this.activity?.type) this.workLife.change(act);
     if (changed && !act?.pet) {
       this.framed = null;
       this.handwork.finish = null;
@@ -587,6 +608,9 @@ export class SceneController {
       this.account = s;
     }
     this.activity = act;
+    this.growth.sync(game);
+    this.world.trades.sync(act);
+    this.world.observatory.setLevel(game.getSkillLevel('astrology'));
     if (act) this.roaming = false;
     this.activitySpell = s.activeSpell;
     this.combat = act?.type === 'combat' ? s.combat : null;
@@ -596,7 +620,8 @@ export class SceneController {
     this.hero.syncAppearance(
       s.equipment,
       act?.building ? { type: 'township' } : act,
-      { axe: game.getToolColor('axe'), pickaxe: game.getToolColor('pickaxe') },
+      { axe: game.getToolColor('axe'), pickaxe: game.getToolColor('pickaxe'),
+        workTier: professions[act?.type] ? workTier(game.getSkillLevel(act.type)) : 0 },
       s.combatStyle,
     );
 
@@ -609,7 +634,7 @@ export class SceneController {
     if (builds.length) {
       const buildings = { ...s.township.buildings };
       for (const p of builds) buildings[p.buildingId]--;
-      this.world.syncTownshipBuildings({ buildings, order: s.township.order });
+      this.world.syncTownshipBuildings({ buildings, order: s.township.order }, !!act?.buildingId && !act.applied);
     } else this.world.syncTownshipBuildings(s.township);
     // A reset or imported save can remove the ground under the previous player.
     if (previousBlocks > this.world.districts.length) {
@@ -624,6 +649,7 @@ export class SceneController {
     if (this.town.selected >= this.world.occupied.length) this.town.clear();
     if (!poses.some((p) => p.bonfire && !p.applied)) this.world.syncBonfire(s.bonfire);
 
+    const site = this.site.sync(act);
     if (!act) {
       if (this.roaming) this.hero.setTarget(this.hero.root.position, this.hero.lookTarget, 'idle');
       else this.hero.setTarget(ZONE_SPOTS.overview, new THREE.Vector3(0, 0, 14), 'idle');
@@ -639,6 +665,10 @@ export class SceneController {
       this.hero.setTarget(stand, stand.clone().add(new THREE.Vector3(0, 0, 1)), 'pet');
       this.enemy.setEnemy(null);
       this.world.setSelectionTarget(null);
+    } else if (act.buildingId) {
+      if (site) this.hero.setTarget(site.stand, site.focus, 'township');
+      this.world.setSelectionTarget(null);
+      this.enemy.setEnemy(null);
     } else if (act.type === 'farming' && this.world.farmingPlotMeshes[act.plotIdx]) {
       const { stand, focus } = this.world.farmingPlotMeshes[act.plotIdx];
       this.hero.setTarget(stand, focus, 'farming');
@@ -679,8 +709,9 @@ export class SceneController {
       this.enemy.setRespawning(s.combat.respawning);
       this.world.setSelectionTarget(null);
     } else {
-      const spot = ZONE_SPOTS[act.type] || ZONE_SPOTS.overview;
-      const look = this.world.stations.get(act.type) ?? spot.clone().add(new THREE.Vector3(0, 0, -2.5));
+      const thief = act.type === 'thieving' && this.world.rituals;
+      const spot = thief ? thief.stand(act) : ZONE_SPOTS[act.type] || ZONE_SPOTS.overview;
+      const look = thief ? thief.focus(act) : this.world.stations.get(act.type) ?? spot.clone().add(new THREE.Vector3(0, 0, -2.5));
       this.hero.setTarget(spot, look, act.type);
       this.world.setSelectionTarget(spot);
       this.enemy.setEnemy(null);
@@ -688,7 +719,11 @@ export class SceneController {
   }
 
   onActionComplete(payload) {
-    if(!this.cue)this.handwork.complete(payload);
+    this.workLife.complete(payload);
+    this.growth.fill(payload.skill,true);
+    if (!this.cue) this.handwork.complete(payload);
+    if (payload.skill === 'astrology') this.world.observatory.reward(payload);
+    if (payload.skill === 'thieving') this.world.rituals.theft(true);
     if (payload.skill === 'woodcutting') {
       const entry = this.world.treeMeshes.get(payload.targetId);
       const pos = entry ? entry.basePos : this.hero.root.position;
@@ -835,46 +870,106 @@ export class SceneController {
     };
   }
 
+  // Frame the destination once, so the approach and the action use the same angle.
+  workShot(h, mode) {
+    const offset = this.focusOffset.set(0, 1.22, 0);
+    if (mode !== 'idle' && mode !== 'combat') {
+      offset
+        .subVectors(h.lookTarget, h.targetPos)
+        .setY(0)
+        .setLength(mode === 'fishing' ? 1.25 : mode === 'mining' ? 0.83 : mode === 'thieving' ? 0.9 : 0.45);
+      offset.y = mode === 'farming' ? 0.88 : 1.15;
+    }
+    if (mode === 'township' && this.activity?.buildingId)
+      offset.subVectors(h.lookTarget, h.targetPos).multiplyScalar(0.71).setY(1.05);
+    if (mode === 'combat') offset.subVectors(CAMERA_PRESETS.combat.target, HERO_COMBAT_POS);
+    if (mode === 'astrology') offset.set(0, 2.35, -1.55);
+    if (mode === 'summoning') offset.set(1.28, 1.25, -0.55);
+    if (mode === 'agility') offset.set(0, 1.4, -2.5);
+    if (mode === 'fletching') offset.set(0.5, 1.08, -0.06);
+    if (mode === 'pet') offset.subVectors(this.cue.shot.target, h.targetPos);
+    const target = h.targetPos.clone().add(offset);
+    let pos;
+    if (mode === 'idle')
+      pos = target.clone().add(this.view.setFromSphericalCoords(8.6, 0.8, this.controls.getAzimuthalAngle()));
+    else if (mode === 'pet') pos = this.cue.shot.pos;
+    else if (mode === 'fletching') pos = target.clone().add(new THREE.Vector3(3.9, 2.45, -2.3));
+    else if (mode === 'township' && this.activity?.buildingId) pos = this.site.shot(h, target, this.activity);
+    else if (mode === 'combat') pos = CAMERA_PRESETS.combat.pos;
+    else if (mode === 'agility') pos = target.clone().add(new THREE.Vector3(7.9, 3.9, 2.9));
+    else if (mode === 'fishing') pos = target.clone().add(new THREE.Vector3(-0.65, 2.9, 5.2));
+    else if (mode === 'astrology') pos = target.clone().add(new THREE.Vector3(-4.9, 2.45, 6.9));
+    else if (mode === 'farming')
+      pos = target.clone().add(new THREE.Vector3(0.66, 4.45, h.targetPos.z > 1 ? -4.2 : 4.2));
+    else if (this.world.trades.camera[mode]) pos = target.clone().add(this.world.trades.camera[mode]);
+    else pos = this.world.rituals.shot(mode, target) ?? this.clearView(target);
+    return {
+      mode,
+      stand: h.targetPos.clone(),
+      look: h.lookTarget.clone(),
+      orbit: new THREE.Spherical().setFromVector3(this.view.subVectors(pos, target)),
+    };
+  }
+
+  // Orbit around the subject along the short arc. Interpolating eye positions
+  // directly cuts through the player when two stations face opposite ways.
+  glide(target, goal, blend, dt, follow) {
+    const { lerp, smoothstep, clamp } = THREE.MathUtils;
+    const center = this.controls.target;
+    const orbit = this.orbit.setFromVector3(this.view.subVectors(this.camera.position, center));
+    const alpha = 1 - Math.exp(-(follow ? 11 : 5.5) * dt);
+    if (!follow || !this.userOrbit) {
+      const turn = goal.theta - orbit.theta;
+      const arc = Math.atan2(Math.sin(turn), Math.cos(turn));
+      // Lift above roofs on long crossings and when orbiting a close bench.
+      const close = follow ? blend * (1 - smoothstep(Math.abs(arc), 0.4, 2.2)) : 1;
+      orbit.theta += clamp(arc * alpha, -5 * dt, 5 * dt);
+      orbit.phi = lerp(orbit.phi, lerp(0.38, goal.phi, close), alpha);
+      orbit.radius = lerp(orbit.radius, lerp(12, goal.radius, close), alpha);
+    }
+    center.lerp(target, follow ? 1 - Math.exp(-17 * dt) : alpha);
+    this.camera.position.setFromSpherical(orbit).add(center);
+  }
+
   trackWork(dt) {
     const h = this.hero;
-    const away = Math.hypot(h.root.position.x - h.targetPos.x, h.root.position.z - h.targetPos.z) > 0.15;
-    const mode = (away || h.isMoving) && !this.roaming ? 'travel' : h.mode;
-    if (this.framed !== mode && !this.keys.size) {
-      this.framed = mode;
-      const offset = this.focusOffset.set(0, 1.22, 0);
-      if (!['idle', 'travel', 'combat'].includes(mode)) {
-        offset
-          .subVectors(h.lookTarget, h.targetPos)
-          .setY(0)
-          .setLength(mode === 'fishing' ? 1.25 : mode === 'mining' ? 0.83 : 0.45);
-        offset.y = mode === 'farming' ? 0.88 : 1.15;
+    const mode = h.mode;
+    const shot = this.shot;
+    if (
+      !this.framed ||
+      shot?.mode !== mode ||
+      (mode !== 'idle' && (!shot.stand.equals(h.targetPos) || !shot.look.equals(h.lookTarget)))
+    ) {
+      this.userOrbit = false;
+      this.shot = this.workShot(h, mode);
+    }
+    const p = h.root.position;
+    const distance = Math.hypot(p.x - h.targetPos.x, p.z - h.targetPos.z);
+    this.framed = h.isMoving || distance > 0.15 ? 'travel' : mode;
+    // Start settling before the last footstep, including short one-off actions.
+    const blend =
+      this.keys.size && !this.cue && !this.combat ? 0 : 1 - THREE.MathUtils.smoothstep(distance, 0.15, 7.25);
+    const target = this.focus.set(0, 1.22, 0).lerp(this.focusOffset, blend).add(p);
+    if (mode === 'astrology') target.y += 0.38 * (this.world.observatory.rise || 0);
+    this.glide(target, this.shot.orbit, blend, dt, true);
+  }
+
+  updateCamera(dt) {
+    if (this.following || this.cue?.pet) this.trackWork(dt);
+    else if (this.camFlight) {
+      const flight = this.camFlight;
+      flight.orbit ??= new THREE.Spherical().setFromVector3(this.view.subVectors(flight.pos, flight.target));
+      this.glide(flight.target, flight.orbit, 1, dt, false);
+      if (
+        this.camera.position.distanceTo(flight.pos) < 0.05 &&
+        this.controls.target.distanceTo(flight.target) < 0.05
+      ) {
+        this.camera.position.copy(flight.pos);
+        this.controls.target.copy(flight.target);
+        this.camFlight = null;
       }
-      if (mode === 'combat') offset.subVectors(CAMERA_PRESETS.combat.target, HERO_COMBAT_POS);
-      if (mode === 'agility') offset.set(0, 1.4, -2.5);
-      if (mode === 'fletching') offset.set(0.5, 1.08, -0.06);
-      const target = h.root.position.clone().add(offset);
-      let pos;
-      if (mode === 'travel') pos = target.clone().add(new THREE.Vector3(3.1, 8.7, 6.5));
-      else if (mode === 'fletching') pos = target.clone().add(new THREE.Vector3(3.9, 2.45, -2.3));
-      else if (mode === 'combat') pos = CAMERA_PRESETS.combat.pos.clone();
-      else if (mode === 'agility') pos = target.clone().add(new THREE.Vector3(7.9, 3.9, 2.9));
-      else if (mode === 'fishing') pos = target.clone().add(new THREE.Vector3(-0.65, 2.9, 5.2));
-      else if (mode === 'astrology') pos = target.clone().add(new THREE.Vector3(4.65, 2.15, 1.8));
-      else if (mode === 'farming')
-        pos = target.clone().add(new THREE.Vector3(0.66, 4.45, h.root.position.z > 1 ? -4.2 : 4.2));
-      else pos = this.clearView(target);
-      this.camFlight = { target, pos };
     }
-    const delta = this.focus.copy(h.root.position).add(this.focusOffset);
-    if (this.camFlight) {
-      delta.sub(this.camFlight.target);
-      this.camFlight.target.add(delta);
-      this.camFlight.pos.add(delta);
-    } else {
-      delta.sub(this.controls.target).multiplyScalar(1 - Math.exp(-14 * dt));
-      this.camera.position.add(delta);
-      this.controls.target.add(delta);
-    }
+    this.controls.update();
   }
 
   update(dt) {
@@ -883,23 +978,14 @@ export class SceneController {
     this.walk(dt);
     this.hero.nameSprite.visible =
       !this.cue?.pet && (!this.following || !this.activity || this.combat != null || this.hero.isMoving);
-    if (this.following) this.trackWork(dt);
-    if (this.camFlight) {
-      const alpha = Math.min(1, dt * (this.following ? 6.2 : 4.5));
-      this.camera.position.lerp(this.camFlight.pos, alpha);
-      this.controls.target.lerp(this.camFlight.target, alpha);
-      if (
-        this.camera.position.distanceTo(this.camFlight.pos) < 0.08 &&
-        this.controls.target.distanceTo(this.camFlight.target) < 0.08
-      ) {
-        this.camFlight = null;
-      }
-    }
-
-    this.controls.update();
+    // Map culling needs the new view immediately. During travel use the
+    // character’s final step and stair height from this same frame instead.
+    const tracking = this.following || this.cue?.pet;
+    if (!tracking) this.updateCamera(dt);
     this.environment = this.updateClimate(this.elapsedTime, this.camera);
     this.world.update(this.elapsedTime, dt, this.environment, this.camera, this.hero.root.position);
     this.town.update(this.elapsedTime);
+    this.growth.update(this.environment?.night);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
     this.hero.windup = active
       ? Math.max(0, 1 - (this.combatStats.attackSpeed - this.combat.playerTimer) / 0.36)
@@ -930,6 +1016,11 @@ export class SceneController {
       }
     }
     this.handwork.update(this.activity, this.elapsedTime, dt);
+    this.world.trades.update(this.hero, this.activity, this.handwork, this.elapsedTime, dt);
+    this.world.rituals.update(this.activity, this.hero, this.handwork, this.elapsedTime, dt);
+    this.world.observatory.update(this.hero, this.activity, this.elapsedTime, dt, this.environment, this.handwork);
+    this.site.update(this.hero, this.activity, this.handwork, this.elapsedTime, this.effects);
+    this.workLife.update(this.hero, dt, this.elapsedTime);
     this.skillFx.update(
       this.hero,
       this.elapsedTime,
@@ -938,6 +1029,7 @@ export class SceneController {
       this.hero.isMoving ? 'idle' : this.hero.mode,
     );
     if (depleted) this.hero.mode = mode;
+    if (tracking) this.updateCamera(dt);
     this.advancePreview(dt);
     for (const entry of this.remotePlayers.values()) {
       entry.char.update(this.elapsedTime, dt);

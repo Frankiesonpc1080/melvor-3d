@@ -1,3 +1,7 @@
+import { lamps } from './GardenPaths.js';
+import { meadowTrees } from './Meadow.js';
+import { yards } from './StationGrowth.js';
+import { agilityHeight } from './AgilityCourse.js';
 import { Vector3 } from 'three';
 
 // Half-unit cells on the main island, with a blocked margin around the shore.
@@ -35,24 +39,31 @@ function obstacles(world) {
   // Only the solid parts of stations block movement. Leave the working sides,
   // open arenas and the narrow central walk through the market accessible.
   const footprints = {
-    cooking: [1.23, 1.23, true],
-    firemaking: [1.2, 1.2, true],
-    smithing: [0.82, 0.55],
+    cooking: [1.32, 1.12],
+    firemaking: [1.32, 1.12],
+    smithing: [1.1, 0.6],
     fletching: [0.95, 1.34],
-    crafting: [1.18, 0.88],
+    crafting: [1.18, 0.99],
     bank: [1.24, 0.88],
     shop: [1.48, 1.02],
     thieving: [1.45, 1.25],
     runecrafting: [1.41, 1.41, true],
     prayer: [1.28, 1.28, true],
-    herblore: [1.54],
+    herblore: [1.46, 1.23],
     summoning: [1.96, 1.96, true],
-    astrology: [1.84, 1.84, true],
+    astrology: [2.51, 2.51, true],
+    agility: [1.58, 3.49],
   };
   for (const [id, dimensions] of Object.entries(footprints)) {
     const p = world.stations.get(id);
     if (p) mark(p.x, p.z, ...dimensions);
   }
+  for (const [x, z] of lamps) mark(x, z, 0.55, 0.55, true);
+  for (const [x, z] of meadowTrees) mark(x, z, 0.62, 0.62, true);
+  mark(-16, 4, 1.49, 1.49, true); // Windmill
+  mark(0, 0, 2.08, 2.08, true); // Wayfinder plinth
+  mark(0, -22, 1.06, 1.54); // Observatory stairway
+  for (const [x, , z, , size = 1] of Object.values(yards)) mark(x, z, 0.74 * size);
   mark(5.2, 4.5, 1.48, 1.35); // Forge behind the anvil
   mark(-10, 17.7, 1.9, 1.75); // Town hall
   mark(-23, 20, 5.65, 5.2, true); // Tide pool
@@ -130,12 +141,22 @@ function bends(blocked, from, to) {
   return corners.reverse();
 }
 
+// The curved roof stands 2.88 units above the stone terrace.
+export function observatoryHeight(x, z) {
+  if (Math.hypot(x, z + 25.5) <= 2.35) return 3.98;
+  if (Math.abs(x) < 0.85 && z <= -20.15 && z > -23.45) return 1.1 + 2.88 * Math.min(1, (-z - 20.15) / 3);
+}
+
 function entrance(p) {
+  if (agilityHeight(p.x, p.z) != null) return new Vector3(-26.5, 0.05, -0.32);
+  if (observatoryHeight(p.x, p.z) != null) return new Vector3(0, 1.1, -20.15);
   if (Math.abs(p.x + 22) < 0.4 && p.z > -3.5 && p.z < 5.4) return new Vector3(-22, 0.05, -3.5);
   if (p.z > 17.2 && p.x < -18.2 && Math.abs(p.x + p.z + 1) < 1.64) return new Vector3(-18, 0.45, 17);
 }
 
 function ground(x, z) {
+  const raised = observatoryHeight(x, z) ?? agilityHeight(x, z);
+  if (raised != null) return raised;
   const summit = Math.hypot(x, z + 25.5);
   if (summit < 7.25) return Math.max(0.05, 1.1 * Math.min(1, (7.25 - summit) / 1.75));
   if (Math.hypot(x + 18, z + 14) < 11) return 0.275;

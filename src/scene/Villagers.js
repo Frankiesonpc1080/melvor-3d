@@ -374,6 +374,14 @@ function build(station, meta) {
   return rig;
 }
 
+// A separate pair of carpenters work the scaffolding while the named
+// residents keep their own schedules.
+export function siteWorker(parent, skill) {
+  const rig = build(parent, {skill});
+  rig.root.traverse(part => { delete part.userData.interact; });
+  return rig;
+}
+
 export function villagers(scene, residents, interactables) {
   for (const station of scene.children) {
     const meta = station.children.find((c) => c.userData.interact?.kind === 'zone')?.userData.interact;

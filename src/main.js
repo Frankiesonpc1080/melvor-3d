@@ -159,6 +159,8 @@ game.on('skill_cue', mode => {
   if (ui.currentView===mode) ui.renderPanel();
 });
 
+game.on('theft_failed', () => sceneCtrl.world.rituals.theft(false));
+game.on('mark_found', id => sceneCtrl.workLife.celebrate('mark', id));
 game.on('rock_depleted', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
 game.on('rock_respawned', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
 

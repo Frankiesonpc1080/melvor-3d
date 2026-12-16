@@ -1,202 +1,26 @@
+import { islandStreets } from './IslandStreets.js';
 import * as T from 'three';
 import { detail } from './Art.js';
 
-// Junctions are shared between routes. Stop short of station entrances.
-const lanes = [
-  [
-    [0, 2],
-    [0, 6],
-    [0, 10],
-    [0, 14],
-    [0, 17],
-  ],
-  [
-    [0, -2],
-    [0, -7],
-    [0, -14],
-    [0, -18],
-    [0, -19],
-  ],
-  [
-    [-1.6, -1],
-    [-7, -2],
-    [-10, -5],
-    [-13, -9],
-    [-15, -11],
-  ],
-  [
-    [1.6, -1],
-    [7, -2],
-    [10, -4.8],
-    [12.3, -5.2],
-    [14.4, -7.7],
-    [16, -11],
-  ],
-  [
-    [-7, -2],
-    [-12, 0],
-    [-16, 0.5],
-    [-20, 1],
-  ],
-  [
-    [7, -2],
-    [12, 0],
-    [16, 1],
-    [19.5, 1.5],
-  ],
-  [
-    [0, 8],
-    [-5, 7.6],
-    [-10, 8],
-    [-14, 11],
-    [-18.5, 16],
-  ],
-  [
-    [0, 10],
-    [5, 11.5],
-    [9, 13],
-    [11, 16],
-  ],
-  [
-    [0, 17],
-    [-5, 18],
-    [-9.5, 20.7],
-  ],
-  [
-    [-10, 8],
-    [-13, 7.6],
-    [-16, 6.3],
-  ],
-  [
-    [-5, 18],
-    [-9, 17.3],
-    [-14, 17],
-    [-18.5, 16],
-  ],
-  [
-    [16, 1],
-    [18, -2],
-    [20.8, -3.5],
-  ],
-  [
-    [-9.5, 20.7],
-    [-9.8, 22.4],
-    [-9.9, 24.8],
-    [-10.12, 26.8],
-    [-10, 28.94],
-  ],
-];
 export const lamps = [
-  [-1.7, -7],
-  [1.7, -7],
-  [-1.6, -14],
-  [1.6, -14],
-  [-2, 2],
-  [2, 2],
+  [-1.7, -6.25],
+  [1.7, -6.25],
+  [-1.6, -13.46],
+  [1.6, -13.46],
+  [-2.52, 2.55],
+  [2.52, 2.55],
   [-2, 10],
-  [2, 10],
-  [-11.6, -1.35],
+  [2.4, 9.42],
+  [-11.6, -1.94],
   [11, 1.4],
   [-12, 12.4],
   [9.2, 11.4],
-  [-4, 19.3],
-  [2.3, 17.5],
+  [-3.24, 18.48],
+  [2.3, 18.35],
 ];
 export function gardenPaths(scene) {
-  const paving = detail(scene, (add) => {
-    lanes.forEach((points, k) => {
-      const curve = new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)));
-      const count = Math.ceil(curve.getLength() / 0.84);
-      const w = k === 0 ? .84 : k < 3 ? .69 : k === lanes.length-1 ? .41 : .55;
-      for (let i = 0; i < count; i++) {
-        const u = (i + 0.5) / count;
-        const { x, z } = curve.getPointAt(u),
-          dir = curve.getTangentAt(u);
-        const angle = Math.atan2(dir.x, dir.z);
-        // Earth under each run of setts leaves a fine mortar line between courses.
-        if (i && i < count - 1)
-          add('box', 0xad825e, x, .04 + .00025 * k, z, 2.78 * w, .059, .93, 0, angle);
-        for (let j = -1; j <= 1; j++) {
-          const n = i * 3 + j + 1 + k;
-          const offset = w * j + .023 * Math.sin(n * 3);
-          const shift = (j ? -.081 : .098) + .024 * Math.sin(n * .78);
-          const px = x + dir.z * offset + dir.x * shift;
-          const pz = z - dir.x * offset + dir.z * shift;
-          add(
-            'drum',
-            [0xe0b988, 0xd5ad81, 0xe5c393, 0xd6ae76, 0xcca17a][Math.abs(Math.round(Math.sin(n * .64) * 127)) % 5],
-            px,
-            .038 + .006 * Math.sin(n * 8) + k * .0006,
-            pz,
-            w * 1.07,
-            .12,
-            .864,
-            0,
-            angle + .15 * Math.sin(n),
-          );
-        }
-        for (const s of [-1, 1]) {
-          const edge = s * w * 1.61;
-          const px = x + dir.z * edge,
-            pz = z - dir.x * edge;
-          if (k === 0 && (Math.abs(z-8)<1.03 && s<0 || Math.abs(z-10)<1.05 && s>0)) continue;
-          if (k < 2 || (i + s + 1) % 3 === 0)
-            add('box', (i + s) % 2 ? 0xb28765 : 0xbb9379, px, 0.08, pz, 0.19, 0.103, 0.717, 0, angle);
-          if ((i + s + k) % 5 === 0) {
-            const dx = s * dir.z,
-              dz = -s * dir.x;
-            add('stone', 0xc6aa8b, px + dx * 0.24, 0.09, pz + dz * 0.24, 0.238, 0.14, 0.264);
-            for (let j = -1; j <= 1; j++)
-              add(
-                'gem',
-                j ? 0x608944 : 0x9eb755,
-                px + dx * 0.38 + 0.074 * j,
-                0.174,
-                pz + dz * 0.38,
-                0.091,
-                0.293,
-                0.08,
-                -0.602 * j,
-              );
-          }
-        }
-      }
-    });
-  });
-  // Conform individual paving vertices to the sloping facets of the two plateaus.
-  const {position} = paving.geometry.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), z = position.getZ(i);
-    if (Math.abs(x) < 6 || z > -1) continue;
-    const dx = Math.abs(x) - 18, dz = z + 14;
-    const step = 2 * Math.PI / (x > 0 ? 10 : 14);
-    const angle = T.MathUtils.euclideanModulo(Math.atan2(dx, dz), step) - step / 2;
-    const r = Math.hypot(dx, dz) * Math.cos(angle) / Math.cos(step / 2);
-    const rise = (x > 0 ? .305 : .225) - Math.max(0, r - 11) * (x > 0 ? .275 : .225);
-    if (rise > 0) position.setY(i, position.getY(i) + rise);
-  }
-  paving.geometry.computeVertexNormals();
+  scene.add(islandStreets());
   detail(scene, (add) => {
-    // A stone compass marks the bend between the bakery awning and the bank.
-    add('drum', 0x8a604e, 0, 0.064, 12.64, 2.58, 0.094, 2.58);
-    add('drum', 0xecc791, 0, 0.105, 12.64, 2.311, 0.028, 2.311);
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4,
-        r = i % 2 ? 0.47 : 0.598;
-      add(
-        'gem',
-        i % 2 ? 0xb0654a : 0x496766,
-        r * Math.sin(a),
-        0.122,
-        12.64 + r * Math.cos(a),
-        0.378,
-        0.029,
-        i % 2 ? 0.644 : 0.942,
-        0,
-        a,
-      );
-    }
-    add('drum', 0xffbf53, 0, 0.12, 12.64, 0.548, 0.043, 0.548);
     for (let i = 0; i < 7; i++)
       add('box', i % 2 ? 0x928895 : 0xb6abb0, 0, 0.131 + i * 0.155, -18.21 - i * 0.327, 2.45, 0.225, 0.45);
     // Ferns and little red caps at the woodland edge, quartz on the quarry rim.

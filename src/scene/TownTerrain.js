@@ -1,3 +1,4 @@
+import { paving } from './Paving.js';
 import * as T from 'three';
 import { detail } from './Art.js';
 import { districts as plan, districtSize, streetSize, townLots } from './TownPlan.js';
@@ -26,22 +27,7 @@ function streetMap() {
   c.scale(40, 40);
   let seed = 1694;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  function rect(colour, x, z, w, h) {
-    c.fillStyle = colour;
-    c.fillRect(x - w / 2, z - h / 2, w, h);
-  }
-  function circle(colour, x, z, r) {
-    c.fillStyle = colour;
-    c.beginPath();
-    c.arc(x, z, r, 0, tau);
-    c.fill();
-  }
-  function block(colour, x, z, w, h) {
-    c.beginPath();
-    c.roundRect(x - w / 2, z - h / 2, w, h, 0.073);
-    c.fillStyle = colour;
-    c.fill();
-  }
+  const { rect, circle, block, sett, junction } = paving(c);
   rect('#9eb969', 0, 0, 24, 24);
   for (let j = 0; j < 200; j++) {
     const x = random() * 24 - 12,
@@ -80,11 +66,7 @@ function streetMap() {
       for (let j = 0; j < 48; j++) {
         const z = j * 0.5 - 11.75;
         for (let i = -1; i <= 1; i++) {
-          const tint = ['#d4a26e', '#deb781', '#e5bd8e', '#d9ae7b', '#edce9e'][Math.floor(random() * 5)];
-          const dx = x + i * 0.422,
-            dz = z + 0.08 * (i % 2);
-          block(tint, dx, dz, 0.402, 0.472);
-          rect('#fff2c75c', dx, dz - 0.2, 0.27, 0.03);
+          sett(x + i * 0.422, z + 0.08 * (i % 2), random);
         }
         for (const s of sides) rect(avenue ? '#f3d092' : '#ba8865', x + s * 0.69, z, 0.086, 0.46);
       }
@@ -93,32 +75,7 @@ function streetMap() {
   }
   for (let x = -12; x <= 12; x += 4)
     for (let z = -12; z <= 12; z += 4) {
-      const plaza = !(x || z),
-        inner = !x || !z;
-      rect('#976e52', x, z, 1.5, 1.5);
-      rect('#ecc692', x, z, 1.37, 1.37);
-      c.save();
-      c.translate(x, z);
-      c.rotate(Math.PI / 4);
-      rect(inner ? '#bb7548' : '#d59e6e', 0, 0, 0.89, 0.89);
-      rect(inner ? '#427973' : '#f2d49c', 0, 0, 0.68, 0.68);
-      rect('#ecc17e', 0, 0, 0.27, 0.27);
-      c.restore();
-      if (plaza) {
-        circle('#f7dfaa', 0, 0, 1.37);
-        circle('#31685e', 0, 0, 1.27);
-        for (let i = 0; i < 16; i++) {
-          c.rotate(tau / 16);
-          c.fillStyle = i % 2 ? '#e7ad54' : '#fff1c6';
-          c.beginPath();
-          c.moveTo(-0.18, 0.19);
-          c.lineTo(0, i % 2 ? 0.78 : 1.16);
-          c.lineTo(0.18, 0.19);
-          c.fill();
-        }
-        circle('#d68446', 0, 0, 0.27);
-        circle('#ffe198', 0, 0, 0.16);
-      }
+      junction(x, z, !x || !z, !(x || z));
     }
   const map = new T.CanvasTexture(canvas);
   map.anisotropy = 4;

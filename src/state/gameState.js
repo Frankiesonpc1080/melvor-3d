@@ -872,6 +872,7 @@ export class GameState {
       const fam = matching[Math.floor(Math.random() * matching.length)];
       this.state.summoningMarks[fam.id] = (this.state.summoningMarks[fam.id] || 0) + 1;
       if (!silent) {
+        this.emit('mark_found', fam.id);
         this.emit('toast', { text: `Discovered Mark of the ${fam.name}!`, kind: 'info' });
       }
     }
@@ -1258,7 +1259,7 @@ export class GameState {
     town.order.push(b.id);
     town.buildings[b.id] = cur + 1;
     this.state.township.population += 6;
-    this.emit('skill_pose', {type:'township', buildingId:b.id, lot:town.order.length-1, impact:.62});
+    this.emit('skill_pose', {type:'township', buildingId:b.id, lot:town.order.length-1, impact:.78});
     this.state.township.happiness = Math.min(100, this.state.township.happiness + 1);
     this.addXp('township', 40 + b.level * 12);
     this.emit('toast', { skill: 'township', text: `Constructed ${b.name} in Melvor Town!`, kind: 'gp' });
@@ -1724,9 +1725,10 @@ export class GameState {
             this.maybeDiscoverMark('Mining', silent);
             this.state.stats.totalActions += 1;
 
+            let rare = null;
             if (Math.random() < 0.04 && MINING_GEMS.length) {
               const g = MINING_GEMS[Math.floor(Math.random() * MINING_GEMS.length)];
-              this.addItem(g.itemId, 1, silent);
+              if (this.addItem(g.itemId, 1, silent)) rare = g.itemId;
             }
 
             rock.hp -= 1;
@@ -1741,7 +1743,7 @@ export class GameState {
               offlineSummary.items[ore.itemId] = (offlineSummary.items[ore.itemId] || 0) + qty;
               offlineSummary.xp += gainedXp;
             }
-            this.completeAction({ skill: 'mining', targetId: ore.id, qty, xp: gainedXp }, silent);
+            this.completeAction({ skill: 'mining', targetId: ore.id, qty, rare, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'fishing') {
@@ -1813,7 +1815,7 @@ export class GameState {
             this.maybeDiscoverMark('Cooking', silent);
             this.state.stats.totalActions += 1;
             dirty = true;
-            this.completeAction({ skill: 'cooking', targetId: rec.id, qty, xp: gainedXp, burnt }, silent);
+            this.completeAction({ skill: 'cooking', targetId: rec.id, qty, xp: gainedXp, perfect: !burnt && qty > 1, burnt }, silent);
           }
         }
       } else if (['smithing', 'fletching', 'crafting', 'runecrafting', 'herblore', 'summoning'].includes(act.type)) {
@@ -1849,7 +1851,7 @@ export class GameState {
               offlineSummary.items[rec.itemId] = (offlineSummary.items[rec.itemId] || 0) + qty;
               offlineSummary.xp += gainedXp;
             }
-            this.completeAction({ skill: act.type, targetId: rec.id, qty, xp: gainedXp }, silent);
+            this.completeAction({ skill: act.type, targetId: rec.id, qty, perfect: mult > 1, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'thieving') {
@@ -1863,14 +1865,16 @@ export class GameState {
           if (Math.random() < successRate) {
             const gp = this.perk('thieving', 'loot') + npc.gpMin + Math.floor(Math.random() * (npc.gpMax - npc.gpMin + 1));
             this.state.gp += gp;
-            if (npc.uniqueDrop && Math.random() < 0.08) this.addItem(npc.uniqueDrop, 1, silent);
+            const rare = npc.uniqueDrop && Math.random() < 0.08 && this.addItem(npc.uniqueDrop, 1, silent)
+              ? npc.uniqueDrop : null;
             const gainedXp = this.addXp('thieving', npc.xp, silent);
             this.addMasteryXp('thieving', npc.id, 14 + npc.level);
             this.maybeDiscoverMark('Thieving', silent);
-            this.completeAction({ skill: 'thieving', targetId: npc.id, qty: gp, xp: gainedXp }, silent);
+            this.completeAction({ skill: 'thieving', targetId: npc.id, qty: gp, rare, xp: gainedXp }, silent);
           } else {
             const dmg = Math.max(1, Math.round(npc.maxHit * 0.15));
             this.state.playerHp = Math.max(1, this.state.playerHp - dmg);
+            if (!silent) this.emit('theft_failed', npc.id);
             if (!silent) this.emit('toast', { text: `Caught by ${npc.name}! (-${dmg} HP)`, kind: 'warn' });
           }
           dirty = true;
@@ -1883,11 +1887,13 @@ export class GameState {
           act.elapsed -= act.duration;
           const gainedXp = this.addXp('astrology', c.xp, silent);
           this.addMasteryXp('astrology', c.id, 12 + c.level);
-          if (Math.random() < 0.35) this.state.stardust += 2 + this.perk('astrology', 'dust');
-          if (Math.random() < 0.12) this.state.goldenStardust += 1;
+          const dust = Math.random() < 0.35 ? 2 + this.perk('astrology', 'dust') : 0;
+          const goldenDust = Math.random() < 0.12 ? 1 : 0;
+          this.state.stardust += dust;
+          this.state.goldenStardust += goldenDust;
           this.maybeDiscoverMark('Astrology', silent);
           dirty = true;
-          this.completeAction({ skill: 'astrology', targetId: c.id, qty: 1, xp: gainedXp }, silent);
+          this.completeAction({ skill: 'astrology', targetId: c.id, qty: 1, dust, goldenDust, xp: gainedXp }, silent);
         }
       } else if (act.type === 'agility') {
         const obs = AGILITY_OBSTACLES.find((o) => o.id === act.obsId);

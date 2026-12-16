@@ -1,3 +1,4 @@
+import { onStreet } from './IslandStreets.js';
 import { snowy } from './Winter.js';
 import * as T from 'three';
 
@@ -129,10 +130,12 @@ export function landscape(scene) {
         (Math.abs(x) > 18 && Math.abs(z) < 6)
       )
         continue;
+      if (onStreet(x,z,.52)) continue;
       const edge = r > 28 || (z < -8 && Math.abs(x) > 7);
       const y = Math.hypot(Math.abs(x) - 18, z + 14) < 10.5 ? x < 0 ? .275 : .355 : .05;
       if (edge && i % 3 === 0) pine(x, z, 2 + rand() * 3);
       else if (edge || i % 6 === 0) {
+        if (Math.abs(x + 26.5) < 1.93 && Math.abs(z + 4) < 3.95) continue;
         if (z > 23 && x > -15 && x < -3) continue;
         const young = i % 4 === 1;
         const leaves = young ? 0x88a648 : i % 2 ? 0x347458 : 0x4b825c;
@@ -854,7 +857,13 @@ export function dress(g, kind) {
             x = r * Math.cos(a),
             z = r * Math.sin(a);
           if (arena && (i === 11 || Math.cos(a) < -0.75)) continue;
-          const h = arena ? (z < -0.1 ? 3.6 : 1.3) : 1 + 0.56 * Math.cos(a * 2);
+          // Leave the approach and the work surface clear of obelisks.
+          const entrance = kind === 'runecrafting' ? 1 : kind === 'prayer' ? 2 : 3;
+          if (!arena && (i === entrance || i === entrance + 1)) {
+            disk(gold, x, 0.076, z, 0.346, 0.063);
+            continue;
+          }
+          const h = arena ? (z < -0.1 ? 3.6 : 1.3) : kind === 'prayer' && i === 4 ? 0.32 : 1 + 0.56 * Math.cos(a * 2);
           const w = arena ? 1 : 0.41;
           disk(ink, x, h / 2, z, w * 0.83, h);
           for (const y of [0.16, h]) disk(gold, x, y, z, w * 1.09, 0.13);

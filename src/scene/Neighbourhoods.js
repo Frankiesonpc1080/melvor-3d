@@ -64,8 +64,8 @@ const lanes = [
       -28.1,
       1.3,
       [
-        [-26, -2],
-        [-28.1, -2],
+        [-26, -0.17],
+        [-28.1, -0.17],
       ],
     ],
     ['farming', -28.1, 6.1, [[-25.5, 5.8]]],
@@ -292,48 +292,21 @@ export function neighbourhoods(scene, cast, interactables) {
     }
   }
   const animate = villageHomes(scene, homes);
-  detail(scene, (add) => {
-    function paving(a, b, width) {
-      const dx = b[0] - a[0],
-        dz = b[1] - a[1],
-        n = Math.ceil(Math.hypot(dx, dz) / 0.68);
-      for (let i = 0; i < n; i++) {
-        const u = (i + 0.5) / n;
-        add(
-          'drum',
-          i % 2 ? 0xcda67b : 0xe4c49b,
-          a[0] + dx * u,
-          0.064 + (i % 3) * 0.004,
-          a[1] + dz * u,
-          width,
-          0.069,
-          0.86,
-          0,
-          Math.atan2(dx, dz),
-        );
-      }
-    }
-    for (const [skill, home] of Object.entries(homes)) {
-      const { root, street, porch, work } = home;
-      const meta = {
-        kind: 'zone',
-        skill,
-        npc: skill,
-        label: villagers[skill].name + '’s cottage',
-        sub: street + ' • Knock on the door',
-      };
-      root.traverse((m) => {
-        if (m.isMesh) m.userData.interact = meta;
-      });
-      interactables.push(root);
-      home.visit = [porch, homes[home.partner].porch];
-      if (home.guest) paving(...home.visit, 1.05);
-      for (let i = 1; i < work.length; i++) {
-        if ((skill === 'astrology' && i > 1) || (skill === 'fishing' && i > 2)) break;
-        paving(work[i - 1], work[i], 0.69);
-      }
-    }
-  });
+  for (const [skill, home] of Object.entries(homes)) {
+    const { root, street, porch } = home;
+    const meta = {
+      kind: 'zone',
+      skill,
+      npc: skill,
+      label: villagers[skill].name + '’s cottage',
+      sub: street + ' • Knock on the door',
+    };
+    root.traverse((m) => {
+      if (m.isMesh) m.userData.interact = meta;
+    });
+    interactables.push(root);
+    home.visit = [porch, homes[home.partner].porch];
+  }
   return {
     homes,
     animate(t, env) {

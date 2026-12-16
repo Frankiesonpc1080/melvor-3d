@@ -50,7 +50,7 @@ export class SkillEffects {
   }
   update(hero, t, dt, phase, mode) {
     const spec = Object.hasOwn(skills, mode) ? skills[mode] : null;
-    const active = spec && !hero.isMoving ? mode : null;
+    const active = spec && !hero.isMoving && !hero.workshopActive ? mode : null;
     if (active !== this.mode) {
       this.mode = active;
       this.phase = phase;

@@ -1,3 +1,4 @@
+import { onStreet } from './IslandStreets.js';
 import * as T from 'three';
 import { detail, treeWind } from './Art.js';
 
@@ -6,9 +7,9 @@ const timber = 0x754332,
   coral = 0xc9473b,
   honey = 0xffb532;
 const tau = Math.PI * 2;
-const trees = [
+export const meadowTrees = [
   // Blossom cherries, honey maples and evergreen bay trees around open lawns.
-  [-13.7, 5.9, .86, 1], [-11, 14.7, .74, 2], [7.2, 16, .82, 0],
+  [-12.74, 5.88, .62, 1], [-11, 14.7, .74, 2], [7.2, 16, .82, 0],
   [13.6, 3, .87, 1], [14, -2.1, .73, 2], [-7.5, -5.7, .59, 0],
   [2, 26, 1.1, 0], [-18, 25, .85, 1], [12, 26, .83, 2],
   [8, -18, .88, 1], [-6, -19, .67, 0],
@@ -121,14 +122,15 @@ export function meadow(scene,interactables=[]) {
     for (const [x, z, width] of [
       [-4.5, 15.7, 9],
       [2.7, 3.13, 7.6],
-      [-13.9, 26.6, 9.4],
+      [-16.48, 27.23, 5.1],
     ]) {
       for (let i = 0; i <= 2; i++) {
+        if (i===1 && (z>15 || onStreet(x+width*.5,z,.15))) continue;
         add('drum', timber, x + (width * i) / 2, 1.82, z, 0.135, 3.64, 0.135);
         add('cone', coral, x + (width * i) / 2, 3.73, z, 0.31, 0.38, 0.31);
       }
       const count = 18;
-      const height = (i) => 3.55 - 0.73 * Math.abs(Math.sin((tau * i) / count));
+      const height = (i) => 3.55 - 0.73 * Math.abs(Math.sin(((z>15?Math.PI:tau) * i) / count));
       for (let i = 0; i < count; i++) {
         const dx = width / count,
           dy = height(i + 1) - height(i);
@@ -148,7 +150,7 @@ export function meadow(scene,interactables=[]) {
     }
   });
   const blossoms = detail(scene, (add) => {
-    for (const [x, z, k, kind] of trees) {
+    for (const [x, z, k, kind] of meadowTrees) {
       const palette = boughs[kind];
       function limb(shape, tint, px, py, pz, w, h, d, roll = 0, yaw = 0) {
         add(shape, tint, x + k * px, k * py, z + k * pz, k * w, k * h, k * d, roll, yaw);
@@ -176,9 +178,9 @@ export function meadow(scene,interactables=[]) {
   const sway = treeWind(blossoms);
   detail(scene, (add) => {
     for (const [x, z, r] of [
-      [0, 0, 2.6],
+      [0, 0, 3.79],
       [-16, 4, 1.83],
-      [-13.7, 5.9, 1.4],
+      [-12.74, 5.88, 1.03],
       [13.6, 3, 1.4],
       [-7.5, -5.7, 1.55],
       [2, 26, 1.9],
@@ -200,6 +202,7 @@ export function meadow(scene,interactables=[]) {
         if (Math.abs(Math.cos(a)) < .41 || j % 7 === 3) continue;
         const span = r - random() * .18;
         const px = x + Math.cos(a) * span, pz = z + Math.sin(a) * span, h = .42 + random() * .24;
+        if (onStreet(px,pz,.47)) continue;
         add('stone', j % 2 ? 0x397254 : 0x528453, px, h * .54, pz, .95, h, .85);
         for (let i = 0; i < 5; i++) {
           const b = i * tau / 5 + a;
@@ -252,7 +255,7 @@ export function meadow(scene,interactables=[]) {
     }
     petals.visible = (env?.rain ?? 0) < .42 && (env?.snow ?? 0) < .32;
     for (let i = 0; petals.visible && i < petals.count; i++) {
-      const [x, z, k] = trees[i % trees.length];
+      const [x, z, k] = meadowTrees[i % meadowTrees.length];
       const f = (i * 0.618 + t * 0.14) % 1;
       pivot.position.set(
         x + 1.55 * k * Math.sin(i * 4.71) + f * (1 + (env?.wind ?? 0) * 2) + .58 * Math.sin(i + t),

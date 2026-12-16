@@ -37,7 +37,7 @@ export class TownView {
     this.clear();
     const d = this.sc.world.districts[index];
     this.block = d ? index : -1;
-    if (!d) this.fly(-10, 22.7, -3.1, 12.2, 11.9);
+    if (!d) this.fly(-10.85, 22.7, -3.1, 13.6, 12.8);
     else this.fly(d.x, d.z, -3.8, 23.8, 19.4);
   }
 
@@ -68,14 +68,14 @@ export class TownView {
     this.fly((left + right) / 2, (south + 15) / 2, 0, rise, rise * 0.31, 0);
   }
 
-  locate(index) {
+  locate(index, moveCamera = true) {
     const lot = townLots[index];
     if (!lot) return;
     this.clear();
     this.selected = index;
     this.block = index < streetSize ? -1 : Math.floor((index - streetSize) / districtSize);
     const [x, z, k] = lot;
-    this.fly(x, z, -2.6, 6.6, 7.4, 1.55 * k);
+    if (moveCamera) this.fly(x, z, -2.6, 6.6, 7.4, 1.55 * k);
     this.beacon.position.set(x, 4.2 * k, z);
     this.beacon.visible = true;
   }
