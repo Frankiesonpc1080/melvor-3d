@@ -1,7 +1,9 @@
 import { townLots, districts, districtCount } from './TownPlan.js';
 import { townTerrain } from './TownTerrain.js';
 import { townCrowd } from './TownCrowd.js';
-import { landmark, turf, water, gardenBed, terrace } from './IslandFinish.js';
+import { agilityCourse } from './AgilityCourse.js';
+import { landmark, turf, water, terrace } from './IslandFinish.js';
+import { farmSlot, showPlot } from './Farming.js';
 import { skyLife } from './SkyLife.js';
 import { seaLife, wave } from './SeaLife.js';
 import { gardenPaths } from './GardenPaths.js';
@@ -53,8 +55,8 @@ export const ZONE_SPOTS = {
   prayer:       new THREE.Vector3(2.6, 0, -15.77),
   herblore:     new THREE.Vector3(19.95, 0, 4.24),
   summoning:    new THREE.Vector3(20.85, 0, -2.1),
-  astrology:    new THREE.Vector3(0.42, 1.1, -23.35),
-  agility:      new THREE.Vector3(-25.5, 0, -3.5),
+  astrology:    new THREE.Vector3(0.6, 1.1, -22.15),
+  agility:      new THREE.Vector3(-26.5, 0, -1.5),
   township:     new THREE.Vector3(-9.5, 0, 21.5),
   combat:       new THREE.Vector3(15.5, 0, 16.0),
 };
@@ -81,7 +83,7 @@ export const CAMERA_PRESETS = {
   herblore:     { pos: new THREE.Vector3(31, 11, 10),      target: new THREE.Vector3(21, 1.4, 0) },
   summoning:    { pos: new THREE.Vector3(32, 11, 7),       target: new THREE.Vector3(22.5, 1.4, -2) },
   astrology:    { pos: new THREE.Vector3(0, 14, -10),      target: new THREE.Vector3(0, 2.5, -25) },
-  agility:      { pos: new THREE.Vector3(-36, 12, 6),      target: new THREE.Vector3(-26, 1.5, -3) },
+  agility:      { pos: new THREE.Vector3(-16, 7.1, 0.4),  target: new THREE.Vector3(-26.5, 1, -4) },
   township:     { pos: new THREE.Vector3(-14, 14, 34),     target: new THREE.Vector3(-10, 1.5, 22) },
   equipment:    { pos: new THREE.Vector3(0, 28, 38),       target: new THREE.Vector3(0, 1.2, 3) },
   combat:       { pos: new THREE.Vector3(14.8, 8.6, 28.1), target: new THREE.Vector3(18.25, 1.55, 16.0) },
@@ -525,39 +527,11 @@ export class WorldBuilder {
     this.interactables.push(forge);
     this.scene.add(forge);
 
-    // Fletching Archery Target (8.8, 0, 6.2)
+    // Keep the working edge within reach of the player's hands.
     const fletch = new THREE.Group();
-    fletch.position.set(8.8, 0.05, 6.2);
-    const bale = new THREE.CylinderGeometry(.804,.804,.32,48);
-    const disc = new THREE.Mesh(bale, flatMat(0xc48a48));
-    disc.rotation.x = Math.PI * .5;
-    disc.position.y = 1.45;
-    fletch.add(disc);
-    // Each pair of score bands shares a pigment. The reverse exposes the coiled straw.
-    const bands = new THREE.RingGeometry(.001,.74,64,20).toNonIndexed();
-    const paint = [];
-    const ink = [0xffbf2b,0xc63b33,0x2183ab,0x273145,0xffeed1];
-    for (const side of [1,-1]) {
-      const geometry = side > 0 ? bands : bands.clone();
-      paint.length = 0;
-      for (let j=0; j<20; j++) {
-        const tint = new THREE.Color(side>0 ? ink[Math.floor(j/4)] : j%2 ? 0xb0773b : 0xd99749);
-        for (let i=0; i<64; i++) {
-          const shade = .94 + .05*Math.sin(i*1.81+j);
-          for (const edge of [0,0,1,0,1,1]) {
-            const f = shade * (edge && j%2 ? .7 : 1);
-            paint.push(tint.r*f,tint.g*f,tint.b*f);
-          }
-        }
-      }
-      geometry.setAttribute('color',new THREE.Float32BufferAttribute(paint,3));
-      const face = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true}));
-      face.rotation.y = side>0 ? 0 : Math.PI;
-      face.position.set(0,1.45,.164*side);
-      fletch.add(face);
-    }
+    fletch.position.set(8.63, 0.05, 6.2);
     dress(fletch, 'fletching');
-    tagInteractable(fletch, { kind: 'zone', skill: 'fletching', label: 'Fletching Range', sub: 'Open Fletching' });
+    tagInteractable(fletch, { kind: 'zone', skill: 'fletching', label: "Fletcher’s Workbench", sub: 'Open Fletching' });
     this.interactables.push(fletch);
     this.scene.add(fletch);
 
@@ -629,14 +603,15 @@ export class WorldBuilder {
       soil.position.y = 0.11;
       soil.receiveShadow = true;
       const cropGroup = new THREE.Group();
-      cropGroup.position.y = 0.24;
+      cropGroup.position.y = 0.26;
       plot.add(soil, cropGroup);
       dress(plot, 'plot');
       farm.add(plot);
-      this.farmingPlotMeshes.push({ plot, cropGroup });
+      this.farmingPlotMeshes.push(farmSlot(plot, cropGroup, i, tagInteractable));
     }
     dress(farm, 'farming');
     tagInteractable(farm, { kind: 'zone', skill: 'farming', label: 'Farming Terrace', sub: 'Open Farming' });
+    for (const slot of this.farmingPlotMeshes) tagInteractable(slot.plot, slot.meta);
     this.interactables.push(farm);
     this.scene.add(farm);
     this.stations.set('farming', this.farmingPlotMeshes[2].plot.getWorldPosition(new THREE.Vector3()));
@@ -707,18 +682,12 @@ export class WorldBuilder {
   buildAgilityCourse() {
     const agi = new THREE.Group();
     agi.position.set(-26.5, 0.05, -4.0);
-    const wood = flatMat(0xa16207);
-    for (let i = 0; i < 3; i++) {
-      const hurdle = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.25, 0.25), wood);
-      hurdle.position.set(0, 0.75, i * 2.4 - 2.4);
-      const pL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.9, 0.2), wood);
-      pL.position.set(-0.9, 0.45, i * 2.4 - 2.4);
-      const pR = pL.clone();
-      pR.position.x = 0.9;
-      agi.add(hurdle, pL, pR);
-    }
     dress(agi, 'agility');
     tagInteractable(agi, { kind: 'zone', skill: 'agility', label: 'Agility Ridge', sub: 'Open Agility' });
+    const course = agilityCourse(agi);
+    this.syncAgility = course.sync;
+    this.runAgility = course.run;
+    this.syncAgility(null);
     this.interactables.push(agi);
     this.scene.add(agi);
   }
@@ -828,24 +797,30 @@ export class WorldBuilder {
     }
   }
 
-  syncFarmingPlots(plots) {
+  syncFarmingPlots(plots, poses = []) {
     for (let i = 0; i < this.farmingPlotMeshes.length; i++) {
       const slot = this.farmingPlotMeshes[i];
-      const data = plots[i];
-      if (slot.cropId !== data?.cropId) {
-        slot.cropGroup.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); });
-        slot.cropGroup.clear();
-        slot.cropId = data?.cropId;
-        if (slot.cropId) {
-          gardenBed(slot.cropGroup, slot.cropId);
-          tagInteractable(slot.cropGroup, slot.plot.children[0].userData.interact);
-        }
-      }
-      if (!data || !data.cropId) continue;
-      const progress = data.ready ? 1.0 : Math.max(0.25, data.elapsed / data.duration);
-      const fullness = .48 + .52*progress;
-      slot.cropGroup.scale.set(fullness,progress,fullness);
-      slot.cropGroup.children[0].material.color.setHex(data.ready ? 0xffffff : 0xc7ddaf);
+      const pending = poses.find(p => p?.type === 'farming' && p.plotIdx === i);
+      if (slot.pending !== pending) slot.phase = 0;
+      slot.pending = pending;
+      slot.data = plots[i];
+      showPlot(slot);
+    }
+  }
+
+  farmGesture(cue, phase, effects) {
+    const slot = this.farmingPlotMeshes[cue.plotIdx];
+    if (!slot || slot.pending !== cue) return;
+    if (slot.phase < cue.impact && phase >= cue.impact) {
+      effects.spawnBurst(slot.contact, cue.plant ? 0xb77c48 : 0xaad75b, 7, 1.65);
+    }
+    slot.phase = phase;
+    showPlot(slot);
+  }
+
+  growFarmingPlots() {
+    for (const slot of this.farmingPlotMeshes) {
+      if (!slot.pending && slot.data?.cropId && !slot.ready) showPlot(slot);
     }
   }
 
@@ -872,6 +847,7 @@ export class WorldBuilder {
     if (camera) this.animateCrowd(t, dt, env, camera, this.districts, this.occupied, heroPosition);
     this.animateLandscape(t);
     this.animateGarden(t);
+    this.growFarmingPlots();
     this.animateSky(t);
     this.fishLanded = this.animateSea(t, dt);
     this.animateVillagers(t,env);

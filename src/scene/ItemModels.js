@@ -115,6 +115,33 @@ export function itemModel(item) {
       oval(ivory, 0, 0, 0.49, 0.72, 0.71, 0.11);
       for (let i = -1; i <= 1; i++) oval(c, i * 0.14, 0.04 - i * i * 0.12, 0.56, 0.15, 0.26, 0.13, -i * 0.48);
     }
+    // Intermediate materials are distinct from the finished inventory icons.
+    if (item.id === 'feathers') {
+      for (let i = -1; i <= 1; i++) {
+        const a = -i * 0.41;
+        const plume = (shape, tint, r, w, h, z) =>
+          add(shape, tint, -Math.sin(a) * r, -0.84 + Math.cos(a) * r, i * 0.07, w, h, z, a);
+        plume('box', 0xd29856, 0.88, 0.056, 1.83, 0.045);
+        plume('stone', [0x227574, ivory, 0x418bbb][i + 1], 1.16, 0.47, 1.57, 0.19);
+        plume('gem', ivory, 1.68, 0.354, 0.52, 0.18);
+        plume('gem', 0xb7e1e1, 1.87, 0.224, 0.37, 0.144);
+      }
+      return;
+    }
+    if (item.id?.endsWith('_javelin_heads')) {
+      const motif = seed % 17,
+        band = (seed >>> 5) % 4;
+      for (let i = -1; i <= 1; i++) {
+        const x = i * 0.66,
+          y = 0.19 - 0.23 * Math.abs(i);
+        gem(c, x, y, 0, 0.62, 1.26 + 0.041 * motif, 0.41);
+        gem(light, x, y + 0.04, 0.195, 0.115 + 0.028 * band, 1.02, 0.115);
+        disc(deep, x, y - 0.505, 0, 0.312, 0.39);
+        for (let j = 0; j <= band; j++) disc(c, x, y - 0.386 - j * 0.094, 0, 0.385, 0.068);
+      }
+      tilt = -0.41;
+      return;
+    }
     equipmentDetails(item, add);
     if (
       (['food', 'raw_fish', 'ingredient', 'loot'].includes(cat) || has(/herring|swordfish/)) &&
@@ -371,18 +398,36 @@ export function itemModel(item) {
         gem(hue, radius - 0.381, 0.02, 0.16, 0.26, 0.33, 0.12);
         box(ivory, -0.4, 0, 0, 0.054, height * 2, 0.05);
       }
-      loop(c, -0.4, 0, 0, radius, height, 0.19, -Math.PI / 2, Math.PI);
+      loop(has(/^normal /) ? 0xc18243 : c, -0.4, 0, 0, radius, height, 0.19, -Math.PI / 2, Math.PI);
       for (const s of sides) oval(gold, -0.4, (height - 0.04) * s, 0, 0.25, 0.25, 0.25);
       box(leather, radius - 0.406, 0, 0, 0.26, 0.59, 0.25);
       if (has(/crossbow/)) box(leather, -0.32, 0, 0, 2, 0.25, 0.35);
       tilt = -0.5;
-    } else if (slot === 'quiver' || has(/arrow|javelin|bolt|feather/)) {
+    } else if (item.id === 'arrow_shafts') {
+      for (let i = -2; i <= 2; i++) {
+        disc(i % 2 ? 0xe9b768 : 0xbd7136, i * 0.198, 0.09 * Math.sin(i * 2), 0, 0.188, 2.04);
+        disc(ivory, i * 0.198, 1.02 + 0.09 * Math.sin(i * 2), 0, 0.166, 0.022);
+      }
+      for (const s of sides) box(leather, 0, 0.55 * s, 0, 1.035, 0.132, 0.214);
+      tilt = -0.63;
+    } else if (slot === 'quiver' && has(/throwing knife/)) {
+      const motif = seed % 17,
+        band = (seed >>> 5) % 4;
+      for (let i = -1; i <= 1; i++) {
+        gem(c, i * 0.45, 0.42 + 0.012 * motif, 0, 0.387 + 0.022 * band, 1.31 + 0.03 * motif, 0.175);
+        disc(leather, i * 0.45, -0.46, 0, 0.149, 0.87);
+        disc(gold, i * 0.45, -0.09, 0, 0.314 + 0.034 * band, 0.12);
+        gem(deep, i * 0.45, -0.895, 0, 0.21 + 0.055 * band, 0.226 + 0.064 * band, 0.192);
+      }
+      tilt = -0.63;
+    } else if (slot === 'quiver' || has(/arrow|javelin|bolt/)) {
       for (let i = -1; i <= 1; i++) {
         const x = i * 0.45;
         disc(leather, x, 0, 0, 0.13, 1.64);
-        point(c, x, 0.74, 0, 0.53, 0.79, 0.5);
+        if (has(/headless/)) disc(has(/bolt/) ? 0xb4cadd : ivory, x, 0.78, 0, 0.171, 0.117);
+        else point(c, x, 0.74, 0, 0.53, 0.79, 0.5);
         for (const s of sides)
-          oval(has(/feather/) ? ivory : jewel, x + s * 0.1, -0.65, 0, 0.21, 0.64, 0.16, s * 0.31);
+          oval(has(/headless/) ? ivory : jewel, x + s * 0.1, -0.65, 0, 0.21, 0.64, 0.16, s * 0.31);
       }
       tilt = -0.63;
     } else if (has(/staff|wand| rod/)) {

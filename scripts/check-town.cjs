@@ -51,6 +51,11 @@ const { chromium } = require('playwright-core');
       check(world.occupied.length === 10 && !world.districts.length, 'legacy plots');
       check(document.querySelectorAll('[data-action=town-build]').length === catalog.length, 'shop catalog');
       click('[data-action=town-build][data-id=basic_shelter]');
+      check(world.occupied.length===10 && sc.cue?.type==='township','premature construction');
+      const render=sc.renderer.render;
+      sc.renderer.render=()=>{};
+      for(let i=0;i<75&&sc.cue;i++)sc.update(.1);
+      sc.renderer.render=render;
       show();
       check(
         world.occupied.length === 11 && world.districts.length === 1 && town.selected === 10,
@@ -89,7 +94,7 @@ const { chromium } = require('playwright-core');
         'pedestrians',
       );
       const moving = coats.count;
-      sc.endPreview();
+      sc.roaming = false;
       hero.root.position.set(-10, 0.05, 28);
       camera.position.set(-10, 9, 38);
       controls.target.set(-10, 1, 28);

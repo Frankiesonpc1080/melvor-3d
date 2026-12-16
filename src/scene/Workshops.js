@@ -151,7 +151,7 @@ export function settleTown(group, buildings = emptyCounts, order = emptyOrder) {
   group.userData.ids = ids;
 }
 
-function buildLot(add, id, index) {
+export function buildLot(add, id, index) {
   const box = (...args) => add('box', ...args);
   const cylinder = (c, x, y, z, w, h) => add('drum', c, x, y, z, w, h, w);
   const has = (re) => re.test(id);

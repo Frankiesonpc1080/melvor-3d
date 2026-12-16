@@ -425,7 +425,8 @@ export function dress(g, kind) {
         break;
       case 'thieving': {
         // A silk awning over the pawnbroker's open counter.
-        const plum = 0x582d76, violet = 0x824397;
+        const plum = 0x582d76,
+          violet = 0x824397;
         for (let i = 0; i < 4; i++) {
           const k = 1 - i / 4;
           add('roof', i % 2 ? violet : plum, 0, 2.77 - 0.46 * k, 0, 2.28 * k, 0.98 * k, 1.73 * k);
@@ -456,7 +457,8 @@ export function dress(g, kind) {
         box(ink, -0.32, 1.078, 0, 0.58, 0.306, 0.404);
         box(gold, -0.32, 1.11, 0, 0.59, 0.031, 0.422);
         for (let i = 0; i < 6; i++) {
-          const x = 0.17 + (i % 2) * 0.242, z = Math.floor(i / 2) * 0.24 - 0.24;
+          const x = 0.17 + (i % 2) * 0.242,
+            z = Math.floor(i / 2) * 0.24 - 0.24;
           for (let j = 0; j <= (i * 7) % 5; j++)
             disk(j % 2 ? 0xe79130 : 0xffd663, x, 0.946 + j * 0.043, z, 0.193, 0.043);
         }
@@ -482,17 +484,27 @@ export function dress(g, kind) {
         break;
       case 'pier':
         for (let i = 0; i < 11; i++) {
-          const z = i*.72 - 2.6;
+          const z = i * 0.72 - 2.6;
           for (const s of sides) {
-            disk(ink,s*1.12,.227,z,.069,.025);
-            box(i%3===0 ? 0x613c2a : 0x9e683c, .31*Math.sin(i*5), .224, z+s*.16, 1.3+.61*Math.cos(i*2+s), .012,.024, 0, .033*s);
+            disk(ink, s * 1.12, 0.227, z, 0.069, 0.025);
+            box(
+              i % 3 === 0 ? 0x613c2a : 0x9e683c,
+              0.31 * Math.sin(i * 5),
+              0.224,
+              z + s * 0.16,
+              1.3 + 0.61 * Math.cos(i * 2 + s),
+              0.012,
+              0.024,
+              0,
+              0.033 * s,
+            );
           }
         }
-        for (const y of [1.88,2.31]) box(ink,1.2,y,4.6,.46,.081,.46);
-        add('roof',jade,1.2,2.46,4.6,.61,.29,.61);
-        add('gem',gold,1.2,2.61,4.6,.11,.19,.11);
-        for(const s of sides)for(const t of sides)
-          box(oak,1.2+s*.17,2.1,4.6+t*.17,.044,.43,.044);
+        for (const y of [1.88, 2.31]) box(ink, 1.2, y, 4.6, 0.46, 0.081, 0.46);
+        add('roof', jade, 1.2, 2.46, 4.6, 0.61, 0.29, 0.61);
+        add('gem', gold, 1.2, 2.61, 4.6, 0.11, 0.19, 0.11);
+        for (const s of sides)
+          for (const t of sides) box(oak, 1.2 + s * 0.17, 2.1, 4.6 + t * 0.17, 0.044, 0.43, 0.044);
 
         for (const s of sides)
           for (let i = 0; i < 4; i++) {
@@ -504,12 +516,29 @@ export function dress(g, kind) {
       case 'firemaking':
         disk(0x483739, 0, 0.076, 0, 1.73, 0.11);
         for (let i = 0; i < 12; i++) {
-          const a = i * tau / 12;
+          const a = (i * tau) / 12;
           if (kind === 'firemaking')
-            box(i % 2 ? 0x775c53 : 0x987362, 0.91 * Math.cos(a), 0.179, 0.91 * Math.sin(a),
-              0.23, 0.345, 0.447, 0, -a);
-          add('gem', i % 2 ? 0xf57636 : 0xffbd56, 0.57 * Math.cos(a), 0.19, 0.57 * Math.sin(a),
-            0.24, 0.19, 0.23);
+            box(
+              i % 2 ? 0x775c53 : 0x987362,
+              0.91 * Math.cos(a),
+              0.179,
+              0.91 * Math.sin(a),
+              0.23,
+              0.345,
+              0.447,
+              0,
+              -a,
+            );
+          add(
+            'gem',
+            i % 2 ? 0xf57636 : 0xffbd56,
+            0.57 * Math.cos(a),
+            0.19,
+            0.57 * Math.sin(a),
+            0.24,
+            0.19,
+            0.23,
+          );
         }
         for (const s of sides) {
           box(oak, 0, 0.23, s * 0.27, 1.65, 0.27, 0.26, 0, s * 0.59);
@@ -525,7 +554,8 @@ export function dress(g, kind) {
           disk(0xc58c56, 0, 1.492, 0, 0.816, 0.09);
           disk(0xe76830, 0, 1.54, 0, 0.704, 0.031);
           for (let j = 0; j < 6; j++) {
-            const x = 0.244 * Math.cos(j * 2.4), z = 0.256 * Math.sin(j * 2.4);
+            const x = 0.244 * Math.cos(j * 2.4),
+              z = 0.256 * Math.sin(j * 2.4);
             add('stone', [ivory, 0x70ba62, 0xffb93e][j % 3], x, 1.572, z, 0.114, 0.088, 0.152);
           }
           box(ink, 0, 1.94, 0, 1.86, 0.09, 0.11);
@@ -556,7 +586,17 @@ export function dress(g, kind) {
         box(ink, 0, 0.57, 0.891, 1.213, 0.976, 0.084);
         box(ink, 0, 0.243, 1.02, 1.237, 0.12, 0.382);
         for (let i = -2; i <= 2; i++)
-          add('cone', i % 2 ? 0xff852f : gold, 0.184 * i, 0.479, 1.041, 0.231, 0.636 - 0.096 * Math.abs(i), 0.221, i * 0.113);
+          add(
+            'cone',
+            i % 2 ? 0xff852f : gold,
+            0.184 * i,
+            0.479,
+            1.041,
+            0.231,
+            0.636 - 0.096 * Math.abs(i),
+            0.221,
+            i * 0.113,
+          );
         for (let i = 0; i < 7; i++) {
           const a = (Math.PI * i) / 6;
           box(0xb29680, 0.68 * Math.cos(a), 0.66 + 0.66 * Math.sin(a), 0.9, 0.29, 0.31, 0.28, a);
@@ -583,48 +623,148 @@ export function dress(g, kind) {
             add('stone', gold, 0.355 * j, 0.59, 0.596 * s, 0.107, 0.097, 0.119);
           }
           box(0x593d38, 0.681 * s, 1.01, 0, 0.449, 0.065, 0.486);
-          add('gem', s < 0 ? gold : jade, s * 0.674, 1.213, 0, 0.36, 0.39, 0.36);
+          add('gem', s < 0 ? gold : jade, s * 0.674, 1.213, s < 0 ? 0.36 : 0, 0.36, 0.39, 0.36);
           disk(oak, 0.648 * s, 1.106, -0.416, 0.131, 0.276);
           disk(s < 0 ? ivory : 0xb54e5a, 0.648 * s, 1.111, -0.416, 0.201, 0.173);
         }
         break;
-      case 'fletching':
+      case 'fletching': {
+        const walnut = 0x563323,
+          maple = 0xd9944d,
+          pine = 0x277268,
+          linen = 0xffe7b4;
+        // Trestles, through-tenons and breadboard ends.
         for (const s of sides) {
-          box(oak, s*.36,.91,-.24,.135,1.94,.14,s*.307);
-          box(0xbf8750,s*.48,.526,.015,.126,1.238,.115,s*.27,0,-.49);
-          box(0x573624,s*.605,.09,.282,.226,.18,.214);
-          for (const y of [.48,1.21,1.68]) {
-            const x = s*(.36+(.91-y)*.317);
-            add('drum',gold,x,y,-.342,.084,.085,.084,0,0,Math.PI/2);
+          box(walnut, 0, 0.676, s * 0.742, 1.02, 0.15, 0.146);
+          box(0xc78746, 0, 0.784, s * 0.928, 1.16, 0.112, 0.102);
+          box(oak, s * 0.46, 0.244, 0, 0.12, 0.104, 1.67);
+          box(walnut, s * 0.529, 0.581, 0, 0.071, 0.302, 1.63);
+          box(pine, s * 0.564, 0.586, 0, 0.02, 0.229, 1.418);
+          for (const t of sides) {
+            const x = s * 0.454,
+              z = t * 0.75;
+            box(0x99552f, x, 0.35, z, 0.165, 0.7, 0.166);
+            box(walnut, x, 0.077, z, 0.205, 0.146, 0.217);
+            box(maple, x, 0.17, z, 0.19, 0.035, 0.197);
+            box(0xebc366, x, 0.375, z, 0.178, 0.04, 0.18);
+            box(0xc88c50, x, 0.843, t * 0.93, 0.037, 0.012, 0.044);
+            box(0xb7763f, s * 0.36, 0.34, t * 0.75, 0.11, 0.51, 0.1, -s * 0.52);
+            add('gem', gold, s * 0.581, 0.59, t * 0.631, 0.035, 0.126, 0.1);
           }
         }
-        box(0x8e5636,0,.48,-.263,1.23,.134,.129);
-        box(0x8e5636,0,1.22,-.249,1.12,.165,.141);
-        box(oak,0,1.68,-.249,.83,.13,.141);
-        for (let j=0;j<48;j++) {
-          const a=j*tau/48,x=Math.cos(a),y=Math.sin(a);
-          for (const s of sides) {
-            box(j%2 ? 0x75452b : 0x90512a,.802*x,1.45+.802*y,s*.106,.046,.114,.055,a);
-            box(j%3 ? 0xe6b364 : 0xc18239,.765*x,1.45+.765*y,s*.166,.062,.103,.028,a);
+        for (let i = -2; i <= 2; i++) box(i % 2 ? maple : 0xe4ab62, i * 0.232, 0.784, 0, 0.226, 0.112, 1.752);
+        // A strung bow hanging from brass pegs on the outward apron.
+        for (const s of sides) {
+          disk(gold, 0.603, 0.593, s * 0.46, 0.059, 0.121);
+          for (let i = 0; i < 7; i++) {
+            const a = (i + 0.5) * 0.173;
+            box(
+              i === 6 ? gold : 0xf29b3e,
+              0.61,
+              0.439 + 0.275 * Math.cos(a),
+              s * 0.694 * Math.sin(a),
+              0.054,
+              0.049,
+              0.026 + 0.173 * Math.hypot(0.694 * Math.cos(a), 0.275 * Math.sin(a)),
+              0,
+              0,
+              s * Math.atan(0.396 * Math.tan(a)),
+            );
           }
-          if(j%4===0)box(0xffde8d,.813*x,1.45+.813*y,0,.046,.036,.328,a);
         }
-        for (const s of sides)
-          for (const t of sides)
-            add('stone',ink,.492*s,1.45+.492*t,.174,.047,.047,.026);
+        box(linen, 0.613, 0.534, 0, 0.02, 0.015, 1.314);
+        box(oak, 0.612, 0.712, 0, 0.078, 0.074, 0.246);
+        for (const s of sides) box(gold, 0.612, 0.71, s * 0.109, 0.081, 0.08, 0.026);
+        // A low cutting mat leaves a clear lane along the player's side.
+        box(0x174648, -0.222, 0.85, 0, 0.701, 0.02, 1.567);
+        box(0x478476, -0.222, 0.865, 0, 0.656, 0.012, 1.496);
+        for (let i = -7; i <= 7; i++)
+          box(linen, 0.067, 0.873, i * 0.096, i % 2 ? 0.031 : 0.055, 0.006, 0.008);
+        for (let i = 0; i < 9; i++)
+          box(
+            i % 2 ? linen : maple,
+            0.167 + 0.086 * Math.sin(i * 13),
+            0.855,
+            (i - 4) * 0.113,
+            0.024,
+            0.018,
+            0.092,
+            0,
+            i * 1.9,
+          );
+        // Thread reels, wax pot and an open stock drawer.
+        for (let i = 0; i < 3; i++) {
+          const z = -0.73 + i * 0.206;
+          disk([0xbb5746, linen, pine][i], 0.388, 0.924, z, 0.133, 0.134);
+          for (const y of [0.862, 0.994]) disk(oak, 0.388, y, z, 0.172, 0.031);
+          disk(maple, 0.388, 1.025, z, 0.068, 0.048);
+        }
+        disk(0x9e4939, 0.377, 0.893, -0.082, 0.226, 0.102);
+        disk(0xf8bf44, 0.377, 0.948, -0.082, 0.181, 0.02);
+        box(walnut, 0, 0.394, -0.863, 0.692, 0.126, 0.413);
+        for (let i = -3; i <= 3; i++)
+          box(i % 2 ? linen : maple, i * 0.082, 0.49, -0.885, 0.042, 0.044, 0.298);
+        box(0xb06e41, 0, 0.49, -1.06, 0.745, 0.218, 0.061);
+        box(walnut, 0, 0.49, -1.093, 0.251, 0.12, 0.022);
+        add('drum', gold, 0, 0.49, -1.117, 0.084, 0.068, 0.084, 0, 0, Math.PI / 2);
+        // Kestrel's drying rack and a cup of striped kingfisher plumes.
+        function plume(x, y, z, c, a, k) {
+          const vane = (shape, tint, r, w, h, d) =>
+            add(shape, tint, x - Math.sin(a) * r * k, y + Math.cos(a) * r * k, z, w * k, h * k, d * k, a);
+          vane('box', linen, 0.16, 0.018, 0.34, 0.018);
+          vane('gem', c, 0.31, 0.174, 0.41, 0.088);
+          vane('gem', linen, 0.42, 0.118, 0.17, 0.07);
+          vane('gem', c, 0.466, 0.076, 0.11, 0.056);
+        }
+        for (const s of sides) {
+          box(oak, s * 0.433, 1.263, 0.906, 0.073, 0.858, 0.078);
+          disk(gold, s * 0.433, 1.668, 0.906, 0.095, 0.064);
+          add('gem', pine, s * 0.433, 1.752, 0.906, 0.134, 0.151, 0.135);
+        }
+        box(maple, 0, 1.57, 0.906, 0.959, 0.073, 0.083);
+        for (let i = -2; i <= 2; i++) {
+          box(gold, i * 0.167, 1.57, 0.851, 0.045, 0.085, 0.056);
+          plume(
+            i * 0.167,
+            1.564,
+            0.845,
+            [0xda6048, 0x4693b2, linen, pine, 0xd69035][i + 2],
+            Math.PI + 0.082 * i,
+            0.93,
+          );
+        }
+        disk(0x724332, 0.378, 1.034, 0.393, 0.26, 0.385);
+        for (const y of [0.903, 1.18]) disk(gold, 0.378, y, 0.393, 0.283, 0.049);
+        for (let i = -2; i <= 2; i++)
+          plume(
+            0.378,
+            1.167,
+            0.393 + i * 0.04,
+            [pine, linen, 0xcc563f, 0x3280be, maple][i + 2],
+            i * 0.238,
+            1.16 - 0.09 * Math.abs(i),
+          );
         break;
+      }
       case 'agility':
-        for (let j = -1; j <= 1; j++) {
-          box(0xbd966b, 0, 0.054, j * 2.4, 2.242, 0.078, 1.962);
-          for (let i = -1; i <= 1; i++) {
-            box(0xa17355, 0, 0.101, j * 2.4 + 0.523 * i, 1.499, 0.019, 0.089);
-            box(ivory, 0.263 * i, 0.748, j * 2.4, 0.183, 0.289, 0.279);
-          }
-          for (const s of sides) {
-            box(oak, s * 0.9, 0.173, j * 2.4, 0.341, 0.181, 0.764);
-            disk(ivory, s * 0.9, 0.94, j * 2.4, 0.33, 0.13);
-            disk(0x405269, s * 0.9, 0.68, j * 2.4, 0.285, 0.144);
-            box(0xe44438, s * 0.548, 0.75, j * 2.4, 0.27, 0.284, 0.28);
+        // Common landing decks, boundary timbers and finish pennants.
+        for (const s of sides) {
+          box(oak, s * 1.218, 0.055, 0, 0.125, 0.156, 6.57);
+          for (let i = 0; i < 4; i++)
+            box(i % 2 ? 0xc7864c : 0xe3ab66, 0, 0.062, s * (2.039 + i * 0.348), 2.324, 0.124, 0.342);
+          for (const t of sides) {
+            const x = t * 1.223,
+              z = s * 2.93;
+            disk(oak, x, 0.497, z, 0.148, 0.992);
+            disk(gold, x, 0.889, z, 0.18, 0.068);
+            add('gem', gold, x, 1.05, z, 0.177, 0.255, 0.177);
+            box(t < 0 ? 0xd9533d : jade, x + 0.163 * t, 0.67, z, 0.355, 0.311, 0.048);
+            box(ivory, x + 0.11 * t, 0.67, z, 0.035, 0.31, 0.051);
+            for (let i = 0; i < 3; i++) {
+              const xx = t * (0.195 + 0.373 * i);
+              box(i % 2 ? ivory : ink, xx, 0.131, s * 2.881, 0.369, 0.017, 0.144);
+              box(i % 2 ? ink : ivory, xx, 0.131, s * 3.027, 0.369, 0.017, 0.144);
+            }
           }
         }
         break;
@@ -633,7 +773,7 @@ export function dress(g, kind) {
         disk(0xb36f38, 0, 0.329, 0, 1.675, 0.084);
         disk(gold, 0, 1, 0, 1.98, 0.09);
         for (let j = 0; j < 10; j++) {
-          const a = j * tau / 10;
+          const a = (j * tau) / 10;
           add('gem', gold, 0.839 * Math.sin(a), 0.612, 0.839 * Math.cos(a), 0.154, 0.292, 0.11, 0, a);
         }
         for (const s of sides) {
@@ -691,11 +831,22 @@ export function dress(g, kind) {
           disk(ink, 0, y + 0.056, 0, 1.192, 0.112);
           disk(gold, 0, y + 0.127, 0, 0.857, 0.061);
           for (let i = 0; i < 12; i++) {
-            const a = i * tau / 12;
-            const x = Math.sin(a), z = Math.cos(a);
+            const a = (i * tau) / 12;
+            const x = Math.sin(a),
+              z = Math.cos(a);
             box(color, x, y + 0.049, z, 0.47, 0.051, 0.063, 0, a);
-            add('gem', i % 2 ? color : gold, x * 0.816, y + 0.059, z * 0.816,
-              0.144, runes ? 0.271 : 0.076, 0.268, 0, a);
+            add(
+              'gem',
+              i % 2 ? color : gold,
+              x * 0.816,
+              y + 0.059,
+              z * 0.816,
+              0.144,
+              runes ? 0.271 : 0.076,
+              0.268,
+              0,
+              a,
+            );
           }
         }
         for (let i = 0; i < n; i++) {
@@ -710,7 +861,6 @@ export function dress(g, kind) {
           if (!arena) add('gem', color, x, h + 0.34, z, 0.37, 0.59, 0.37);
           if (arena && h > 2) box(color, x, 2.23, z + 0.52, 0.79, 1.95, 0.08);
         }
-
       }
     }
   });

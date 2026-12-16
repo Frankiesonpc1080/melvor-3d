@@ -166,6 +166,8 @@ export class CharacterBuilder {
     }
 
     this.isMoving = false;
+    this.root.position.x = target.x;
+    this.root.position.z = target.z;
     this.root.position.y = THREE.MathUtils.lerp(this.root.position.y, this.targetPos.y, Math.min(1, dt * 12));
 
     const ldx = this.lookTarget.x - this.root.position.x;

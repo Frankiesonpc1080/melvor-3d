@@ -1036,7 +1036,7 @@ export class UIManager {
                 </div>
                 <span class="badge">Raw: ${owned}</span>
               </div>
-              <div class="progress-track"><div class="progress-fill" data-bar-id="fish:${f.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="fishing:${f.id}" style="width:${pct.toFixed(1)}%"></div></div>
               <div class="card-footer">
                 <button class="btn btn-sm" data-action="pool-up" data-skill="fishing" data-id="${f.id}">+Mastery</button>
                 <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="fish" data-id="${f.id}" ${unlocked ? '' : 'disabled'}>${isActive ? 'Stop' : 'Fish'}</button>
@@ -1073,7 +1073,7 @@ export class UIManager {
                 </div>
                 <span class="badge">Logs: ${owned}</span>
               </div>
-              <div class="progress-track"><div class="progress-fill" data-bar-id="fm:${l.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="firemaking:${l.id}" style="width:${pct.toFixed(1)}%"></div></div>
               <div class="card-footer">
                 <button class="btn btn-sm" data-action="bonfire" data-id="${l.id}" ${unlocked && owned >= 10 ? '' : 'disabled'}>Bonfire (10)</button>
                 <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="fm" data-id="${l.id}" ${unlocked && owned >= 1 ? '' : 'disabled'}>${isActive ? 'Stop' : 'Burn'}</button>
@@ -1112,7 +1112,7 @@ export class UIManager {
                 <span class="badge">Owned: ${owned}</span>
               </div>
               <div class="card-meta">Ingredients: ${ingText}</div>
-              <div class="progress-track"><div class="progress-fill" data-bar-id="cook:${r.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="cooking:${r.id}" style="width:${pct.toFixed(1)}%"></div></div>
               <div class="card-footer">
                 <button class="btn btn-sm" data-action="pool-up" data-skill="cooking" data-id="${r.id}">+Mastery</button>
                 <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="cook" data-id="${r.id}" ${unlocked && canCook ? '' : 'disabled'}>${isActive ? 'Stop' : 'Cook'}</button>
@@ -1128,7 +1128,7 @@ export class UIManager {
     this.renderSkillHeader(skillId, `${subtitle} (${recipes.length} Wiki Recipes)`);
     const lvl = this.game.getSkillLevel(skillId);
     const act = this.game.state.activeActivity;
-    const filtered = recipes.filter((r) => this.matchesSearch(r.name)).slice(0, 60);
+    const filtered = recipes.filter((r) => this.matchesSearch(r.name));
 
     const ingHtml = (ing) =>
       Object.entries(ing || {})
@@ -1241,32 +1241,47 @@ export class UIManager {
     `;
   }
 
+  openFarmPlot(idx) {
+    this.setView('farming');
+    const card = this.panelBodyEl.querySelector(`[data-farm-plot="${idx}"]`);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: 'center' });
+    card?.animate([{ boxShadow: '0 0 0 3px #dca248' }, { boxShadow: 'none' }], 1600);
+  }
+
   renderFarming() {
     this.renderSkillHeader('farming', '6 Live 3D Plots grow passively while you train any skill!');
     const lvl = this.game.getSkillLevel('farming');
+    const poses = [this.sceneCtrl.cue, ...(this.sceneCtrl.pendingPoses || [])];
 
     this.panelBodyEl.innerHTML = `<div class="card-grid">
       ${this.game.state.farmingPlots.map((plot, idx) => {
         const crop = plot.cropId ? FARMING_CROPS.find((c) => c.id === plot.cropId) : null;
+        const pose = poses.find(p => p?.type === 'farming' && p.plotIdx === idx && !p.applied);
+        const status = pose
+          ? `${pose.plant ? 'Planting' : 'Harvesting'} ${FARMING_CROPS.find(c => c.id === pose.cropId)?.name}…`
+          : crop ? (plot.ready ? `${crop.name} READY!` : `Growing ${crop.name}...`) : 'Empty Soil';
         const matchingCrops = FARMING_CROPS.filter((c) => c.plotType === plot.type && lvl >= c.level && (this.game.state.bank[c.seedId] || 0) > 0);
+        const seedButton = c => `<button class="btn btn-primary btn-sm" data-action="plant" data-slot="${idx}" data-id="${c.id}">Plant ${c.name} (×${this.game.state.bank[c.seedId]})</button>`;
         const pct = crop ? (plot.ready ? 100 : (plot.elapsed / plot.duration) * 100) : 0;
         return `
-          <div class="action-card ${plot.ready ? 'active' : ''}">
+          <div class="action-card ${plot.ready || pose ? 'active' : ''}" data-farm-plot="${idx}" tabindex="-1">
             <div class="card-top">
               <div class="card-icon">${svgIcon('farming', '#84cc16', 18)}</div>
               <div class="card-title-col">
                 <div class="card-name">Plot #${idx + 1} (${plot.type.toUpperCase()})</div>
-                <div class="card-meta">${crop ? (plot.ready ? `${crop.name} READY!` : `Growing ${crop.name}...`) : 'Empty Soil'}</div>
+                <div class="card-meta">${status}</div>
               </div>
               ${plot.ready ? `<button class="btn btn-emerald btn-sm" data-action="harvest" data-slot="${idx}">Harvest</button>` : ''}
             </div>
-            ${crop ? `<div class="progress-track"><div class="progress-fill" data-farm-bar="${idx}" style="width:${pct.toFixed(1)}%"></div></div>` : ''}
+            ${crop && !pose ? `<div class="progress-track"><div class="progress-fill" data-farm-bar="${idx}" style="width:${pct.toFixed(1)}%"></div></div>` : ''}
             ${!crop ? `
               <div class="bank-actions">
                 ${matchingCrops.length === 0
                   ? '<span class="card-meta">Buy seeds in Shop -> Materials & Seeds!</span>'
-                  : matchingCrops.slice(0, 4).map((c) => `<button class="btn btn-primary btn-sm" data-action="plant" data-slot="${idx}" data-id="${c.id}">Plant ${c.name} (×${this.game.state.bank[c.seedId]})</button>`).join('')
+                  : matchingCrops.slice(0, 4).map(seedButton).join('')
                 }
+                ${matchingCrops.length > 4 ? `<details><summary>More seeds (${matchingCrops.length - 4})</summary><div class="bank-actions">${matchingCrops.slice(4).map(seedButton).join('')}</div></details>` : ''}
               </div>
             ` : ''}
           </div>
@@ -1281,6 +1296,7 @@ export class UIManager {
     const lvl = this.game.getSkillLevel('agility');
     const act = this.game.state.activeActivity;
     const isRunning = act?.type === 'agility';
+    const obstacle = isRunning && AGILITY_OBSTACLES.find(o => o.id === act.obsId);
 
     const slotBtns = this.game.state.agilityCourse.map((obsId, i) => {
       const obs = obsId ? AGILITY_OBSTACLES.find((o) => o.id === obsId) : null;
@@ -1295,7 +1311,7 @@ export class UIManager {
           <div class="card-icon">${svgIcon('agility', '#38bdf8', 18)}</div>
           <div class="card-title-col">
             <div class="card-name">Agility Course</div>
-            <div class="card-meta">${isRunning ? `Running obstacle #${act.stepIdx + 1}...` : 'Build obstacles in slots 1–10 and run the course!'}</div>
+            <div class="card-meta">${obstacle ? `Slot ${obstacle.slot} · ${obstacle.name}` : 'Build obstacles and run the course!'}</div>
           </div>
           <button class="btn ${isRunning ? 'btn-danger' : 'btn-emerald'} btn-sm" data-action="agi-run">${isRunning ? 'Stop' : 'Run Course'}</button>
         </div>
@@ -1347,7 +1363,7 @@ export class UIManager {
               <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="astro" data-id="${c.id}" ${unlocked ? '' : 'disabled'}>${isActive ? 'Stop' : 'Study'}</button>
             </div>
             <div class="card-meta">${c.standardMod}</div>
-            <div class="progress-track"><div class="progress-fill" data-bar-id="astro:${c.id}" style="width:${pct.toFixed(1)}%"></div></div>
+            <div class="progress-track"><div class="progress-fill" data-bar-id="astrology:${c.id}" style="width:${pct.toFixed(1)}%"></div></div>
             <div class="card-footer">
               <button class="btn btn-sm" data-action="astro-mod" data-id="${c.id}" data-kind="std" ${mod.stdLevel >= 5 ? 'disabled' : ''}>+Std (${(mod.stdLevel + 1) * 15} SD)</button>
               <button class="btn btn-sm" data-action="astro-mod" data-id="${c.id}" data-kind="uni" ${mod.uniLevel >= 5 ? 'disabled' : ''}>+Uni (${(mod.uniLevel + 1) * 10} GSD)</button>
@@ -1538,7 +1554,7 @@ export class UIManager {
       const mons = area.monsterIds.map((id) => MONSTERS.find((m) => m.id === id)).filter(Boolean);
       bodyContent = `
         <div class="subtabs">
-          ${SLAYER_AREAS.slice(0, 12).map((a) => `<button class="subtab ${a.id === area.id ? 'active' : ''}" data-action="select-slayer" data-id="${a.id}">${a.name}</button>`).join('')}
+          ${SLAYER_AREAS.map((a) => `<button class="subtab ${a.id === area.id ? 'active' : ''}" data-action="select-slayer" data-id="${a.id}">${a.name}</button>`).join('')}
         </div>
         <div class="card-meta">Req: ${area.requirements} • Effect: ${area.areaEffect}</div>
         <div class="card-grid">
@@ -1825,7 +1841,8 @@ export class UIManager {
   }
 
   updateLiveBars() {
-    const act = this.game.state.activeActivity;
+    const cue = this.sceneCtrl.cue;
+    const act = cue?.pet ? null : cue || this.game.state.activeActivity;
     if (!act) {
       if (this.pillIconEl.dataset.icon !== 'overview') {
         this.pillIconEl.innerHTML = tradeIcon('overview');
@@ -1837,7 +1854,7 @@ export class UIManager {
       this.pillMetaEl.textContent = 'Ready';
       this.pillStopBtn.classList.add('hidden');
     } else {
-      this.pillStopBtn.classList.remove('hidden');
+      this.pillStopBtn.classList.toggle('hidden', !!cue);
       const meta = SKILLS_META[act.type] || { iconKey: 'sword', color: '#ef4444', name: act.type };
       if (this.pillIconEl.dataset.icon !== act.type) {
         this.pillIconEl.innerHTML = tradeIcon(act.type, svgIcon(meta.iconKey, meta.color, 18));
@@ -1854,10 +1871,13 @@ export class UIManager {
       } else {
         const elapsed = act.type === 'woodcutting' ? act.trees[0].elapsed : act.elapsed;
         const dur = act.type === 'woodcutting' ? act.trees[0].duration : act.duration;
-        this.pillTitleEl.textContent = `Training ${meta.name}`;
+        const travelling = this.sceneCtrl.hero.isMoving;
+        const task = cue?.type === 'farming' ? (cue.plant ? 'Planting' : 'Harvesting') + ' plot ' + (cue.plotIdx + 1)
+          : cue?.type === 'township' ? 'Building in town' : cue?.building ? 'Building an obstacle' : cue ? meta.name : 'Training ' + meta.name;
+        this.pillTitleEl.textContent = travelling ? 'Walking to ' + meta.name : task;
         this.pillSubEl.textContent = `Lv ${this.game.getSkillLevel(act.type)}`;
         this.pillBarEl.style.width = `${Math.min(100, (elapsed / dur) * 100).toFixed(1)}%`;
-        this.pillMetaEl.textContent = `${Math.max(0, dur - elapsed).toFixed(1)}s`;
+        this.pillMetaEl.textContent = travelling ? 'On the way' : `${Math.max(0, dur - elapsed).toFixed(1)}s`;
       }
     }
 

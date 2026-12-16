@@ -162,7 +162,7 @@ function createInitialState() {
     combat: null,
     bonfire: null, // { logId, remaining, bonus }
     farmingPlots,
-    agilityCourse: new Array(10).fill(null),
+    agilityCourse: new Array(Math.max(...AGILITY_OBSTACLES.map(o => o.slot))).fill(null),
     summoningMarks: {},
     astrologyMods: {}, // { constId: { stdLevel, uniLevel } }
     slayerTask: null,  // { monsterId, remaining, total, tier }
@@ -994,13 +994,14 @@ export class GameState {
       return;
     }
     this.removeItem(log.itemId, 10);
+    this.emit('skill_pose', {type:'firemaking',logId,bonfire:true,impact:.72});
     this.state.bonfire = {
       logId,
       remaining: log.bonfireDuration * 4 * (1 + this.perk('firemaking', 'bonfire')),
       duration: log.bonfireDuration * 4 * (1 + this.perk('firemaking', 'bonfire')),
       bonus: log.bonfireBonus,
     };
-    this.emit('toast', { text: `Lit ${log.name} Bonfire (+${Math.round(log.bonfireBonus * 100)}% FM XP)!`, kind: 'info' });
+    this.emit('toast', { skill: 'firemaking', text: `Lit ${log.name} Bonfire (+${Math.round(log.bonfireBonus * 100)}% FM XP)!`, kind: 'info' });
     this.emit('state_changed');
   }
 
@@ -1134,13 +1135,14 @@ export class GameState {
       mod.uniLevel += 1;
     }
     this.state.astrologyMods[constId] = mod;
-    this.emit('toast', { text: 'Astrology Star Modifier upgraded!', kind: 'info' });
+    this.emit('skill_pose', {type:'astrology', constId});
+    this.emit('toast', { skill: 'astrology', text: 'Astrology Star Modifier upgraded!', kind: 'info' });
     this.emit('state_changed');
   }
 
   buildAgilityObstacle(slotIdx, obsId) {
     const obs = AGILITY_OBSTACLES.find((o) => o.id === obsId);
-    if (!obs || slotIdx < 0 || slotIdx >= 10) return;
+    if (!obs || obs.slot !== slotIdx + 1 || this.state.agilityCourse[slotIdx] === obsId) return;
     if (this.getSkillLevel('agility') < obs.level) {
       this.emit('toast', { text: `Requires Agility Level ${obs.level}.`, kind: 'warn' });
       return;
@@ -1150,15 +1152,23 @@ export class GameState {
       return;
     }
     this.state.gp -= obs.cost;
-    this.state.agilityCourse[slotIdx] = obsId;
-    this.emit('toast', { text: `Built ${obs.name} in Course Slot ${slotIdx + 1}!`, kind: 'gp' });
+    const course = this.state.agilityCourse;
+    const active = this.state.activeActivity;
+    const replacing = course[slotIdx] === active?.obsId;
+    course[slotIdx] = obsId;
+    if (active?.type === 'agility') {
+      if (replacing) Object.assign(active, {obsId, elapsed: 0, duration: obs.interval});
+      active.stepIdx = Math.max(0, course.filter(Boolean).indexOf(active.obsId));
+    }
+    this.emit('skill_pose', {type:'agility', obsId, building:true, impact:.62});
+    this.emit('toast', { skill: 'agility', text: `Built ${obs.name} in Course Slot ${slotIdx + 1}!`, kind: 'gp' });
     this.emit('state_changed');
   }
 
   startAgilityCourse() {
     const built = this.state.agilityCourse.filter(Boolean);
     if (built.length === 0) {
-      this.emit('toast', { text: 'Build at least 1 obstacle in Slot 1 first!', kind: 'warn' });
+      this.emit('toast', { text: 'Build an obstacle before running the course.', kind: 'warn' });
       return;
     }
     if (this.state.activeActivity?.type === 'agility') {
@@ -1193,13 +1203,14 @@ export class GameState {
       this.emit('toast', { text: `Need 1× ${crop.seedName}. Buy seeds in Shop!`, kind: 'warn' });
       return;
     }
+    this.emit('skill_pose', {
+      type: 'farming', plotIdx, cropId, plant: true, propId: crop.seedId, impact: .58,
+    });
     this.removeItem(crop.seedId, 1);
     this.advanceQuest('plant');
     plot.cropId = crop.id;
     plot.elapsed = 0;
     plot.duration = crop.growSec * (1 - this.perk('farming', 'grow'));
-    this.emit('skill_pose', {type:'farming',propId:crop.seedId,plant:true});
-    this.emit('skill_cue', 'farming');
     plot.ready = false;
     this.emit('state_changed');
   }
@@ -1210,13 +1221,15 @@ export class GameState {
     const crop = FARMING_CROPS.find((c) => c.id === plot.cropId);
     if (crop) {
       const qty = 3 + this.perk('farming', 'harvest') + Math.floor(this.getSkillLevel('farming') / 15);
+      this.emit('skill_pose', {
+        type: 'farming', plotIdx, cropId: crop.id, plant: false, propId: crop.produceId,
+        impact: .5, qty, xp: crop.xp,
+      });
       this.addItem(crop.produceId, qty);
       this.addXp('farming', crop.xp);
       this.advanceQuest('harvest');
-      this.emit('skill_pose', {type:'farming',propId:crop.produceId});
-      this.emit('skill_cue', 'farming');
       this.addMasteryXp('farming', crop.id, 15 + crop.level);
-      this.emit('toast', { text: `Harvested ${qty}× ${crop.name}!`, kind: 'info' });
+      this.emit('toast', { skill: 'farming', text: `Harvested ${qty}× ${crop.name}!`, kind: 'info' });
     }
     plot.cropId = null;
     plot.elapsed = 0;
@@ -1245,12 +1258,10 @@ export class GameState {
     town.order.push(b.id);
     town.buildings[b.id] = cur + 1;
     this.state.township.population += 6;
-    this.emit('skill_pose', {type:'township'});
-    this.emit('skill_cue', 'township');
+    this.emit('skill_pose', {type:'township', buildingId:b.id, lot:town.order.length-1, impact:.62});
     this.state.township.happiness = Math.min(100, this.state.township.happiness + 1);
     this.addXp('township', 40 + b.level * 12);
-    this.emit('town_built', { lot: town.order.length - 1 });
-    this.emit('toast', { text: `Constructed ${b.name} in Melvor Town!`, kind: 'gp' });
+    this.emit('toast', { skill: 'township', text: `Constructed ${b.name} in Melvor Town!`, kind: 'gp' });
     this.emit('state_changed');
   }
 
@@ -1338,7 +1349,6 @@ export class GameState {
       this.advanceQuest('prayer');
     }
     this.emit('skill_pose', {type:'prayer'});
-    this.emit('skill_cue', 'prayer');
     this.emit('state_changed');
   }
 
@@ -1349,12 +1359,11 @@ export class GameState {
     if (!item || !item.prayerPoints || count <= 0) return;
     this.removeItem(itemId, count);
     const pts = (item.prayerPoints + this.perk('prayer', 'bones')) * count;
+    this.emit('skill_pose', {type:'prayer',propId:itemId});
     this.state.prayerPoints += pts;
     this.addXp('prayer', pts * 3);
     this.advanceQuest('prayer');
-    this.emit('skill_pose', {type:'prayer',propId:itemId});
-    this.emit('skill_cue', 'prayer');
-    this.emit('toast', { text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
+    this.emit('toast', { skill: 'prayer', text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
     this.emit('state_changed');
   }
 
@@ -1674,9 +1683,10 @@ export class GameState {
       }
     }
 
-    // 6. Active Skill Loop
+    // Only live, active work waits for the player's arrival. Background
+    // growth, upkeep and offline simulation are independent of the camera.
     const act = this.state.activeActivity;
-    if (act) {
+    if (act && (silent || !this.canWork || this.canWork(act))) {
       if (act.type === 'woodcutting') {
         for (const tState of act.trees) {
           tState.duration = this.getActionDuration('woodcutting', tState.id);
@@ -1759,8 +1769,10 @@ export class GameState {
       } else if (act.type === 'firemaking') {
         const log = FIREMAKING_LOGS.find((l) => l.id === act.logId);
         if ((this.state.bank[log.itemId] || 0) < 1) {
-          this.state.activeActivity = null;
-          dirty = true;
+          if (silent || !this.showingResult?.(act)) {
+            this.state.activeActivity = null;
+            dirty = true;
+          }
         } else {
           act.duration = this.getActionDuration('firemaking', log.id);
           act.elapsed += dt;
@@ -1781,8 +1793,10 @@ export class GameState {
       } else if (act.type === 'cooking') {
         const rec = COOKING_RECIPES.find((c) => c.id === act.recipeId);
         if (!this.hasIngredients(rec.ingredients)) {
-          this.state.activeActivity = null;
-          dirty = true;
+          if (silent || !this.showingResult?.(act)) {
+            this.state.activeActivity = null;
+            dirty = true;
+          }
         } else {
           act.duration = this.getActionDuration('cooking', rec.id);
           act.elapsed += dt;
@@ -1813,8 +1827,10 @@ export class GameState {
         }[act.type];
         const rec = table.find((r) => r.id === act.recipeId);
         if (!rec || !this.hasIngredients(rec.ingredients)) {
-          this.state.activeActivity = null;
-          dirty = true;
+          if (silent || !this.showingResult?.(act)) {
+            this.state.activeActivity = null;
+            dirty = true;
+          }
         } else {
           act.duration = this.getActionDuration(act.type, rec.id);
           act.elapsed += dt;
@@ -2168,6 +2184,7 @@ export class GameState {
       bank: { ...(parsed.bank || {}) },
       equipment: { ...fresh.equipment, ...(parsed.equipment || {}) },
       upgrades: { ...fresh.upgrades, ...(parsed.upgrades || {}) },
+      agilityCourse: fresh.agilityCourse.map((_, i) => parsed.agilityCourse?.[i] ?? null),
       miningRocks: { ...fresh.miningRocks, ...(parsed.miningRocks || {}) },
       township: { ...fresh.township, ...(parsed.township || {}) },
       stats: { ...fresh.stats, ...(parsed.stats || {}) },
@@ -2178,7 +2195,9 @@ export class GameState {
 
     const now = Date.now();
     const elapsedSec = Math.min(8 * 3600, Math.max(0, (now - (parsed.lastSavedAt || now)) / 1000));
-    if (elapsedSec >= 15 && this.state.activeActivity) {
+    // A planted bed is still growing if the player logs out between jobs.
+    const training = Boolean(this.state.activeActivity);
+    if (elapsedSec >= 15 && (training || this.state.farmingPlots.some(p => p.cropId && !p.ready))) {
       const summary = { elapsedSec: Math.floor(elapsedSec), gp: 0, xp: 0, kills: 0, items: {} };
       const step = 0.5;
       const steps = Math.floor(elapsedSec / step);
@@ -2192,7 +2211,7 @@ export class GameState {
       }
       this.state.lastSavedAt = now;
       this.save();
-      return summary;
+      return training ? summary : null;
     }
     return null;
   }

@@ -21,7 +21,8 @@ const { chromium } = require('playwright-core');
     await page.goto(process.argv[2] || 'http://127.0.0.1:8129/');
     const result = await page.evaluate(async () => {
       const { TREES, MINING_ORES, FARMING_CROPS } = await import('./src/data/gameData.js');
-      const { world } = sc;
+      const { impacts } = await import('./src/scene/SkillMotion.js');
+      const { world, hero } = sc;
       const check = (value, message) => {
         if (!value) throw Error(message);
       };
@@ -66,7 +67,25 @@ const { chromium } = require('playwright-core');
           game.state.activeActivity = type === 'mining' ? { type, oreId: id } : { type, trees: [{ id }] };
           sc.syncState(game);
           const d = sc.hero.targetPos.distanceTo(group.position);
-          check(d > 0.74 && d < 1.4, id + ' reach ' + d);
+          // Clear the ore shell / tree roots, then check the tool itself at impact.
+          const mine = type === 'mining';
+          check(d > (mine ? 1.55 : 1), id + ' foot clearance ' + d);
+          hero.manual = null;
+          hero.root.position.copy(hero.targetPos);
+          hero.skillPhase = impacts[type][0];
+          hero.update(0, 0.1);
+          hero.handItemGroup.updateWorldMatrix(true, true);
+          const v = group.position.clone();
+          let contact = false;
+          hero.handItemGroup.traverse((mesh) => {
+            if (!mesh.isMesh) return;
+            const vertices = mesh.geometry.attributes.position;
+            for (let i = 0; i < vertices.count && !contact; i++) {
+              v.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).sub(group.position);
+              contact = v.y > 0.3 && v.y < 0.96 && Math.hypot(v.x, v.z) < (mine ? 0.65 : 0.21);
+            }
+          });
+          check(contact, id + ' tool misses at impact');
           check(sc.hero.lookTarget.distanceTo(group.position) < 0.01, id + ' target');
         }
       }

@@ -1,3 +1,5 @@
+import { workRoute } from './WorkRoutes.js';
+import { impacts } from './SkillMotion.js';
 import { TownView } from './TownView.js';
 import { townHit } from './Workshops.js';
 import { walkTown, townExit } from './TownPlan.js';
@@ -67,9 +69,11 @@ export class SceneController {
     this.hero = new CharacterBuilder(this.scene, false);
     this.handwork = new Handwork(this.hero);
     this.messages = new Map();
+    this.pendingPoses = [];
     this.keys = new Set();
     this.motion = new THREE.Vector3();
     this.focus = new THREE.Vector3();
+    this.focusOffset = new THREE.Vector3();
     this.enemy = new EnemyBuilder(this.scene);
     this.updateFootShadows = footShadows(this.scene,this.hero,this.enemy,this.world.residents);
     this.effects = new EffectsManager(this.scene);
@@ -259,43 +263,63 @@ export class SceneController {
 
   // Prefer a three-quarter view of the hands. Check the sight line once
   // per destination rather than raycasting the whole island every frame.
-  clearView(target, pet=false) {
-    const offset=new THREE.Vector3();
-    const eye=new THREE.Vector3();
-    const ray=new THREE.Raycaster();
-    const hero=this.hero;
-    const direction=hero.lookTarget.clone().sub(hero.targetPos);
-    const yaw=pet?Math.PI:Math.atan2(direction.x,direction.z);
-    const distance=pet?3.75:6.5;
+  clearView(target, pet = false) {
+    const offset = new THREE.Vector3();
+    const eye = new THREE.Vector3();
+    const ray = new THREE.Raycaster();
+    const hero = this.hero;
+    const direction = hero.lookTarget.clone().sub(hero.targetPos);
+    const yaw = pet ? Math.PI : Math.atan2(direction.x, direction.z);
+    const grove = !pet && hero.mode === 'woodcutting';
+    const gathering = grove || (!pet && hero.mode === 'mining');
+    const selected = grove
+      ? this.world.treeMeshes.get(this.tree)
+      : this.world.oreMeshes.get(this.activity?.oreId);
+    const distance = pet ? 3.75 : gathering ? 4.52 : 5.25;
     // Beside a tall bench, look across the hands from the worker's side.
-    const side=hero.mode==='cooking'?1.63:-1.63;
-    const angles=pet?[-1.28,1.28,-1.66,1.66]:this.world.stations.has(hero.mode)
-      ? [side,-side,-1.97,1.97,-1.32,1.32,-2.28,2.28]
-      : [-1.14,1.14,-.74,.74,-1.55,1.55];
+    const side = hero.mode === 'cooking' ? 1.63 : -1.63;
+    const angles = pet
+      ? [-1.28, 1.28, -1.66, 1.66]
+      : gathering
+        ? [-1.58, 1.58, -1.84, 1.84, -1.36, 1.36, -2.04, 2.04, -1.12, 1.12]
+        : this.world.stations.has(hero.mode)
+          ? [side, -side, -1.97, 1.97, -1.32, 1.32, -2.28, 2.28]
+          : [-1.14, 1.14, -0.74, 0.74, -1.55, 1.55];
     // Keep the awning out of the foreground.
-    if (!pet && hero.mode==='thieving') angles.unshift(-2.17);
-    const obstacles=this.scene.children.filter(o=>o!==hero.root && o.visible && !o.isLight && !o.isSprite && !o.isPoints);
+    if (!pet && hero.mode === 'thieving') angles.unshift(-2.17);
+    const obstacles = this.scene.children.filter(
+      (o) =>
+        o !== hero.root && o !== selected?.group && o.visible && !o.isLight && !o.isSprite && !o.isPoints,
+    );
     this.scene.updateMatrixWorld(true);
-    for(const pitch of (pet?[1.65,2.7]:[4.9,6.8])){
-      for(const a of angles){
-        offset.set(distance*Math.sin(yaw+a),pitch,distance*Math.cos(yaw+a));
+    for (const pitch of pet ? [1.65, 2.7] : grove ? [1, 0.56, 1.95] : [3.15, 4.9, 6.8]) {
+      for (const a of angles) {
+        offset.set(distance * Math.sin(yaw + a), pitch, distance * Math.cos(yaw + a));
         eye.copy(target).add(offset);
-        const clear = [0,-.55,.55].every(side=>{
-          const aim=target.clone();
-          aim.x+=side*Math.cos(yaw+a);
-          aim.z-=side*Math.sin(yaw+a);
-          ray.far=eye.distanceTo(aim)-(pet ? .45 : .15);
-          ray.set(eye,aim.sub(eye).normalize());
-          return !ray.intersectObjects(obstacles,true).some(hit=>hit.object.isMesh && hit.object.visible && hit.object.material.opacity>.65);
+        if (gathering && !grove && Math.hypot(eye.x, eye.z) > 30.4) continue;
+        const clear = (gathering ? [0, -0.69, 0.69, 1, -1] : [0, -0.55, 0.55]).every((side) => {
+          const aim = target.clone();
+          if (Math.abs(side) === 1) aim.y += 0.65;
+          aim.x += side * Math.cos(yaw + a);
+          aim.z -= side * Math.sin(yaw + a);
+          ray.far = eye.distanceTo(aim) - (pet ? 0.45 : 0.15);
+          if (gathering) ray.set(aim, eye.clone().sub(aim).normalize());
+          else ray.set(eye, aim.sub(eye).normalize());
+          return !ray
+            .intersectObjects(obstacles, true)
+            .some((hit) => hit.object.isMesh && hit.object.visible && hit.object.material.opacity > 0.65);
         });
-        if(clear)return eye.clone();
+        if (clear) return eye.clone();
       }
     }
-    return target.clone().add(new THREE.Vector3(pet?3:4,pet?3:7,pet?-1:-2));
+    if (grove)
+      return target.clone().add(new THREE.Vector3(-4.55 * Math.cos(yaw), 0.63, 4.55 * Math.sin(yaw)));
+    return target.clone().add(new THREE.Vector3(pet ? 3 : 4, pet ? 3 : 7, pet ? -1 : -2));
   }
 
   setFollow(enabled) {
     this.following = enabled;
+    this.controls.minDistance = enabled ? 4.5 : 8;
     this.framed = null;
     const button = document.getElementById('btn-camera-reset');
     button.title = enabled ? 'Island overview' : 'Follow character · WASD to walk';
@@ -312,39 +336,62 @@ export class SceneController {
 
   walk(dt) {
     const keys = this.keys;
-    if (keys.size && document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')) keys.clear();
-    const f = keys.has('KeyW') - keys.has('KeyS'), r = keys.has('KeyD') - keys.has('KeyA');
-    const hero = this.hero, pos = hero.root.position;
+    if (keys.size && document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)'))
+      keys.clear();
+    const f = keys.has('KeyW') - keys.has('KeyS'),
+      r = keys.has('KeyD') - keys.has('KeyA');
+    const hero = this.hero,
+      pos = hero.root.position;
     hero.manual = null;
     if ((!f && !r) || this.combat || this.cue) {
-      if (this.world.districts.length && !this.roaming && pos.z > 19.55) {
+      if (this.roaming || Math.hypot(pos.x - hero.targetPos.x, pos.z - hero.targetPos.z) < 0.14) return;
+      if (this.world.districts.length && pos.z >= 26) {
         hero.manual = townExit(pos, hero.targetPos, this.motion);
+        this.routeTarget = null;
+        if (hero.manual) return;
+      }
+      if (!this.routeTarget?.equals(hero.targetPos)) {
+        this.routeTarget = hero.targetPos.clone();
+        this.route = workRoute(this.world, pos, hero.targetPos);
+      }
+      while (this.route.length) {
+        const next = this.route[0];
+        if (Math.hypot(pos.x - next.x, pos.z - next.z) > 0.06) {
+          hero.manual = next;
+          break;
+        }
+        this.route.shift();
       }
       return;
     }
+    this.routeTarget = null;
     const angle = this.controls.getAzimuthalAngle();
-    const x = Math.cos(angle)*r - Math.sin(angle)*f;
-    const z = -Math.sin(angle)*r - Math.cos(angle)*f;
-    const next = this.motion.set(x,0,z).normalize().multiplyScalar(6*Math.min(.08,dt)).add(pos);
-    walkTown(pos,next,this.world.districts,this.world.occupied);
-    for (const {home} of this.world.residents.values()) {
-      if (Math.abs(next.x-home.x)<1.72 && Math.abs(next.z-home.z)<1.72) {
-        if(Math.abs(pos.x-home.x)>=1.72) next.x=pos.x;
-        if(Math.abs(pos.z-home.z)>=1.72) next.z=pos.z;
+    const x = Math.cos(angle) * r - Math.sin(angle) * f;
+    const z = -Math.sin(angle) * r - Math.cos(angle) * f;
+    const next = this.motion
+      .set(x, 0, z)
+      .normalize()
+      .multiplyScalar(6 * Math.min(0.08, dt))
+      .add(pos);
+    walkTown(pos, next, this.world.districts, this.world.occupied);
+    for (const { home } of this.world.residents.values()) {
+      if (Math.abs(next.x - home.x) < 1.72 && Math.abs(next.z - home.z) < 1.72) {
+        if (Math.abs(pos.x - home.x) >= 1.72) next.x = pos.x;
+        if (Math.abs(pos.z - home.z) >= 1.72) next.z = pos.z;
       }
     }
-    const summit = Math.hypot(next.x,next.z+25.5);
-    if (summit<7.5) next.y=1.1*THREE.MathUtils.smoothstep(7.5-summit,0,2);
-    else if(Math.hypot(next.x+18,next.z+14)<11)next.y=.275;
-    else if(Math.hypot(next.x-18,next.z+14)<11)next.y=.355;
-    else if(next.z>29 && next.z<40 && Math.abs(next.x+10)<2)next.y=.08;
-    else if(next.x<-18 && next.z>16 && Math.abs(next.x+next.z+1)<2)next.y=.52;
-    else next.y=.05;
+    const summit = Math.hypot(next.x, next.z + 25.5);
+    if (summit < 7.5) next.y = 1.1 * THREE.MathUtils.smoothstep(7.5 - summit, 0, 2);
+    else if (Math.hypot(next.x + 18, next.z + 14) < 11) next.y = 0.275;
+    else if (Math.hypot(next.x - 18, next.z + 14) < 11) next.y = 0.355;
+    else if (next.z > 29 && next.z < 40 && Math.abs(next.x + 10) < 2) next.y = 0.08;
+    else if (next.x < -18 && next.z > 16 && Math.abs(next.x + next.z + 1) < 2) next.y = 0.52;
+    else next.y = 0.05;
     hero.manual = next;
-    if(!this.activity){
+    if (!this.activity) {
       this.roaming = true;
       hero.targetPos.copy(next);
-      hero.lookTarget.set(next.x+x,next.y,next.z+z);
+      hero.lookTarget.set(next.x + x, next.y, next.z + z);
     }
   }
 
@@ -359,7 +406,11 @@ export class SceneController {
   }
 
   flyToPreset(presetKey) {
-    if (this.following || this.cue?.pet) return;
+    if (this.cue?.pet) return;
+    if (this.following) {
+      if (this.cue || presetKey === this.activity?.type || !CAMERA_PRESETS[presetKey]) return;
+      this.setFollow(false);
+    }
     if(presetKey==='township')return this.town.overview();
     this.town.clear();
     const preset = CAMERA_PRESETS[presetKey] || CAMERA_PRESETS.overview;
@@ -372,22 +423,96 @@ export class SceneController {
     } else this.atGate = false;
   }
 
-  preview(pose,game) {
-    if(this.combat || this.cue?.pet)return;
-    const pet=pose.pet;
-    this.cue={...pose,game,account:game.state,instant:true,duration:pet?3.6:1.85,elapsed:0,original:game.state.activeActivity};
-    if(pet){
-      pet.waiting=true;
-      pet.turn=pet.age=0;
-      const target=pet.root.position.clone();
-      target.y=.93;
-      target.z-=.68;
-      this.cue.restore={pos:this.camera.position.clone(),target:this.controls.target.clone(),follow:this.following};
-      this.setFollow(false);
-      this.controls.minDistance=3.2;
-      this.camFlight={target,pos:this.clearView(target,true)};
+  preview(pose, game) {
+    const pet = pose.pet;
+    // Combat prayers take effect in the arena.
+    if (this.combat && (pose.type === 'prayer' || pet)) {
+      if (!pet) game.emit('skill_cue', pose.type);
+      return;
     }
-    this.syncState(game);
+    const cue = {
+      ...pose,
+      game,
+      account: game.state,
+      instant: true,
+      duration: pet ? 3.6 : 1.85,
+      elapsed: 0,
+      original: game.state.activeActivity,
+    };
+    if (this.cue) {
+      if (!pet) this.pendingPoses.push(cue);
+      return;
+    }
+    this.cue = cue;
+    if (pet) {
+      pet.waiting = true;
+      pet.turn = pet.age = 0;
+      const target = pet.root.position.clone();
+      target.y = 0.93;
+      target.z -= 0.68;
+      this.cue.restore = {
+        pos: this.camera.position.clone(),
+        target: this.controls.target.clone(),
+        follow: this.following,
+      };
+      this.setFollow(false);
+      this.controls.minDistance = 3.2;
+      this.camFlight = { target, pos: this.clearView(target, true) };
+    }
+    this.syncState(game, true);
+  }
+
+  readyFor(act) {
+    if (this.cue || act !== this.activity) return false;
+    const h = this.hero;
+    return (
+      !h.isMoving &&
+      (this.combat || !this.keys.size) &&
+      Math.hypot(h.root.position.x - h.targetPos.x, h.root.position.z - h.targetPos.z) <= 0.15
+    );
+  }
+
+  advancePreview(dt) {
+    const cue = this.cue;
+    if (!cue || this.hero.isMoving) return;
+    cue.elapsed = Math.min(cue.duration, cue.elapsed + dt);
+    const phase = cue.elapsed / cue.duration;
+    if (cue.pet) this.stroke(cue);
+    else {
+      if (cue.type === 'farming') this.world.farmGesture(cue, phase, this.effects);
+      if (!cue.applied && phase >= (cue.impact ?? 0.57)) {
+        cue.applied = true;
+        if (cue.buildingId) {
+          this.syncState(cue.game);
+          this.town.locate(cue.lot);
+        }
+        if (cue.building) {
+          this.world.syncAgility(cue.obsId);
+          this.effects.spawnBurst(this.hero.lookTarget, 0xffcd78, 25, 2.4);
+        }
+        if (cue.bonfire) this.world.syncBonfire(cue.account.bonfire);
+        cue.game.emit('skill_cue', cue.type);
+        this.flushRewards(cue);
+      }
+    }
+    if (phase >= 1) {
+      this.endPreview();
+      this.cue = this.pendingPoses.shift() || null;
+      const resume = cue.game.state.activeActivity;
+      this.syncState(cue.game, !!this.cue || !!resume);
+    }
+  }
+
+  flushRewards(cue) {
+    if (cue.account !== cue.game.state) return;
+    for (const deliver of cue.rewards || []) deliver();
+    cue.rewards = [];
+  }
+
+  afterImpact(skill, deliver) {
+    const pose = this.pendingPoses.at(-1) || this.cue;
+    if (skill && pose?.type === skill && !pose.applied) (pose.rewards ??= []).push(deliver);
+    else deliver();
   }
 
   endPreview(){
@@ -432,10 +557,35 @@ export class SceneController {
     }
   }
 
-  syncState(game) {
+  syncState(game, followAction = false) {
     const s = game.state;
-    if(this.cue && (this.cue.original!==s.activeActivity || s!==this.cue.account))this.endPreview();
+    if (
+      this.cue &&
+      (s !== this.cue.account || (this.cue.original !== s.activeActivity && (this.cue.pet || s.combat)))
+    ) {
+      for (const cue of [this.cue, ...this.pendingPoses]) this.flushRewards(cue);
+      this.pendingPoses.length = 0;
+      this.endPreview();
+    }
     const act = this.cue || s.activeActivity;
+    const tree = act?.trees?.[0]?.id;
+    const changed = act !== this.activity || tree !== this.tree;
+    this.tree = tree;
+    if (changed && !act?.pet) {
+      this.framed = null;
+      this.handwork.finish = null;
+      if (followAction && act) this.setFollow(true);
+      if (!act && this.activity && !this.activity.pet && this.account === s) {
+        // Let the player stay at the last station when a job ends.
+        this.roaming = true;
+        if (this.following && !this.hero.isMoving) this.framed = 'idle';
+      }
+    }
+    if (this.account !== s) {
+      this.roaming = false;
+      this.world.syncAgility(s.agilityCourse.find(Boolean) ?? null);
+      this.account = s;
+    }
     this.activity = act;
     if (act) this.roaming = false;
     this.activitySpell = s.activeSpell;
@@ -445,15 +595,22 @@ export class SceneController {
 
     this.hero.syncAppearance(
       s.equipment,
-      act,
+      act?.building ? { type: 'township' } : act,
       { axe: game.getToolColor('axe'), pickaxe: game.getToolColor('pickaxe') },
-      s.combatStyle
+      s.combatStyle,
     );
 
+    if (act?.type === 'agility' && !act.building) this.world.syncAgility(act.obsId);
     this.world.syncMiningRocks(s.miningRocks);
-    this.world.syncFarmingPlots(s.farmingPlots);
+    const poses = this.cue ? [this.cue, ...this.pendingPoses] : [];
+    this.world.syncFarmingPlots(s.farmingPlots, poses);
     const previousBlocks = this.world.districts.length;
-    this.world.syncTownshipBuildings(s.township);
+    const builds = poses.filter((p) => p.buildingId && !p.applied);
+    if (builds.length) {
+      const buildings = { ...s.township.buildings };
+      for (const p of builds) buildings[p.buildingId]--;
+      this.world.syncTownshipBuildings({ buildings, order: s.township.order });
+    } else this.world.syncTownshipBuildings(s.township);
     // A reset or imported save can remove the ground under the previous player.
     if (previousBlocks > this.world.districts.length) {
       this.town.clear();
@@ -464,29 +621,37 @@ export class SceneController {
       if (this.controls.target.z > 29 && !this.following) this.town.overview();
     }
     this.controls.maxDistance = this.world.districts.length ? 1800 : 80;
-    if(this.town.selected>=this.world.occupied.length)this.town.clear();
-    this.world.syncBonfire(s.bonfire);
+    if (this.town.selected >= this.world.occupied.length) this.town.clear();
+    if (!poses.some((p) => p.bonfire && !p.applied)) this.world.syncBonfire(s.bonfire);
 
     if (!act) {
-      if (!this.roaming) this.hero.setTarget(ZONE_SPOTS.overview, new THREE.Vector3(0, 0, 14), 'idle');
+      if (this.roaming) this.hero.setTarget(this.hero.root.position, this.hero.lookTarget, 'idle');
+      else this.hero.setTarget(ZONE_SPOTS.overview, new THREE.Vector3(0, 0, 14), 'idle');
       this.enemy.setEnemy(null);
       this.world.setSelectionTarget(null);
       return;
     }
 
     if (act.pet) {
-      const pos=act.pet.root.position;
-      const stand=pos.clone().add(new THREE.Vector3(-.46,0,-(.65*act.pet.root.scale.x+.88)));
-      stand.y=0;
-      this.hero.setTarget(stand,stand.clone().add(new THREE.Vector3(0,0,1)),'pet');
+      const pos = act.pet.root.position;
+      const stand = pos.clone().add(new THREE.Vector3(-0.46, 0, -(0.65 * act.pet.root.scale.x + 0.88)));
+      stand.y = 0;
+      this.hero.setTarget(stand, stand.clone().add(new THREE.Vector3(0, 0, 1)), 'pet');
       this.enemy.setEnemy(null);
       this.world.setSelectionTarget(null);
+    } else if (act.type === 'farming' && this.world.farmingPlotMeshes[act.plotIdx]) {
+      const { stand, focus } = this.world.farmingPlotMeshes[act.plotIdx];
+      this.hero.setTarget(stand, focus, 'farming');
+      this.world.setSelectionTarget(focus);
+      this.enemy.setEnemy(null);
     } else if (act.type === 'woodcutting') {
       const firstId = act.trees[0]?.id;
       const treeEntry = this.world.treeMeshes.get(firstId);
       if (treeEntry) {
         const tp = treeEntry.basePos;
-        const stand = tp.clone().lerp(ZONE_SPOTS.woodcutting, Math.min(1, 1.15 / tp.distanceTo(ZONE_SPOTS.woodcutting)));
+        const stand = tp
+          .clone()
+          .lerp(ZONE_SPOTS.woodcutting, Math.min(1, 1.27 / tp.distanceTo(ZONE_SPOTS.woodcutting)));
         stand.y = 0.275;
         this.hero.setTarget(stand, tp, 'woodcutting');
         this.world.setSelectionTarget(tp);
@@ -496,7 +661,9 @@ export class SceneController {
       const oreEntry = this.world.oreMeshes.get(act.oreId);
       if (oreEntry) {
         const op = oreEntry.group.position;
-        const stand = op.clone().lerp(ZONE_SPOTS.mining, Math.min(1, 1.29 / op.distanceTo(ZONE_SPOTS.mining)));
+        const stand = op
+          .clone()
+          .lerp(ZONE_SPOTS.mining, Math.min(1, 1.81 / op.distanceTo(ZONE_SPOTS.mining)));
         stand.y = 0.355;
         this.hero.setTarget(stand, op, 'mining');
         this.world.setSelectionTarget(op);
@@ -525,13 +692,11 @@ export class SceneController {
     if (payload.skill === 'woodcutting') {
       const entry = this.world.treeMeshes.get(payload.targetId);
       const pos = entry ? entry.basePos : this.hero.root.position;
-      this.world.triggerTreeWobble(payload.targetId);
       this.effects.spawnBurst(pos, 0x8b5a2b, 8, 3.2);
       this.effects.spawnText(pos, `+${payload.qty} Log +${payload.xp} XP`, '#86efac');
     } else if (payload.skill === 'mining') {
       const entry = this.world.oreMeshes.get(payload.targetId);
       const pos = entry ? entry.group.position : this.hero.root.position;
-      this.world.triggerOreWobble(payload.targetId);
       this.effects.spawnBurst(pos, 0xfbbf24, 9, 3.8);
       this.effects.spawnText(pos, `+${payload.qty} Ore +${payload.xp} XP`, '#fde047');
     } else if (payload.skill === 'thieving' || payload.skill === 'agility') {
@@ -670,33 +835,57 @@ export class SceneController {
     };
   }
 
+  trackWork(dt) {
+    const h = this.hero;
+    const away = Math.hypot(h.root.position.x - h.targetPos.x, h.root.position.z - h.targetPos.z) > 0.15;
+    const mode = (away || h.isMoving) && !this.roaming ? 'travel' : h.mode;
+    if (this.framed !== mode && !this.keys.size) {
+      this.framed = mode;
+      const offset = this.focusOffset.set(0, 1.22, 0);
+      if (!['idle', 'travel', 'combat'].includes(mode)) {
+        offset
+          .subVectors(h.lookTarget, h.targetPos)
+          .setY(0)
+          .setLength(mode === 'fishing' ? 1.25 : mode === 'mining' ? 0.83 : 0.45);
+        offset.y = mode === 'farming' ? 0.88 : 1.15;
+      }
+      if (mode === 'combat') offset.subVectors(CAMERA_PRESETS.combat.target, HERO_COMBAT_POS);
+      if (mode === 'agility') offset.set(0, 1.4, -2.5);
+      if (mode === 'fletching') offset.set(0.5, 1.08, -0.06);
+      const target = h.root.position.clone().add(offset);
+      let pos;
+      if (mode === 'travel') pos = target.clone().add(new THREE.Vector3(3.1, 8.7, 6.5));
+      else if (mode === 'fletching') pos = target.clone().add(new THREE.Vector3(3.9, 2.45, -2.3));
+      else if (mode === 'combat') pos = CAMERA_PRESETS.combat.pos.clone();
+      else if (mode === 'agility') pos = target.clone().add(new THREE.Vector3(7.9, 3.9, 2.9));
+      else if (mode === 'fishing') pos = target.clone().add(new THREE.Vector3(-0.65, 2.9, 5.2));
+      else if (mode === 'astrology') pos = target.clone().add(new THREE.Vector3(4.65, 2.15, 1.8));
+      else if (mode === 'farming')
+        pos = target.clone().add(new THREE.Vector3(0.66, 4.45, h.root.position.z > 1 ? -4.2 : 4.2));
+      else pos = this.clearView(target);
+      this.camFlight = { target, pos };
+    }
+    const delta = this.focus.copy(h.root.position).add(this.focusOffset);
+    if (this.camFlight) {
+      delta.sub(this.camFlight.target);
+      this.camFlight.target.add(delta);
+      this.camFlight.pos.add(delta);
+    } else {
+      delta.sub(this.controls.target).multiplyScalar(1 - Math.exp(-14 * dt));
+      this.camera.position.add(delta);
+      this.controls.target.add(delta);
+    }
+  }
+
   update(dt) {
     this.elapsedTime += dt;
 
     this.walk(dt);
-    if (this.following) {
-      const h=this.hero;
-      if(h.isMoving && !this.keys.size && !this.roaming)this.framed=null;
-      else if(this.framed!==h.mode && !this.keys.size){
-        this.framed=h.mode;
-        const target=h.root.position.clone();
-        target.y+=1.22;
-        this.camFlight={target,pos:this.clearView(target)};
-      }
-      const delta = this.focus.copy(this.hero.root.position);
-      delta.y += 1.22;
-      if (this.camFlight) {
-        delta.sub(this.camFlight.target);
-        this.camFlight.target.add(delta);
-        this.camFlight.pos.add(delta);
-      } else {
-        delta.sub(this.controls.target).multiplyScalar(1-Math.exp(-14*dt));
-        this.camera.position.add(delta);
-        this.controls.target.add(delta);
-      }
-    }
+    this.hero.nameSprite.visible =
+      !this.cue?.pet && (!this.following || !this.activity || this.combat != null || this.hero.isMoving);
+    if (this.following) this.trackWork(dt);
     if (this.camFlight) {
-      const alpha = Math.min(1, dt * 4.5);
+      const alpha = Math.min(1, dt * (this.following ? 6.2 : 4.5));
       this.camera.position.lerp(this.camFlight.pos, alpha);
       this.controls.target.lerp(this.camFlight.target, alpha);
       if (
@@ -712,34 +901,60 @@ export class SceneController {
     this.world.update(this.elapsedTime, dt, this.environment, this.camera, this.hero.root.position);
     this.town.update(this.elapsedTime);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
-    this.hero.windup = active ? Math.max(0,1-(this.combatStats.attackSpeed-this.combat.playerTimer)/.36) : 0;
+    this.hero.windup = active
+      ? Math.max(0, 1 - (this.combatStats.attackSpeed - this.combat.playerTimer) / 0.36)
+      : 0;
     const action = this.activity?.trees?.[0] ?? this.activity;
-    this.hero.skillPhase = action?.duration > 0 ? (action.elapsed / action.duration) % 1 : (this.elapsedTime / 2) % 1;
+    const lastPhase = this.hero.skillPhase;
+    this.hero.skillImpact = this.activity?.impact;
+    this.hero.skillPhase = this.cue
+      ? Math.min(0.999, (this.cue.elapsed + dt) / this.cue.duration)
+      : action?.duration > 0
+        ? (action.elapsed / action.duration) % 1
+        : (this.elapsedTime / 2) % 1;
+    const depleted =
+      this.hero.mode === 'mining' &&
+      !this.handwork.finish &&
+      !this.world.oreMeshes.get(this.activity?.oreId)?.rockBody.visible;
+    const mode = this.hero.mode;
+    if (depleted) this.hero.mode = 'idle';
     this.hero.update(this.elapsedTime, dt);
-    this.handwork.update(this.activity,this.elapsedTime,dt);
-    if(this.cue && !this.hero.isMoving){
-      const cue=this.cue;
-      cue.elapsed+=dt;
-      if(cue.pet)this.stroke(cue);
-      if(cue.elapsed>=cue.duration){
-        this.endPreview();
-        this.syncState(cue.game);
+    if (!this.hero.isMoving) {
+      if (mode === 'agility') this.world.runAgility(this.hero, this.hero.skillPhase, this.activity);
+      if (!depleted && (mode === 'woodcutting' || mode === 'mining')) {
+        const contact = impacts[mode][0];
+        if (lastPhase < contact && this.hero.skillPhase >= contact) {
+          if (mode === 'woodcutting') this.world.triggerTreeWobble(this.tree);
+          else this.world.triggerOreWobble(this.activity.oreId);
+        }
       }
     }
-    this.skillFx.update(this.hero, this.elapsedTime, dt, this.hero.skillPhase, this.hero.isMoving ? 'idle' : this.hero.mode);
+    this.handwork.update(this.activity, this.elapsedTime, dt);
+    this.skillFx.update(
+      this.hero,
+      this.elapsedTime,
+      dt,
+      this.hero.skillPhase,
+      this.hero.isMoving ? 'idle' : this.hero.mode,
+    );
+    if (depleted) this.hero.mode = mode;
+    this.advancePreview(dt);
     for (const entry of this.remotePlayers.values()) {
       entry.char.update(this.elapsedTime, dt);
     }
-    this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed-this.combat.enemyTimer : Infinity);
-    this.combatFx.update(dt,this.elapsedTime,this.enemy,this.combat,this.combatStats);
+    this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed - this.combat.enemyTimer : Infinity);
+    this.combatFx.update(dt, this.elapsedTime, this.enemy, this.combat, this.combatStats);
     this.effects.update(dt);
-    if(this.messages.size||this.cue?.pet){
-      if(this.chat?.speaker)this.chat.stop();
-    }else this.chat?.update(dt);
+    if (this.messages.size || this.cue?.pet) {
+      if (this.chat?.speaker) this.chat.stop();
+    } else this.chat?.update(dt);
     const occupied = [];
-    for (const [char,bubble] of this.messages) {
-      bubble.update(dt,this.camera,this.chatBounds,occupied);
-      if (!bubble.root) { bubble.dispose(); this.messages.delete(char); }
+    for (const [char, bubble] of this.messages) {
+      bubble.update(dt, this.camera, this.chatBounds, occupied);
+      if (!bubble.root) {
+        bubble.dispose();
+        this.messages.delete(char);
+      }
     }
     this.updateFootShadows();
     this.festival.update(dt);

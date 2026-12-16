@@ -1,24 +1,25 @@
 import * as T from 'three';
+import { impacts } from './SkillMotion.js';
 
-// Shape, material colours and ambient emission rate. Bursts follow action completion.
+// Shape, material colours and ambient emission rate. Solid tools shed debris on contact only.
 const skills = {
-  woodcutting: ['chip', 0xf4b45e, 0xace567, 6],
-  mining: ['chip', 0x96e6ff, 0xffcf50, 7],
+  woodcutting: ['chip', 0xf4b45e, 0xace567, 0],
+  mining: ['chip', 0x96e6ff, 0xffcf50, 0],
   fishing: ['splash', 0xe6ffff, 0x46dfff, 4],
-  smithing: ['spark', 0xff671b, 0xffdd60, 13],
+  smithing: ['spark', 0xff671b, 0xffdd60, 0],
   firemaking: ['ember', 0xff7625, 0xffdf59, 12],
   cooking: ['steam', 0xffedcb, 0xffffef, 6],
-  thieving: ['coin', 0xffb320, 0xffec82, 4],
-  fletching: ['chip', 0xffebca, 0xce8044, 5],
-  crafting: ['spark', 0xffdf82, 0x5af7ff, 8],
+  thieving: ['coin', 0xffb320, 0xffec82, 0],
+  fletching: ['chip', 0xffebca, 0xce8044, 0],
+  crafting: ['spark', 0xffdf82, 0x5af7ff, 0],
   herblore: ['bubble', 0x82ffb6, 0xfcffc7, 8],
   runecrafting: ['rune', 0xb0a4ff, 0x63fbff, 12],
   summoning: ['rune', 0xff74b0, 0xffec8b, 12],
   astrology: ['star', 0xfacb61, 0xd9afff, 10],
   agility: ['trail', 0xc5ffcc, 0xffefcf, 8],
-  farming: ['chip', 0x72e272, 0xeed578, 5],
+  farming: ['chip', 0x72e272, 0xeed578, 0],
   prayer: ['star', 0xffed97, 0xfffae3, 8],
-  township: ['chip', 0xffdc90, 0xc08151, 5],
+  township: ['chip', 0xffdc90, 0xc08151, 0],
 };
 
 const count = 40;
@@ -53,36 +54,61 @@ export class SkillEffects {
     if (active !== this.mode) {
       this.mode = active;
       this.phase = phase;
-      this.credit = 1;
+      this.credit = 0;
       this.pool.forEach((p) => (p.life = 0));
     }
     const mesh = this.mesh;
     mesh.count = 0;
     if (!active) return;
     const [kind, a, b, rate] = spec;
-    const wrapped = phase < this.phase - 0.25;
+    const previous = this.phase;
+    const crossed = (at) => previous < at && phase >= at;
+    const strike =
+      mode === 'farming'
+        ? crossed(hero.skillImpact ?? 0.5)
+        : mode === 'firemaking' && hero.skillImpact
+          ? crossed(hero.skillImpact)
+          : impacts[mode]?.some(crossed);
     this.phase = phase;
     const step = Math.min(dt, 0.1);
-    this.credit += rate * step + (wrapped ? 10 : 0);
+    const ambient = mode === 'fishing' && phase > 0.74 ? 0 : rate;
+    this.credit += ambient * step + (strike ? (kind === 'spark' || kind === 'splash' ? 12 : 7) : 0);
     const pos = this.origin;
     hero.rightWrist.getWorldPosition(pos);
     if (kind === 'splash') pos.set(hero.lookTarget.x, 0.24, hero.lookTarget.z);
-    if (kind === 'trail') pos.copy(hero.root.position);
+    if (kind === 'trail') hero.step.getWorldPosition(pos);
     if (mode === 'mining' || mode === 'woodcutting') {
-      pos.lerp(hero.lookTarget, 0.76);
-      pos.y = hero.lookTarget.y + 0.87;
+      pos.lerp(hero.lookTarget, 0.78);
+      pos.y = hero.root.position.y + (mode === 'mining' ? 0.53 : 0.76);
     }
-    if (mode === 'firemaking') pos.set(-7.2, 1, 5.2);
-    if (hero.workpiece && ['cooking','herblore','runecrafting','summoning','crafting','smithing','fletching','township','prayer','astrology'].includes(mode)) {
+    if (mode === 'farming') {
+      hero.root.localToWorld(pos.set(0, 0.3, 0.86));
+    } else if (mode === 'firemaking' || mode === 'herblore' || mode === 'cooking') {
+      pos.copy(hero.lookTarget);
+      pos.y = hero.root.position.y + (mode === 'firemaking' ? 0.83 : mode === 'herblore' ? 1.26 : 1.56);
+    } else if (
+      hero.workpiece &&
+      [
+        'runecrafting',
+        'summoning',
+        'crafting',
+        'smithing',
+        'fletching',
+        'township',
+        'prayer',
+        'astrology',
+        'thieving',
+      ].includes(mode)
+    ) {
       hero.workpiece.getWorldPosition(pos);
-      pos.y += .1;
+      pos.y += 0.1;
     }
     while (this.credit >= 1) {
       this.credit--;
       const p = this.pool[this.index];
       this.index = (this.index + 1) % count;
       const angle = this.random() * Math.PI * 2;
-      const speed = (0.55 + this.random()) * (wrapped ? 1.7 : 1);
+      const speed = (0.55 + this.random()) * (strike && kind === 'spark' ? 1.5 : 1);
       p.pos.copy(pos);
       p.color.set(this.random() < 0.5 ? a : b);
       p.age = 0;
@@ -91,7 +117,11 @@ export class SkillEffects {
       p.size = 0.045 + 0.033 * this.random();
       p.gravity = 7;
       p.vel.set(Math.cos(angle) * speed, 1.28 + this.random() * 1.56, Math.sin(angle) * speed);
-      if (kind === 'ember' || kind === 'bubble' || kind === 'steam') {
+      if (kind === 'coin') {
+        p.vel.multiplyScalar(0.53);
+        p.gravity = 3;
+        p.size *= 1.32;
+      } else if (kind === 'ember' || kind === 'bubble' || kind === 'steam') {
         p.gravity = -0.38;
         p.life += 0.43;
         p.vel.multiplyScalar(0.35);

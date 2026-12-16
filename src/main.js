@@ -24,6 +24,7 @@ const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
     return sceneCtrl.preview({type:'pet',pet:meta.pet},game);
   }
   if (meta.npc) return ui.openVillage(meta.npc);
+  if (meta.plotIdx != null) return ui.openFarmPlot(meta.plotIdx);
   if (meta.kind === 'player') {
     ui.openPlayerActionModal(meta.peerId);
     return;
@@ -121,8 +122,10 @@ game.on('quest_progress', skill => {
   if (ui.activeModalKind === 'village') ui.refreshVillage?.(skill);
 });
 
+game.canWork = act => sceneCtrl.readyFor(act);
+game.showingResult = act => sceneCtrl.handwork.finish?.skill === act.type;
 game.on('state_changed', () => {
-  sceneCtrl.syncState(game);
+  sceneCtrl.syncState(game, true);
   syncNameplateAndBroadcast(true);
   ui.renderAll();
 });
@@ -143,7 +146,6 @@ game.on('action_complete', (payload) => {
   sound.play('skill', { mode: payload.skill, ...payload });
 });
 
-game.on('town_built', ({lot}) => sceneCtrl.town.locate(lot));
 game.on('skill_pose', pose => sceneCtrl.preview(pose,game));
 sceneCtrl.onStroke = kind => {
   game.state.animalBoostUntil = Date.now()+1800000;
@@ -151,7 +153,11 @@ sceneCtrl.onStroke = kind => {
   ui.showToast('The '+kind+' nuzzles your hand · +10% XP for 30 minutes', 'levelup');
   sound.play('skill',{mode:'prayer'});
 };
-game.on('skill_cue', mode => { chat.success(mode); sound.play('skill', {mode}); });
+game.on('skill_cue', mode => {
+  chat.success(mode);
+  sound.play('skill', {mode});
+  if (ui.currentView===mode) ui.renderPanel();
+});
 
 game.on('rock_depleted', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
 game.on('rock_respawned', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
@@ -175,15 +181,19 @@ game.on('enemy_defeated', (payload) => {
 });
 
 game.on('level_up', (event) => {
-  sceneCtrl.onLevelUp(event);
-  sound.play('level');
+  sceneCtrl.afterImpact(event.skillId, () => {
+    sceneCtrl.onLevelUp(event);
+    sound.play('level');
+  });
   syncNameplateAndBroadcast(true);
 });
 
 game.on('toast', (payload) => {
-  ui.showToast(payload.text, payload.kind);
-  if (payload.kind === 'gp') sound.play('buy');
-  if (payload.kind === 'warn') sound.play(payload.cue || 'error');
+  sceneCtrl.afterImpact(payload.skill, () => {
+    ui.showToast(payload.text, payload.kind);
+    if (payload.kind === 'gp') sound.play('buy');
+    if (payload.kind === 'warn') sound.play(payload.cue || 'error');
+  });
 });
 
 // Multiplayer events
