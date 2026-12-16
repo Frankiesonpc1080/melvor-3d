@@ -13,18 +13,27 @@ export class CloudSlot {
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     if (path.startsWith('/rest/')) headers.Prefer = 'return=representation';
     const json=JSON.stringify(body);
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(15000)
+      : undefined;
     const res = await fetch(this.project.url + path, {
-      method, headers, body:json, cache:'no-store', signal:AbortSignal.timeout(15000),
+      method, headers, body:json, cache:'no-store', signal,
       keepalive: typeof document !== 'undefined' && document.hidden && !!json && new Blob([json]).size < 60000
     });
     if (!res.ok) {
-      const {error_code:code} = await res.json().catch(()=>({}));
+      const errBody = await res.json().catch(()=>({}));
+      const code = errBody.error_code || errBody.code;
+      const detail = errBody.msg || errBody.error_description || '';
       if(code==='email_not_confirmed') throw Error('Confirm your email before signing in.');
       if(code==='invalid_credentials') throw Error('Check your email and cloud password.');
-      if(code==='email_address_not_authorized') throw Error('Email delivery is restricted on this project. Contact the island owner.');
-      if(res.status===429) throw Error('Too many requests. Wait before trying again.');
+      if(code==='user_already_exists') throw Error('An account with that email already exists. Switch to Sign in.');
+      if(code==='weak_password') throw Error('Choose a stronger password (at least 8 characters).');
+      if(code==='email_address_invalid') throw Error('Please enter a valid email address.');
+      if(code==='email_address_not_authorized') throw Error('Cloud email delivery is restricted on this project. Check "Play on this device (no email needed)" to play immediately.');
+      if(res.status===429 || code==='over_email_send_rate_limit') throw Error('Too many email requests. Wait a bit or check "Play on this device (no email needed)" to play now.');
       throw Error(res.status === 409 ? 'Cloud slot changed. Reconnect to compare saves.' :
-        res.status === 401 ? 'Sign in again to resume cloud saves.' : 'Cloud request failed (' + res.status + '). Check your connection and account.');
+        res.status === 401 ? 'Sign in again to resume cloud saves.' :
+        'Cloud request failed (' + res.status + (detail ? ': ' + detail : '') + '). Check your connection and account.');
     }
     return res.json();
   }
@@ -44,7 +53,7 @@ export class CloudSlot {
     }
     const auth = await this.request(path,'POST',body);
     if (!auth.access_token) {
-      const err=Error('Check your inbox, confirm your email, then return here to sign in.');
+      const err=Error('Check your inbox and tap the confirmation link (if it opens a localhost error page, your email is still confirmed — come back here and sign in!).');
       err.pendingConfirmation=true;
       throw err;
     }
@@ -129,7 +138,7 @@ export function cloudSaves(game,ui) {
     (enabled || game.state.tradeEscrow?.cloud) ? client : null;
   ui.cloudLogin=async (username,email,password,difficulty)=>{
     const clean=username.trim().toLowerCase();
-    if(!/^[a-z0-9_-]{3,16}$/.test(clean)) throw Error('Enter the character name used for your cloud save.');
+    if(!/^[a-z0-9_-]{3,16}$/.test(clean)) throw Error('Username must be 3–16 characters (letters, numbers, _ or -).');
     const next=new CloudSlot(ui.auth.getSaveKey(clean));
     const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
     let row=await next.connect(email,password,!!profile,profile);
@@ -157,7 +166,7 @@ export function cloudSaves(game,ui) {
     localStorage.setItem('isle-cloud-login','1');
     client=next;latest=row;enabled=true;
     status('Cloud sync active');
-    return ui.auth.currentAccount={username:username.trim(),usernameLower:clean,role:'player',cloudKey:next.deviceKey};
+    return ui.auth.currentAccount={username:username.trim(),usernameLower:clean,role:ui.auth.isAdminUsername(clean)?'admin':'player',cloudKey:next.deviceKey};
   };
   return function mount(parent) {
     if (!cloudProject.url || !cloudProject.key) return;

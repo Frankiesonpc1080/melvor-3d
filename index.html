@@ -39,7 +39,7 @@
   <script type="importmap">
     {
       "imports": {
-        "./src/state/Cloud.js": "./src/state/Cloud.js?v=20261216ai",
+        "./src/state/Cloud.js": "./src/state/Cloud.js?v=20261216aj",
         "./src/state/SaveStore.js": "./src/state/SaveStore.js?v=20261216ah",
         "./src/ui/DisplaySettings.js": "./src/ui/DisplaySettings.js?v=20261216ah",
         "./src/ui/Green.js": "./src/ui/Green.js?v=20261216ah",
@@ -174,12 +174,12 @@
         "./src/ui/Social.js": "./src/ui/Social.js?v=20261216ae",
         "three": "./vendor/three/three.module.js",
         "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
-        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216ai",
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216aj",
         "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216ah",
         "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216ah",
         "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216ah",
         "./src/state/gameState.js": "./src/state/gameState.js?v=20261216ah",
-        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216aa"
+        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216aj"
       }
     }
   </script>
@@ -400,7 +400,7 @@
         <form id="auth-login-form" class="auth-form hidden" onsubmit="return false">
           <div class="welcome-field">
             <label for="login-username" class="welcome-label">Username</label>
-            <input id="login-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="Your character name" autocomplete="username" />
+            <input id="login-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="Your character name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" />
           </div>
           <div class="welcome-field">
             <label for="login-password" class="welcome-label">Password</label>
@@ -408,7 +408,7 @@
           </div>
           <div class="welcome-field">
             <label class="welcome-label" for="cloud-email">Email</label>
-            <input class="search-input welcome-input" type="email" id="cloud-email" autocomplete="email" required placeholder="Your cloud email" />
+            <input class="search-input welcome-input" type="email" id="cloud-email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="Your cloud email" />
           </div>
           <button type="submit" id="btn-auth-login" class="btn btn-primary welcome-start-btn">Return to the isle</button>
         </form>
@@ -416,16 +416,16 @@
         <form id="auth-register-form" class="auth-form" onsubmit="return false">
           <div class="welcome-field">
             <label for="reg-username" class="welcome-label">Username</label>
-            <input id="reg-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="3–16 letters, digits, _ or -" autocomplete="username" />
+            <input id="reg-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="3–16 letters, digits, _ or -" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" />
           </div>
           <div class="welcome-field">
             <label class="welcome-label" for="reg-email">Email for confirmation and cloud saves</label>
-            <input class="search-input welcome-input" type="email" id="reg-email" autocomplete="email" required placeholder="you@example.com" />
+            <input class="search-input welcome-input" type="email" id="reg-email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="you@example.com" />
           </div>
           <div class="auth-pwd-row">
             <div class="welcome-field">
               <label for="reg-password" class="welcome-label">Password</label>
-              <input id="reg-password" class="search-input welcome-input" type="password" placeholder="8+ characters" autocomplete="new-password" />
+              <input id="reg-password" class="search-input welcome-input" type="password" placeholder="4+ characters" autocomplete="new-password" />
             </div>
             <div class="welcome-field">
               <label for="reg-password2" class="welcome-label">Confirm password</label>
@@ -454,9 +454,9 @@
             </div>
           </div>
 
-          <button type="submit" id="btn-auth-register" class="btn btn-primary welcome-start-btn">Create cloud character</button>
+          <button type="submit" id="btn-auth-register" class="btn btn-primary welcome-start-btn">Create character &amp; play</button>
         </form>
-        <div class="welcome-sub"><label><input type="checkbox" id="local-only"> Use a local character on this device</label></div>
+        <div class="welcome-sub"><label style="display:inline-flex;align-items:center;gap:8px;padding:6px 4px;cursor:pointer"><input type="checkbox" id="local-only" checked style="width:16px;height:16px;margin:0"> Play on this device (no email needed)</label></div>
       </div>
       </section>
       <div class="festoon" aria-hidden="true">
@@ -466,6 +466,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261216ai"></script>
+  <script type="module" src="./src/main.js?v=20261216aj"></script>
 </body>
 </html>

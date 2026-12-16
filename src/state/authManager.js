@@ -43,7 +43,7 @@ export class AuthManager {
   }
 
   writeAccounts(accounts) {
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+    try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts)); } catch {}
   }
 
   getSaveKey(usernameLower) {
@@ -126,7 +126,7 @@ export class AuthManager {
   }
 
   saveSession(usernameLower) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ usernameLower }));
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ usernameLower })); } catch {}
   }
 
   restoreSession() {

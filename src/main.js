@@ -232,9 +232,12 @@ if (sessionAccount) {
   sceneCtrl.syncState(game);
   syncNameplateAndBroadcast(false);
   ui.renderAll();
-  let returning = confirmedLink || auth.hasAnyAccounts();
-  try { returning ||= !!localStorage.getItem('isle-cloud-login'); } catch {}
-  ui.showAuthScreen(returning ? 'login' : 'register');
+  let hasCloudLogin = false;
+  try { hasCloudLogin = !!localStorage.getItem('isle-cloud-login'); } catch {}
+  const hasLocalAccts = auth.hasAnyAccounts();
+  const returning = confirmedLink || hasLocalAccts || hasCloudLogin;
+  const preferCloud = confirmedLink || (hasCloudLogin && !hasLocalAccts);
+  ui.showAuthScreen(returning ? 'login' : 'register', { preferCloud });
   if (confirmedLink) {
     const hint = document.getElementById('confirm-mail');
     hint.textContent='Sign in to open your cloud character.';

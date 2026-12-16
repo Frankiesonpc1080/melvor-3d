@@ -279,7 +279,8 @@ export class UIManager {
         input.parentElement.classList.toggle('hidden',local);
       }
       this.regPassEl.placeholder = local ? '4+ characters' : '8+ characters';
-      document.getElementById('btn-auth-register').textContent = local ? 'Create local character' : 'Create cloud character';
+      document.getElementById('btn-auth-register').textContent = local ? 'Create character & play' : 'Create cloud character';
+      document.getElementById('btn-auth-login').textContent = local ? 'Return to the isle' : 'Sign in to cloud';
       document.getElementById('confirm-mail').classList.add('hidden');
       this.authErrorEl.classList.add('hidden');
     };
@@ -291,7 +292,15 @@ export class UIManager {
       e.preventDefault();
       this.submitRegister();
     });
-    [this.loginUserEl, this.loginPassEl, this.regUserEl, this.regPassEl, this.regPass2El].forEach((el) => {
+    [
+      this.loginUserEl,
+      this.loginPassEl,
+      this.regUserEl,
+      this.regPassEl,
+      this.regPass2El,
+      document.getElementById('reg-email'),
+      document.getElementById('cloud-email'),
+    ].filter(Boolean).forEach((el) => {
       el.addEventListener('input', () => this.authErrorEl.classList.add('hidden'));
     });
 
@@ -2326,8 +2335,8 @@ export class UIManager {
     }
   }
 
-  showAuthScreen(defaultTab = 'login') {
-    this.localOnly.checked = false;
+  showAuthScreen(defaultTab = 'login', { preferCloud = false } = {}) {
+    this.localOnly.checked = !preferCloud;
     this.localOnly.onchange();
     document.getElementById('reg-email').value='';
     this.welcomeDiff = 'medium';
@@ -2362,6 +2371,9 @@ export class UIManager {
     const notice = document.getElementById('confirm-mail');
     notice.classList.add('hidden');
     this.authErrorEl.classList.add('hidden');
+    if (create && !/^[a-zA-Z0-9_-]{3,16}$/.test(username)) {
+      return this.showAuthError('Username must be 3–16 characters (letters, numbers, _ or -).');
+    }
     if (create && password !== this.regPass2El.value) return this.showAuthError('Passwords do not match.');
     if (!local && (!email || !password)) return this.showAuthError('Enter your email and password.');
     if (create && !local && password.length < 8) return this.showAuthError('Choose a password with at least 8 characters.');
@@ -2374,11 +2386,13 @@ export class UIManager {
         : create
           ? await this.auth.register({username,password,confirmPassword:this.regPass2El.value,difficulty:this.welcomeDiff})
           : await this.auth.login({username,password});
+      this.loginPassEl.value = this.regPassEl.value = this.regPass2El.value = '';
       this.hideAuthScreen();
       this.hooks.onAccountReady?.(account,create);
       if (!local) this.showToast('Cloud saves active', 'info');
     } catch(err) {
       if (err.pendingConfirmation) {
+        this.loginPassEl.value = this.regPassEl.value = this.regPass2El.value = '';
         this.setAuthTab('login');
         this.loginUserEl.value=username;
         document.getElementById('cloud-email').value=email;
@@ -2386,7 +2400,6 @@ export class UIManager {
         notice.classList.remove('hidden');
       } else this.showAuthError(err.message || 'Could not access your character.');
     } finally {
-      this.loginPassEl.value=this.regPassEl.value=this.regPass2El.value='';
       controls.forEach(el=>el.disabled=false);
       this.authBusy=false;
     }
