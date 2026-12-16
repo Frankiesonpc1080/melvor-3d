@@ -4,15 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Melvor 3D — Full Wiki Idle RPG</title>
-  <link rel="stylesheet" href="./styles.css" />
-  <link rel="stylesheet" href="./cozy.css" />
-  <link rel="stylesheet" href="./cozy-panels.css" />
-  <link rel="stylesheet" href="./cozy-overlays.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261216a" />
+  <link rel="stylesheet" href="./cozy.css?v=20261216a" />
+  <link rel="stylesheet" href="./cozy-panels.css?v=20261216a" />
+  <link rel="stylesheet" href="./cozy-overlays.css?v=20261216a" />
   <script type="importmap">
     {
       "imports": {
         "three": "./vendor/three/three.module.js",
-        "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js"
+        "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216a",
+        "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216a",
+        "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216a",
+        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216a",
+        "./src/state/gameState.js": "./src/state/gameState.js?v=20261216a",
+        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216a"
       }
     }
   </script>
@@ -186,6 +192,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js?v=20261216a"></script>
 </body>
 </html>
