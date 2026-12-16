@@ -21,13 +21,13 @@ const { chromium } = require('playwright-core');
         for (let s = 0; s < 2200; s++) {
           const e = sampleClimate(sample, s);
           conditions.add(e.condition);
-          for (const k of ['daylight', 'night', 'dusk', 'cloud', 'rain', 'snow', 'mist', 'wind']) {
+          for (const k of ['daylight', 'night', 'dusk', 'cloud', 'rain', 'snow', 'mist', 'wind', 'storm']) {
             if (!(e[k] >= 0 && e[k] <= 1) || (last && Math.abs(e[k] - last[k]) > 0.05))
               throw Error(k + ' transition at ' + s);
           }
           last = { ...e };
         }
-        if (conditions.size !== 6) throw Error('Missing weather');
+        if (conditions.size !== 7 || !conditions.has('Storm')) throw Error('Missing weather');
         const panes = sc.scene.getObjectByName('Lit windows and lamps');
         const key = sc.scene.children.find((m) => m.isDirectionalLight && m.castShadow);
         let baseline;

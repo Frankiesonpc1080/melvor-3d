@@ -31,7 +31,10 @@ function obstacles(world) {
       }
     }
   }
-  for (const { home } of world.residents.values()) mark(home.x, home.z, 2.04);
+  for (const [id, { home }] of world.residents) {
+    // Leave a walkable strip between the south cottages for the park path.
+    mark(home.x, home.z, id === 'shop' || id === 'combat' ? 1.9 : 2.04, 2.04);
+  }
   for (const { basePos } of world.treeMeshes.values()) mark(basePos.x, basePos.z, 0.84, 0.84, true);
   for (const { group } of world.oreMeshes.values()) mark(group.position.x, group.position.z, 1.1, 1.02, true);
   for (let i = 0; i < lots; i++) {
@@ -61,6 +64,7 @@ function obstacles(world) {
     if (p) mark(p.x, p.z, ...dimensions);
   }
   for (const [x, z] of lamps) mark(x, z, 0.55, 0.55, true);
+  for (const bounds of world.playground?.footprints ?? []) mark(...bounds);
   for (const [x, z] of meadowTrees) mark(x, z, 0.62, 0.62, true);
   mark(-16, 4, 1.49, 1.49, true); // Windmill
   mark(0, 0, 2.08, 2.08, true); // Wayfinder plinth
@@ -181,6 +185,13 @@ function ground(x, z) {
   if (Math.hypot(x + 18, z + 14) < 11) return 0.275;
   if (Math.hypot(x - 18, z + 14) < 11) return 0.355;
   return 0.05;
+}
+
+// Anchor a visitor's approach on walkable ground even if a friend is on a roof or ride.
+export function nearbyStand(world, p) {
+  const cellId = nearest(obstacles(world), p);
+  const x = xAt(cellId), z = zAt(cellId);
+  return new Vector3(x, ground(x, z), z);
 }
 
 // Keep the long, level part of an approach at ground height. Start stepping

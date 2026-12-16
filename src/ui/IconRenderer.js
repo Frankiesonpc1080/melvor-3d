@@ -138,3 +138,20 @@ export function itemIconHtml(item, size = 24) {
     <circle cx="12" cy="5" r=".85" fill="white" opacity=".85"/>
   </svg>`;
 }
+
+const tradeArt = [
+  'woodcutting', 'mining', 'fishing', 'farming',
+  'thieving', 'combat', 'township', 'astrology',
+  'firemaking', 'cooking', 'smithing', 'fletching',
+  'crafting', 'runecrafting', 'herblore', 'summoning',
+  'overview', 'quests', 'village', 'multiplayer',
+  'equipment', 'attack', 'strength', 'defence',
+  'hitpoints', 'ranged', 'magic', 'prayer',
+  'slayer', 'agility', 'bank', 'shop',
+];
+
+export function tradeIcon(id, fallback) {
+  const slot = tradeArt.indexOf(id);
+  if (slot < 0) return fallback;
+  return `<span aria-hidden="true" class="trade-icon${slot >= 16 ? ' guide-icon' : ''}" style="background-position:${slot % 4 * 100 / 3}% ${Math.floor((slot % 16) / 4) * 100 / 3}%"></span>`;
+}

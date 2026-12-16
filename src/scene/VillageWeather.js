@@ -74,6 +74,7 @@ export function villageWeather(rig, skill) {
   const seed = Array.from(skill).reduce((sum, c) => sum * 31 + c.charCodeAt(0), 7) >>> 0;
   const tint = palette[seed % palette.length];
   const { grip, fabric } = umbrella(tint, ['summoning', 'astrology', 'herblore'].includes(skill));
+  grip.name = 'Umbrella';
   rig.torso.add(grip);
   const scarf = detail(rig.torso, (add) => {
     add('drum', tint, 0, 0.666, 0, 0.81, 0.186, 0.75);

@@ -72,7 +72,11 @@ export function skyLife(scene) {
   const pose = new T.Object3D(),
     shoulder = new T.Object3D();
   bodies.name = 'Birds';
-  function update(t) {
+  let shelter=0;
+  function update(t,env,dt=.016) {
+    shelter=T.MathUtils.clamp(shelter+(env?.storm>.2?dt:-dt)*.25,0,1);
+    bodies.visible=wings.visible=shelter<1;
+    if(!bodies.visible)return;
     for (let index = 0; index < count; index++) {
       const { x, z, rx, rz, h, period, heading, i, seabird } = flock[index];
       const side = i % 2 ? 1 : -1,
@@ -88,6 +92,15 @@ export function skyLife(scene) {
       );
       const yaw = Math.atan2(-(rx + r) * Math.sin(a), (rz + r) * Math.cos(a));
       pose.rotation.set(-0.1 * Math.cos(v), yaw, 0.29 + 0.18 * Math.sin(a * 2), 'YXZ');
+      if(shelter>0){
+        const u=T.MathUtils.smoothstep(shelter,0,1);
+        const nest=x>0?1:-1;
+        pose.position.x+=(18*nest-pose.position.x)*u;
+        pose.position.z+=(-14-pose.position.z)*u;
+        pose.position.y+=(2-pose.position.y)*u;
+        const turn=Math.atan2(18*nest-pose.position.x,-14-pose.position.z)-yaw;
+        pose.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*T.MathUtils.smoothstep(shelter,0,.2);
+      }
       pose.scale.setScalar(size);
       pose.updateMatrix();
       bodies.setMatrixAt(index, pose.matrix);

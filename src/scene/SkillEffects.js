@@ -71,17 +71,14 @@ export class SkillEffects {
           : impacts[mode]?.some(crossed);
     this.phase = phase;
     const step = Math.min(dt, 0.1);
-    const ambient = mode === 'fishing' && phase > 0.74 ? 0 : rate;
+    const ambient = mode === 'fishing' && (phase > 0.74 || phase < .27) ? 0 : rate;
     this.credit += ambient * step + (strike ? (kind === 'spark' || kind === 'splash' ? 12 : 7) : 0);
     const pos = this.origin;
     hero.rightWrist.getWorldPosition(pos);
     if (kind === 'splash') pos.set(hero.lookTarget.x, 0.24, hero.lookTarget.z);
     if (kind === 'trail') hero.step.getWorldPosition(pos);
     if (mode === 'mining') hero.handItemGroup.localToWorld(pos.set(0, -0.49, 0.77));
-    if (mode === 'woodcutting') {
-      pos.lerp(hero.lookTarget, 0.78);
-      pos.y = hero.root.position.y + 0.76;
-    }
+    if (mode === 'woodcutting') hero.handItemGroup.localToWorld(pos.set(0, -.273, .72));
     if (mode === 'farming') {
       hero.root.localToWorld(pos.set(0, 0.3, 0.86));
     } else if (mode === 'firemaking' || mode === 'herblore' || mode === 'cooking') {

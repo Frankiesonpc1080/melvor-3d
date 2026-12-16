@@ -237,7 +237,6 @@ export class MultiplayerClient {
     this.mqtt = null;
     this.lastPayload = null;
 
-    this.connectRoom(this.room);
     setInterval(() => this.pruneStalePeers(), 3000);
     window.addEventListener('beforeunload', () => this.leave());
   }
@@ -308,6 +307,16 @@ export class MultiplayerClient {
     } catch {
       return `?room=${this.room}`;
     }
+  }
+
+  disconnect() {
+    this.leave();
+    this.bc?.close();
+    this.mqtt?.dispose();
+    this.bc = this.mqtt = this.lastPayload = null;
+    this.peers.clear();
+    this.chatLog = [];
+    this.status = 'offline';
   }
 
   connectRoom(room) {

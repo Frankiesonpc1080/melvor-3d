@@ -91,7 +91,8 @@ export function seaLife(scene) {
   }
   bodies.name = 'Fish';
   foam.name = 'Landing ripples';
-  function update(t, dt = 0) {
+  function update(t, dt = 0, env) {
+    const diving=env?.storm>.2;
     let landed = false;
     let index = 0;
     drops.count = foam.count = 0;
@@ -107,7 +108,7 @@ export function seaLife(scene) {
         const a = speed * t - j * 0.48,
           wave = Math.sin(t * 11 + j * 4);
         const r = 1 - 0.24 * (j % 2);
-        const u = j === leader ? Math.min(1, age / jump) : 1;
+        const u = !diving && j === leader ? Math.min(1, age / jump) : 1;
         const size = scale * (1 - 0.08 * (j % 3));
         const dx = -rx * speed * Math.sin(a),
           dz = rz * speed * Math.cos(a);
@@ -115,7 +116,7 @@ export function seaLife(scene) {
         const pitch = u < 1 ? -Math.atan2((4 * height * (1 - 2 * u)) / jump, Math.hypot(dx, dz) * r) : 0;
         const fx = x + rx * r * Math.cos(a),
           fz = z + rz * r * Math.sin(a);
-        const depth = size * (.104 + .069 * Math.sin(2 * t + index));
+        const depth = (diving ? 1.2 : 0) + size * (.104 + .069 * Math.sin(2 * t + index));
         pivot.position.set(fx, surface(fx, fz, t, y) - depth + 4 * height * u * (1 - u), fz);
         pivot.rotation.set(pitch, Math.atan2(dx, dz) + wave * 0.108, 0.09 * wave, 'YXZ');
         pivot.scale.setScalar(size);
@@ -129,7 +130,7 @@ export function seaLife(scene) {
       }
       // Resolve the landing point once in world space so foam never follows a swimming fish.
       const elapsed = age - jump;
-      if (elapsed < 0 || elapsed > 1.17) continue;
+      if (diving || elapsed < 0 || elapsed > 1.17) continue;
       if (i < 3 && elapsed < dt) landed = true;
       const a = speed * (t - elapsed) - leader * 0.48,
         r = 1 - 0.24 * (leader % 2);

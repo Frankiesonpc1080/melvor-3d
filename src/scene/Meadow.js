@@ -242,7 +242,7 @@ export function meadow(scene,interactables=[]) {
   return (t,env) => {
     lights.material.emissiveIntensity = .28 + (env?.night ?? 0) * 1.65;
     sway(t);
-    for (const animate of pets) animate(t);
+    for (const animate of pets) animate(t, env);
     sails.rotation.z = t * 0.42;
     for (let i = 0; i < smoke.count; i++) {
       const [x, y, z] = sources[i % 4],
@@ -278,7 +278,7 @@ function meadowPets(scene,interactables) {
     ['rabbit', 5.4, -4, 1.08, 0.89, 0.71, 0xffeed9],
     ['fox', -8.1, -8.8, 1.05, 0.86, 0.98, 0xdc6428],
     ['cat', -4.7, 25.6, 1.6, 0.83, 0.79, 0xf3a745],
-    ['deer', 7.58, 24.65, 2.08, 1.48, 1.23, 0xa95f36],
+    ['deer', 14.61, 24.8, 1.37, 1.28, 1.23, 0xa95f36],
     ['rabbit', -10.5, -4.6, 1.05, 0.85, 0.67, 0xb8a492],
   ];
   return routes.map(([kind, x, z, rx, rz, size, fur], index) => {
@@ -398,9 +398,15 @@ function meadowPets(scene,interactables) {
     const meta={kind:'pet',label:'Stroke the '+kind,sub:'+10% XP for 30 minutes',pet};
     root.traverse(m=>{if(m.isMesh)m.userData.interact=meta;});
     interactables.push(root);
-    let paused=0, last=0;
-    return (t) => {
-      if(pet.waiting)paused+=t-last;
+    // A cottage doorway or the evergreen canopy serves as the nearest refuge.
+    const [denX,denZ] = [[-4.6,-6.67],[4.6,-6.67],[-11.6,-11.6],[-3.93,23.34],[12,26],[-14.4,-6.6]][index];
+    const den = new T.Vector3(denX,.055,denZ);
+    const trail = new T.Vector3();
+    let paused=0, last=0, refuge=0;
+    return (t, env) => {
+      const dt = Math.min(.15,Math.max(0,t-last));
+      const shelter = env?.storm>.2 && !pet.waiting;
+      if(pet.waiting || shelter || refuge) paused+=t-last;
       last=t;
       t-=paused;
       const u = t * (0.49 + 0.025 * index) + index * 1.74;
@@ -430,6 +436,19 @@ function meadowPets(scene,interactables) {
       );
       for (const [leg, s, end] of legs) {
         leg.rotation.x = speed * Math.sin(cycle) * end * (bunny ? 0.73 : s * 0.51);
+      }
+      if(shelter || refuge>0) {
+        if (!refuge) trail.copy(root.position).setY(.055);
+        const length=Math.max(.2,trail.distanceTo(den));
+        refuge=T.MathUtils.clamp(refuge+(shelter?1:-1)*dt*3.4/length,0,1);
+        root.visible=refuge<1;
+        root.position.lerpVectors(trail,den,refuge);
+        root.rotation.y=Math.atan2(denX-trail.x,denZ-trail.z)+(shelter?0:Math.PI);
+        const step=length*refuge*6;
+        head.rotation.set(-.23,0,0);
+        back.position.y=hip+.047*Math.abs(Math.sin(step));
+        if(bunny) root.position.y+=.202*Math.max(0,Math.sin(step));
+        for(const [leg,s,end] of legs)leg.rotation.x=Math.sin(step)*end*(bunny?.71:.51*s);
       }
       if(pet.waiting){
         const blend=pet.turn||0;

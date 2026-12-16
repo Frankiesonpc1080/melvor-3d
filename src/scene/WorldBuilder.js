@@ -1,3 +1,4 @@
+import { Storm } from './Storm.js';
 import { Trades } from './Trades.js';
 import { observatory } from './Observatory.js';
 import { townLots, districts, districtCount } from './TownPlan.js';
@@ -154,6 +155,7 @@ export class WorldBuilder {
     this.buildDecor();
     this.buildSelectionRing();
     this.rituals = new Rituals(this);
+    this.storm = new Storm(this);
   }
 
   buildSkyAndOcean() {
@@ -837,13 +839,14 @@ export class WorldBuilder {
     this.animateLandscape(t);
     this.animateGarden(t);
     this.growFarmingPlots();
-    this.animateSky(t);
-    this.fishLanded = this.animateSea(t, dt);
+    this.animateSky(t,env,dt);
+    this.fishLanded = this.animateSea(t, dt,env);
     this.animateVillagers(t,env);
+    this.storm.update(t,dt,env);
     this.tide(t);
     this.towerLights.emissiveIntensity=this.boatLight.emissiveIntensity=.18+1.9*(env?.night??0);
     this.animateMeadow(t,env);
-    this.animateSnow(t, env);
+    this.animateSnow(t, env, this.focus);
     this.animateArena(t);
     if (this.oceanGeo) {
       const pos = this.oceanGeo.attributes.position;

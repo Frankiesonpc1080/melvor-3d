@@ -39,6 +39,13 @@ const { chromium } = require('playwright-core');
         outside = [];
       const tool = hero.handItemGroup,
         v = hero.targetPos.clone();
+      function checkGrip(i, lower, upper) {
+        for (const wrist of [hero.leftWrist, hero.rightWrist]) {
+          tool.worldToLocal(wrist.getWorldPosition(v));
+          const grip = wrist === hero.leftWrist ? v.z > lower && v.z < upper : Math.abs(v.z + 0.08) < 0.01;
+          check(grip && Math.hypot(v.x, v.y) < 0.01, hero.mode + ' ' + wrist.name + ' lost grip at ' + i);
+        }
+      }
       function checkSwing() {
         // Both the face and workwear (brim, crown and lamp) are baked in head space.
         const head = [],
@@ -56,11 +63,7 @@ const { chromium } = require('playwright-core');
         for (let i = 0; i <= 100; i++) {
           hero.skillPhase = i / 100;
           hero.update(i / 40, 0.025);
-          for (const wrist of [hero.leftWrist, hero.rightWrist]) {
-            tool.worldToLocal(wrist.getWorldPosition(v));
-            const grip = wrist === hero.leftWrist ? v.z > 0.2 && v.z < 0.31 : Math.abs(v.z + 0.08) < 0.01;
-            check(grip && Math.hypot(v.x, v.y) < 0.01, wrist.name + ' lost grip at ' + i);
-          }
+          checkGrip(i, 0.2, 0.31);
           // Sweep the shaft and tapered steel against the actual helmet.
           function clear(y, z, radius) {
             hero.headGroup.worldToLocal(tool.localToWorld(v.set(0, y, z)));
@@ -123,7 +126,29 @@ const { chromium } = require('playwright-core');
             tool.localToWorld(v).sub(group.position);
             contact = v.y > 0.3 && v.y < 0.96 && Math.hypot(v.x, v.z) < 0.65;
             if (id === data[0].id) checkSwing();
-          } else
+          } else {
+            // Check the cutting edge itself at both strikes and keep both
+            // hands closed on the shaft until the log is lifted.
+            check(impacts[type].length === 2, 'woodcutting strike count');
+            for (const phase of impacts[type]) {
+              hero.skillPhase = phase;
+              hero.update(phase * 3, 0.1);
+              tool.localToWorld(v.set(0, -0.273, 0.72)).sub(group.position);
+              check(
+                v.y > 0.55 && v.y < 1.05 && Math.hypot(v.x, v.z) < 0.23,
+                id + ' edge at ' + phase + ' ' + v.toArray(),
+              );
+            }
+            if (id === data[0].id)
+              for (let i = 0; i <= 75; i++) {
+                hero.skillPhase = i / 100;
+                hero.update(i / 40, 0.025);
+                sc.handwork.update(game.state.activeActivity, i / 40, 0.025);
+                checkGrip(i, 0.18, 0.25);
+              }
+            hero.skillPhase = impacts[type][0];
+            hero.update(0, 0.1);
+            tool.updateWorldMatrix(true, true);
             tool.traverse((mesh) => {
               if (!mesh.isMesh) return;
               const vertices = mesh.geometry.attributes.position;
@@ -132,6 +157,7 @@ const { chromium } = require('playwright-core');
                 contact = v.y > 0.3 && v.y < 0.96 && Math.hypot(v.x, v.z) < 0.21;
               }
             });
+          }
           check(contact, id + ' tool misses at impact');
           check(sc.hero.lookTarget.distanceTo(group.position) < 0.01, id + ' target');
         }

@@ -44,10 +44,10 @@ export function schedule(rig, skill, index, homes) {
   const offset = ((index * 0.618034 + 0.23) % 1) * period;
   const home = homes[skill];
   const daily = routine(skill, index, home, homes[home.partner], home);
-  const weather = villageWeather(rig, skill);
+  const weather = rig.dressWeather = villageWeather(rig, skill);
   const station = rig.root.parent.position;
   const day = (rig.daily = {});
-  const prop = rig.root.getObjectByName(skill + ' hand prop');
+  const prop = rig.workProp = rig.root.getObjectByName(skill + ' hand prop');
   rig.root.traverse((m) => {
     if (m.isMesh) m.userData.interact = rig.head.userData.interact;
   });

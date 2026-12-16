@@ -54,9 +54,12 @@ const { chromium } = require('playwright-core');
       tick(20);
       const initial = h.root.position.clone();
       document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
-      tick(10);
+      tick(7);
+      assert(h.strideWeight > 0.8 && h.isMoving, 'stride engaged');
+      tick(3);
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
       tick(20);
+      assert(h.strideWeight === 0 && !h.isMoving, 'stride settled');
       assert(
         h.root.position.distanceTo(initial) > 3 && sc.controls.target.distanceTo(h.root.position) < 1.4,
         'walk/follow',
@@ -112,13 +115,32 @@ const { chromium } = require('playwright-core');
         for (let count = 0; count < 90 && !sc.readyFor(a); count++) tick();
         assert(sc.readyFor(a), type + ' arrival');
         tick(5);
+        if (type === 'fletching') {
+          for (const p of [0.25, 0.58]) {
+            a.elapsed = a.duration * p;
+            tick();
+            const tip = h.root.worldToLocal(
+              h.handItemGroup.localToWorld(h.root.position.clone().set(0, 0, 0.65)),
+            );
+            const part = sc.handwork.product.position;
+            assert(
+              Math.abs(tip.x - part.x) < 0.3 && Math.hypot(tip.y - part.y, tip.z - part.z) < 0.15,
+              'knife contact ' + p + JSON.stringify([tip, part]),
+            );
+          }
+          a.elapsed = 1.78;
+          tick();
+        }
         if (type === 'thieving') {
           const { purse } = sc.world.rituals.market.actor;
           assert(purse.visible && !sc.handwork.product.visible, 'theft pending');
           a.elapsed = 0;
           sc.onActionComplete({ skill: type, targetId: a.npcId, qty: 1, xp: 1 });
           tick(2);
-          assert(!purse.visible && sc.handwork.root.visible && sc.handwork.product.visible, 'successful swipe');
+          assert(
+            !purse.visible && sc.handwork.root.visible && sc.handwork.product.visible,
+            'successful swipe',
+          );
           continue;
         }
         assert(

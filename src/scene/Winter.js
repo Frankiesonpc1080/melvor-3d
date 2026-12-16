@@ -60,10 +60,12 @@ export function winter(scene) {
       r = 34 * Math.sqrt((i * 137 % count) / count);
     return { x: r * Math.cos(a), z: r * Math.sin(a), speed: 0.65 + 0.2 * Math.cos(13 * i) };
   });
-  function update(t, env) {
+  function update(t, env, focus) {
     const amount = env?.snow ?? 0;
     snow.visible = amount > .01;
     if (!snow.visible) return;
+    if(focus?.z>30)snow.position.set(focus.x,0,focus.z);
+    else snow.position.set(0,0,0);
     material.opacity = (.48 + .4 * amount) * (1 - .28 * (env.night || 0));
     const active = Math.ceil(count * amount);
     geometry.setDrawRange(0, active);

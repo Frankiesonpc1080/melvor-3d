@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { siteWorker } from './Villagers.js';
+import { villageWeather } from './VillageWeather.js';
 import { villageMotion } from './VillageMotion.js';
 import { villageProp } from './VillageProps.js';
 import { itemModel } from './ItemModels.js';
@@ -179,6 +180,7 @@ function apprentices(sc) {
     rig.root.position.set(x, rack.y, z);
     rig.yaw = Math.atan2(rack.x - x, rack.z - z);
     rig.role = role;
+    rig.dressWeather = villageWeather(rig, role);
     rig.daily = { place: 'work' };
     if (mode === 'woodcutting') {
       const load = rig.right.getObjectByName('fletching hand prop');
@@ -383,10 +385,11 @@ export class WorkLife {
   colleagues(h, dt, t) {
     const { environment, camera, controls, following } = this.sc;
     for (const r of this.apprentices.values()) {
-      r.root.visible = (environment?.night || 0) < 0.69;
+      r.root.visible = (environment?.night || 0) < 0.69 && !(environment?.storm > .2);
       if (!r.root.visible) continue;
       r.root.rotation.y = r.yaw;
       villageMotion(r, r.role, t, 0, 0, 0.57 + 0.33 * sin(t * 1.44));
+      r.dressWeather(t, environment || {}, 'work');
     }
     // Keep passing residents from filling the close-up. The daily schedule
     // restores visibility next frame and controls people who are indoors.
@@ -448,7 +451,7 @@ export class WorkLife {
     const w = sin(PI * u) ** 2;
     // The inspection follows the workpiece. Preserve tool contact during the
     // early strokes of a fast recipe and the entire mining swing.
-    const handsFree = !h.workpiece && !h.workshopActive && mode !== 'mining' && mode !== 'astrology';
+    const handsFree = !h.workpiece && !h.workshopActive && mode !== 'mining' && mode !== 'woodcutting' && mode !== 'astrology';
     if (variant === 6) {
       h.headGroup.rotation.x += 0.22 * w;
       this.sweat.visible = true;

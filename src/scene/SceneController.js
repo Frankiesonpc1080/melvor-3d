@@ -1,3 +1,6 @@
+import { SnowDay, rides, snowyPlay } from './SnowDay.js';
+import { solsticeTree } from './SolsticeTree.js';
+import { Playground } from './Playground.js';
 import { meadowTrees } from './Meadow.js';
 import { WorkLife } from './WorkLife.js';
 import { StationGrowth } from './StationGrowth.js';
@@ -71,6 +74,9 @@ export class SceneController {
 
     this.world = new WorldBuilder(this.scene);
     this.world.focus = this.controls.target;
+    this.treeLights = solsticeTree(this.world);
+    this.world.playground = new Playground(this.world);
+    this.snowDay = new SnowDay(this);
     this.town = new TownView(this);
     this.site = new Construction(this.scene);
     this.growth = new StationGrowth(this.scene, this.world);
@@ -94,6 +100,7 @@ export class SceneController {
     this.skillFx = new SkillEffects(this.scene);
     this.combatFx = new CombatEffects(this.scene);
     this.remotePlayers = new Map();
+    this.world.playground.peers = this.remotePlayers;
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
@@ -113,6 +120,11 @@ export class SceneController {
     const panelEl = document.getElementById('action-panel');
     const collapsed = document.body.classList.contains('panel-collapsed');
     this.camera.zoom = 1;
+    if (this.login) {
+      const phone = w < 800;
+      this.camera.setViewOffset(w, h, phone ? 0 : w * 0.218, phone ? h * 0.305 : -h * 0.027, w, h);
+      return;
+    }
     if (w < 640) {
       const sheet = window.matchMedia('(min-height: 530px)').matches && !collapsed;
       const bottom = sheet ? h - panelEl.offsetHeight - 9 : h;
@@ -293,6 +305,7 @@ export class SceneController {
     const offset = new THREE.Vector3();
     const eye = new THREE.Vector3();
     const ray = new THREE.Raycaster();
+    ray.camera = this.camera;
     const hero = this.hero;
     const direction = hero.lookTarget.clone().sub(hero.targetPos);
     const yaw = pet ? Math.PI : Math.atan2(direction.x, direction.z);
@@ -409,6 +422,12 @@ export class SceneController {
       .multiplyScalar(6 * Math.min(0.08, dt))
       .add(pos);
     walkTown(pos, next, this.world.districts, this.world.occupied);
+    this.world.playground.avoid(pos, next);
+    const radius = Math.hypot(next.x, next.z);
+    if (radius < 2.08 && radius > 0 && Math.hypot(pos.x, pos.z) >= 2.079) {
+      next.x *= 2.08 / radius;
+      next.z *= 2.08 / radius;
+    }
     for (const { home } of this.world.residents.values()) {
       if (Math.abs(next.x - home.x) < 1.72 && Math.abs(next.z - home.z) < 1.72) {
         if (Math.abs(pos.x - home.x) >= 1.72) next.x = pos.x;
@@ -460,6 +479,19 @@ export class SceneController {
     } else this.atGate = false;
   }
 
+  play(id, game, peerId) {
+    if (this.combat || this.cue || this.login) return false;
+    const park = this.world.playground;
+    const ride = Object.hasOwn(rides, id);
+    if (!ride && !Object.hasOwn(snowyPlay, id)) return false;
+    if (ride) park.reserve(id);
+    const view = ride
+      ? { stand: park.stand(id), look: park.look(id), shot: park.shot(id) }
+      : this.snowDay.start(id, peerId);
+    this.preview({ type: 'play', play: id, peerId, ride, ...view }, game);
+    return true;
+  }
+
   preview(pose, game) {
     const pet = pose.pet;
     // Combat prayers take effect in the arena.
@@ -481,7 +513,13 @@ export class SceneController {
       game,
       account: game.state,
       instant: true,
-      duration: pet ? 3.6 : pose.buildingId ? 3.35 : 1.85,
+      duration: pose.play
+        ? rides[pose.play] || snowyPlay[pose.play]
+        : pet
+          ? 3.6
+          : pose.buildingId
+            ? 3.35
+            : 1.85,
       elapsed: 0,
       original: game.state.activeActivity,
     };
@@ -525,7 +563,12 @@ export class SceneController {
     if (!cue || this.hero.isMoving) return;
     cue.elapsed = Math.min(cue.duration, cue.elapsed + dt);
     const phase = cue.elapsed / cue.duration;
-    if (cue.pet) this.stroke(cue);
+    if (cue.play) {
+      const h = this.hero;
+      h.handItemGroup.visible = h.shieldGroup.visible = false;
+      if (cue.ride) this.world.playground.ride(h, cue.play, phase, this.elapsedTime);
+      else this.snowDay.perform(cue, phase);
+    } else if (cue.pet) this.stroke(cue);
     else {
       if (cue.type === 'farming') this.world.farmGesture(cue, phase, this.effects);
       if (!cue.applied && phase >= (cue.impact ?? 0.57)) {
@@ -576,6 +619,11 @@ export class SceneController {
   endPreview() {
     const cue = this.cue;
     this.cue = null;
+    if (cue.play) {
+      this.world.playground.reserve(null);
+      this.snowDay.end(cue);
+      this.hero.step.rotation.set(0, 0, 0);
+    }
     if (cue.pet) {
       cue.pet.waiting = false;
       this.hero.nameSprite.visible = true;
@@ -623,7 +671,8 @@ export class SceneController {
     const s = game.state;
     if (
       this.cue &&
-      (s !== this.cue.account || (this.cue.original !== s.activeActivity && (this.cue.pet || s.combat)))
+      (s !== this.cue.account ||
+        (this.cue.original !== s.activeActivity && (this.cue.pet || this.cue.play || s.combat)))
     ) {
       for (const cue of [this.cue, ...this.pendingPoses]) {
         if (s.combat && cue.account === s && !cue.applied && cue.offer) cue.offer();
@@ -709,7 +758,11 @@ export class SceneController {
       return;
     }
 
-    if (act.pet) {
+    if (act.play) {
+      this.hero.setTarget(act.stand, act.look, 'play');
+      this.world.setSelectionTarget(null);
+      this.enemy.setEnemy(null);
+    } else if (act.pet) {
       const pos = act.pet.root.position;
       const stand = pos.clone().add(new THREE.Vector3(-0.46, 0, -(0.65 * act.pet.root.scale.x + 0.88)));
       stand.y = 0;
@@ -935,8 +988,8 @@ export class SceneController {
       offset
         .subVectors(h.lookTarget, h.targetPos)
         .setY(0)
-        .setLength(mode === 'fishing' ? 1.25 : mode === 'mining' ? 0.83 : mode === 'thieving' ? 0.9 : 0.45);
-      offset.y = mode === 'farming' ? 0.88 : 1.15;
+        .setLength(mode === 'fishing' ? 1.97 : mode === 'mining' ? 0.83 : mode === 'thieving' ? 0.9 : 0.45);
+      offset.y = mode === 'fishing' ? 0.59 : mode === 'farming' ? 0.88 : 1.15;
     }
     if (mode === 'township' && this.activity?.buildingId)
       offset.subVectors(h.lookTarget, h.targetPos).multiplyScalar(0.71).setY(1.05);
@@ -945,20 +998,22 @@ export class SceneController {
     if (mode === 'summoning') offset.set(1.28, 1.25, -0.55);
     if (mode === 'agility') offset.set(0, 1.4, -2.5);
     if (mode === 'fletching') offset.set(0.5, 1.08, -0.06);
-    if (mode === 'pet') offset.subVectors(this.cue.shot.target, h.targetPos);
+    if (mode === 'pet' || mode === 'play') offset.subVectors(this.cue.shot.target, h.targetPos);
     const target = h.targetPos.clone().add(offset);
     let pos;
     if (mode === 'idle')
       pos = target.clone().add(this.view.setFromSphericalCoords(8.6, 0.8, this.controls.getAzimuthalAngle()));
-    else if (mode === 'pet') pos = this.cue.shot.pos;
+    else if (mode === 'pet' || mode === 'play') pos = this.cue.shot.pos;
     else if (mode === 'fletching') pos = target.clone().add(new THREE.Vector3(3.9, 2.45, -2.3));
     else if (mode === 'township' && this.activity?.buildingId) pos = this.site.shot(h, target, this.activity);
     else if (mode === 'combat') pos = CAMERA_PRESETS.combat.pos;
     else if (mode === 'agility') pos = target.clone().add(new THREE.Vector3(7.9, 3.9, 2.9));
-    else if (mode === 'fishing') pos = target.clone().add(new THREE.Vector3(-0.65, 2.9, 5.2));
+    else if (mode === 'fishing') pos = target.clone().add(new THREE.Vector3(-2.98, 4.06, 7.23));
     else if (mode === 'astrology') pos = target.clone().add(new THREE.Vector3(-4.9, 2.45, 6.9));
     else if (mode === 'farming')
-      pos = target.clone().add(new THREE.Vector3(0.66, 4.45, h.targetPos.z > 1 ? -4.2 : 4.2));
+      pos = target.clone().add(
+        new THREE.Vector3(2.35 * Math.sign(h.lookTarget.x - h.targetPos.x), 2.91, h.targetPos.z > 1 ? -4.2 : 4.2),
+      );
     else if (this.world.trades.camera[mode]) pos = target.clone().add(this.world.trades.camera[mode]);
     else pos = this.world.rituals.shot(mode, target) ?? this.clearView(target);
     const orbit = new THREE.Spherical().setFromVector3(this.view.subVectors(pos, target));
@@ -1035,7 +1090,7 @@ export class SceneController {
     for (const { home } of this.world.residents.values()) cover(home.x, home.z, 1.78);
     for (const { basePos } of this.world.treeMeshes.values()) cover(basePos.x, basePos.z, 1.38);
     for (const [x, z, k] of meadowTrees) cover(x, z, 2.15 * k);
-    cover(0, 0, 1.39);
+    cover(0, 0, 1.97);
     for (const x of [2.7, 6.5, 10.3]) cover(x, 3.13, 0.46);
     cover(-10, 17.7, 1.95);
     cover(-16, 4, 1.69);
@@ -1099,6 +1154,14 @@ export class SceneController {
     const span = Math.max(0.01, Math.hypot(dx, dz));
     const selected = this.world.treeMeshes.get(this.tree);
     const { smoothstep, damp } = THREE.MathUtils;
+    const alongTree = -(p.x * dx + p.z * dz) / span;
+    const acrossTree = Math.abs(p.x * dz - p.z * dx) / span;
+    const heightTree = 1.1 + ((lens.y - p.y - 1.1) * alongTree) / span;
+    const cover =
+      this.following && !this.login && alongTree > 0 && alongTree < span + 1.7
+        ? (1 - smoothstep(acrossTree, 1.22, 2.32)) * (1 - smoothstep(heightTree, 5.25, 7.42))
+        : 0;
+    this.treeLights.clearView(cover, dt);
     for (const entry of this.world.forest) {
       const material = entry.group.children[0].material;
       let opacity = 1;
@@ -1126,7 +1189,41 @@ export class SceneController {
     }
   }
 
+  showTitle(visible) {
+    if (!!this.login === visible) return;
+    this.login = visible;
+    this.updateViewOffset();
+    this.hero.root.visible = !visible;
+    if (visible) {
+      this.setFollow(false);
+      this.camFlight = null;
+      this.updateClimate.force('Snow');
+      this.controls.minDistance = 3;
+      this.tour?.start();
+    } else {
+      this.tour?.stop();
+      this.hero.root.visible = true;
+      this.controls.minDistance = 8;
+      this.updateClimate.force(null);
+      if (!this.following && !this.camFlight) this.flyToPreset('overview');
+    }
+  }
+
   updateCamera(dt) {
+    if (this.login) {
+      if (this.tour?.shot) {
+        this.controls.target.copy(this.tour.shot.target);
+        this.camera.position.copy(this.tour.shot.pos);
+        this.controls.update();
+        return;
+      }
+      const angle = 0.045 + 0.108 * Math.sin(this.elapsedTime * 0.109);
+      const dist = this.canvas.clientWidth < 800 ? 36.5 : 12.94;
+      this.controls.target.set(0, 3.58, 0);
+      this.camera.position.set(Math.sin(angle) * dist, 4.66, Math.cos(angle) * dist);
+      this.controls.update();
+      return;
+    }
     if (this.following || this.cue?.pet) this.trackWork(dt);
     else if (this.camFlight) {
       const flight = this.camFlight;
@@ -1146,16 +1243,27 @@ export class SceneController {
 
   update(dt) {
     this.elapsedTime += dt;
+    if (this.login) this.tour?.update(dt);
 
     this.walk(dt);
     this.hero.nameSprite.visible =
-      !this.cue?.pet && (!this.following || !this.activity || (this.combat != null && !this.hero.isMoving));
+      !this.bellsOpen &&
+      !this.cue?.pet &&
+      (!this.following || !this.activity || (this.combat != null && !this.hero.isMoving));
     // Map culling needs the new view immediately. During travel use the
     // character’s final step and stair height from this same frame instead.
     const tracking = this.following || this.cue?.pet;
     if (!tracking) this.updateCamera(dt);
-    this.environment = this.updateClimate(this.elapsedTime, this.camera);
+    this.environment = this.updateClimate(
+      this.elapsedTime,
+      this.camera,
+      this.login ? (this.tour?.seconds ?? 562) : undefined,
+    );
+    this.treeLights.update(this.elapsedTime, this.environment, this.camera);
     this.world.update(this.elapsedTime, dt, this.environment, this.camera, this.hero.root.position);
+    if (this.login) this.tour?.afterWorld?.();
+    this.world.playground.update(this.elapsedTime, dt, this.environment);
+    this.snowDay.update(this.elapsedTime, dt, this.environment);
     this.town.update(this.elapsedTime);
     this.growth.update(this.environment?.night);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
@@ -1176,12 +1284,12 @@ export class SceneController {
       !this.world.oreMeshes.get(this.activity?.oreId)?.rockBody.visible;
     const mode = this.hero.mode;
     if (depleted) this.hero.mode = 'idle';
+    this.hero.step.rotation.set(0, 0, 0);
     this.hero.update(this.elapsedTime, dt);
     if (!this.hero.isMoving) {
       if (mode === 'agility') this.world.runAgility(this.hero, this.hero.skillPhase, this.activity);
       if (!depleted && (mode === 'woodcutting' || mode === 'mining')) {
-        const contact = impacts[mode][0];
-        if (lastPhase < contact && this.hero.skillPhase >= contact) {
+        if (impacts[mode].some((at) => lastPhase < at && this.hero.skillPhase >= at)) {
           if (mode === 'woodcutting') this.world.triggerTreeWobble(this.tree);
           else this.world.triggerOreWobble(this.activity.oreId);
         }
@@ -1213,12 +1321,20 @@ export class SceneController {
     this.clearCanopy(dt);
     this.advancePreview(dt);
     for (const entry of this.remotePlayers.values()) {
-      entry.char.update(this.elapsedTime, dt);
+      const h = entry.char;
+      h.step.rotation.set(0, 0, 0);
+      h.update(this.elapsedTime, dt);
+      const play = entry.data.play;
+      if (play && !h.isMoving && Number.isFinite(play.p)) {
+        const phase = THREE.MathUtils.clamp(play.p, 0, 1);
+        if (Object.hasOwn(rides, play.id)) this.world.playground.ride(h, play.id, phase);
+        else this.snowDay.remote(h, play.id, phase);
+      }
     }
     this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed - this.combat.enemyTimer : Infinity);
     this.combatFx.update(dt, this.elapsedTime, this.enemy, this.combat, this.combatStats);
     this.effects.update(dt);
-    if (this.messages.size || this.cue?.pet) {
+    if (this.login || this.messages.size || this.cue?.pet) {
       if (this.chat?.speaker) this.chat.stop();
     } else this.chat?.update(dt);
     const occupied = [];
@@ -1233,5 +1349,9 @@ export class SceneController {
     this.festival.update(dt);
     this.renderer.render(this.scene, this.camera);
     this.festival.render(this.renderer, this.chatBounds);
+    if (!this.rendered) {
+      document.body.classList.remove('booting');
+      this.rendered = true;
+    }
   }
 }

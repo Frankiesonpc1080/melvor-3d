@@ -249,7 +249,7 @@ export function outfit(hero, equipment, type, tools, style) {
     attach(hero, s < 0 ? hero.leftWrist : hero.rightWrist, (p) => {
       if (s > 0) fitting(p, gear.ring, 0.205, 0, 0.036, 0.041, 'z');
       // Keep sleeve cuffs on the forearm. A turning wrist carries only the glove.
-      if (type === 'mining' && !gear.gloves) {
+      if ((type === 'mining' || type === 'woodcutting') && !gear.gloves) {
         p('puff', 0x86472c, 0, 0, 0, .336,.31,.31);
         for (let i=-1;i<=1;i++)
           p('puff', 0xbf783e, -.027*s, .082, .084*i, .259,.181,.092);
@@ -392,10 +392,24 @@ function held(p, type, tools, style, item) {
       p('puff', gold, 0, s * 0.55, z - 0.251, 0.094, 0.086, 0.085);
     }
     p('band', white, 0, 0, z - 0.25, 0.012, 1.102, 0.012);
-  } else if (type === 'woodcutting' || /axe/i.test(name)) {
+  } else if (type === 'woodcutting') {
+    // The cutting edge is below the two grips, on the leading side of the arc.
+    const steel = tools?.axe || c;
+    grip(.796);
+    for(let j=0;j<8;j++) shaft(j%2?0x553127:0x875036,-.17+.066*j,.106,.064);
+    shaft(gold,.356,.115,.046);
+    p('box',dark,0,.026,.719,.166,.206,.203);
+    for(const s of sides)p('gem',gold,.086*s,.028,.719,.042,.074,.073);
+    for(let i=-2;i<=2;i++){
+      const edge=-.273+.011*i*i;
+      p('box',steel,0,-.147,.72+i*.060,.118,.214,.088,-i*.19);
+      p('box',white,0,edge,.72+i*.084,.055,.063,.09,.244*i);
+    }
+    shaft(gold,.829,.122,.045);
+  } else if (/axe/i.test(name)) {
     grip(0.77);
     p('box', dark, 0, 0, 0.688, 0.155, 0.202, 0.216);
-    p('band', type === 'woodcutting' ? tools?.axe || c : c, 0, 0.176, 0.688, 0.082, 0.245, 0.381);
+    p('band', c, 0, 0.176, 0.688, 0.082, 0.245, 0.381);
     p('box', white, 0, 0.29, 0.688, 0.064, 0.048, 0.383);
     shaft(gold, 0.812, 0.123, 0.058);
   } else if (item) {

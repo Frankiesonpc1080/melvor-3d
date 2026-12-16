@@ -113,6 +113,13 @@ function costumes(root) {
     },
     nearLimit * 2,
   );
+  const umbrella = batch('rain umbrellas', (a) => {
+    a('drum',umber,0,.355,0,.029,.821,.029);
+    a('cone',0xffffff,-.11,.939,-.21,1.223,.382,1.199);
+    a('drum',milk,-.11,.764,-.21,1.28,.054,1.25);
+    a('gem',gold,-.11,1.149,-.21,.098,.132,.098);
+    for(let i=0;i<8;i++)a('gem',milk,-.11+.598*sin(i*PI/4),.714,-.21+.596*cos(i*PI/4),.073,.112,.073);
+  });
   const basket = batch('market baskets', (a) => {
     a('drum', 0xbe723c, 0, -0.195, 0, 0.299, 0.202, 0.304);
     a('drum', gold, 0, -0.103, 0, 0.328, 0.043, 0.327);
@@ -176,6 +183,7 @@ function costumes(root) {
     arm,
     hands,
     basket,
+    umbrella,
     parcel,
     lantern,
     scarf,
@@ -328,6 +336,11 @@ function plan(districts, occupied) {
       );
     routes.push({ x, z, lanes, offset: seed, cx: x, cz: z });
   }
+  for (const area of routes) {
+    const district = area.cx !== undefined;
+    area.shelters=occupied.filter(([x,z])=>district ? abs(x-area.x)<12 && abs(z-area.z)<12 : z<26);
+    if (!district) area.shelters.push([-10,17.7]);
+  }
   return routes;
 }
 
@@ -382,7 +395,7 @@ export function townCrowd(scene) {
   const rotate = new T.Euler(0, 0, 0, 'YXZ'),
     color = new T.Color();
   const state = { stride: 0 };
-  let marketClock = 0, watching = 0, watchX = 0, watchZ = 0;
+  let refuge = 0, marketClock = 0, watching = 0, watchX = 0, watchZ = 0;
   let planKey = '',
     blocks = [],
     clock = 0;
@@ -435,7 +448,7 @@ export function townCrowd(scene) {
     wear(parts.locks, hair[id % hair.length]);
     if (rain) wear(parts.hood, coat);
     else wear(parts.hats[id % 4], id % 4 === 2 ? hair[id % hair.length] : coats[(id + 3) % coats.length]);
-    const carry = sit < 0.1 && (night || id % 3 !== 1);
+    const carry = rain || sit < 0.1 && (night || id % 3 !== 1);
     for (const s of both) {
       const bend = 0.47 * max(0, s * cos(stride)) * walk;
       const thigh = -s * 0.477 * step - 0.49 * bend - 1.53 * sit;
@@ -445,7 +458,7 @@ export function townCrowd(scene) {
       wear(parts.boots);
       const held = s > 0 && carry;
       const wave = chat && s < 0 ? 0.828 + 0.283 * sin(t * 4 + id) : 0;
-      const swing = held ? -0.27 + 0.134 * step : s * 0.63 * step - 0.12 - 0.464 * sit - wave;
+      const swing = held && rain ? -1.31 : held ? -0.27 + 0.134 * step : s * 0.63 * step - 0.12 - 0.464 * sit - wave;
       const side = held ? 0.296 : 0.241;
       const shoulder = hip + 0.357;
       joint(s * side, shoulder, lean * 0.36, swing, 0, s * 0.068);
@@ -453,7 +466,8 @@ export function townCrowd(scene) {
       wear(parts.hands);
       if (held) {
         joint(side + 0.023, shoulder - 0.338 * cos(swing), lean * 0.36 - 0.338 * sin(swing), -0.21 * step);
-        wear(night ? parts.lantern : id % 3 === 2 ? parts.basket : parts.parcel);
+        if (rain) wear(parts.umbrella,coats[(id+5)%coats.length]);
+        else wear(night ? parts.lantern : id % 3 === 2 ? parts.basket : parts.parcel);
       }
     }
   }
@@ -465,7 +479,11 @@ export function townCrowd(scene) {
     }
     // Integrate weather pace. Multiplying elapsed time by rain would teleport
     // a walker as soon as cloud cover changed.
-    const step = dt * (1 + 0.23 * (env.rain || 0) - 0.095 * (env.snow || 0));
+    // Pause the pedestrian circuits while shoppers hurry to the nearest
+    // occupied stall. Reversing the same route keeps bridge traffic on deck.
+    const thunder=env.storm>.2;
+    refuge=T.MathUtils.clamp(refuge+(thunder?dt:-dt),0,6);
+    const step = refuge ? 0 : dt * (1 + 0.23 * (env.rain || 0) - 0.095 * (env.snow || 0));
     clock += step;
     // The narrow High Street has no third lane. Pause the shoppers to watch
     // the crew from either side, then let them resume from the same spots.
@@ -488,6 +506,7 @@ export function townCrowd(scene) {
     }
     blocks.sort((a, b) => a.distance - b.distance);
     for (const block of blocks) {
+      if(refuge===6)break;
       if (!mapView && block.distance > 190 ** 2) break;
       bounds.center.set(block.x, 0.83, block.z);
       if (camera?.projectionMatrix && !frustum.intersectsSphere(bounds)) continue;
@@ -506,7 +525,22 @@ export function townCrowd(scene) {
           sample(lane, (market ? marketClock : clock) + block.offset + (j * lane.duration) / lane.count, state);
           let x = (block.cx || 0) + state.x,
             z = (block.cz || 0) + state.z;
-          if (market && watching) {
+          if(refuge>0){
+            let closest=Infinity, toX=x,toZ=z;
+            for(const [homeX,homeZ] of block.shelters){
+              const d=Math.hypot(homeX-x, homeZ-z);
+              if(d<closest){closest=d;toX=homeX;toZ=homeZ;}
+            }
+            const distance=refuge*(3.66+(id%7)*.093);
+            if(distance>closest-.3)continue;
+            const yaw=Math.atan2(toX-x,toZ-z);
+            state.sit=0;
+            state.walk=1;
+            state.yaw=yaw+(thunder?0:PI);
+            state.stride=distance*7.1;
+            x+=distance*sin(yaw);
+            z+=distance*cos(yaw);
+          } else if (market && watching) {
             const dz = z - watchZ;
             const blend = watching * (1 - smooth(abs(dz), 1.25, 2.6));
             z += (dz < 0 ? -1 : 1) * max(0, 1.22 - abs(dz) * 0.6) * watching;

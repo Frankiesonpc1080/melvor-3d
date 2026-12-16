@@ -144,3 +144,73 @@
 
 .sound-mix .voice-option {grid-template-columns:18px 1fr; margin-top:5px; line-height:1.35}
 .sound-mix .voice-option input {height:18px;margin:0}
+
+/* Dialogs, journals, and collection book */
+#modal-overlay {
+  background:radial-gradient(ellipse at 50% 38%,#13353048,#061e26ae);
+  backdrop-filter:blur(5px);
+}
+#modal-card,.gallery {
+  --edge:clamp(18px,3vw,27px);
+  border:2px solid #c59d5e; border-radius:21px;
+  background:radial-gradient(ellipse at 25% 10%, #fffcec 0%,transparent 70%),#f5e5c1;
+  color:var(--ink);
+  box-shadow:inset 0 0 0 4px #ffefc8, inset 0 0 0 5px #c7a269,0 0 0 3px #133f3a,0 0 0 4px #efc278,0 15px 42px #03172480;
+  scrollbar-width:thin; scrollbar-color:#ae844d #e9d6b2;
+}
+#modal-card > h2, .village-journal .vj-head, .gallery header {
+  color:#ffe9a6;
+  font:700 23px var(--title-face);
+  border:0; border-radius:13px;
+  padding:14px 16px;
+  background:linear-gradient(100deg,#0c322e,#123d38c2),url('art/harbour.webp') 70% 32%/cover;
+  box-shadow:inset 0 0 0 1px #173e3a, inset 0 0 0 3px #ffd79b47,0 2px 4px #42291530;
+}
+.village-journal .vj-head h2,.gallery header h2 { color:#ffe9a6 }
+.village-journal .vj-head small { color:#fff2d7; font:400 13px/1.4 'Segoe UI',sans-serif; display:block; margin-top:4px }
+.village-journal .vj-head .btn { border-radius:50%; min-width:32px; height:32px }
+.village-journal .vj-person, .village-journal .vj-story,.village-journal .vj-quest,.village-journal details {
+  background:linear-gradient(145deg,#fffdf4,#fff2d4); box-shadow:inset 0 0 0 2px #fff7df,0 2px 0 #80543231;
+}
+.village-journal .vj-person { gap:8px; padding:12px; border-radius:15px }
+.village-journal .vj-person strong { color:#234d44; font-size:17px }
+.village-journal .vj-person:hover { border-color:#347464; transform:translateY(-1px) }
+.village-journal .vj-person:has(.ready) { background:linear-gradient(135deg,#d8f0d3,#fffae5) }
+.village-journal .vj-icon { overflow:hidden; border-color:#ce9b4d; border-radius:13px; width:43px; height:43px }
+.village-journal .vj-friend progress { height:14px; accent-color:#b44149 }
+.village-journal .vj-friend progress::-webkit-progress-bar { background:#e8d4ac; box-shadow:inset 0 1px 2px #78453130; border-radius:5px }
+.village-journal .vj-friend progress::-webkit-progress-value { background:linear-gradient(90deg,#bb3745,#e67566); border-radius:5px }
+.village-journal .vj-story p:first-child { font-size:17px }
+.village-journal .vj-reward { background:#f1e0b5; border-radius:10px; padding:7px }
+#modal-card .card-meta { font-size:13px; line-height:1.5 }
+#modal-card .sound-mix { margin:2px 0 0; background:var(--woven),linear-gradient(145deg,#265a4d,#0d3936); padding:15px }
+.sound-mix label { font-size:14px; min-height:32px }
+.sound-mix strong { font:700 17px var(--title-face) }
+#modal-card .sound-mix .voice-option { font-size:12px; border-top:1px solid #ffefc841; padding-top:8px }
+#modal-card .style-pill { padding:9px 5px; font-size:12px }
+.save-tools {
+  border:1px solid #c49a5d; color:#18473f;
+  border-radius:12px; padding:9px 11px;
+  font-size:13px; background:#fff8e2;
+}
+.save-tools summary { cursor:pointer; font-weight:700 }
+.save-tools .modal-actions { gap:8px; margin:6px 0 4px }
+.gallery::backdrop { background:#051b22b8 }
+.gallery header button { border-color:#eac27d; background:#ffedc6; color:#55321f; border-radius:50% }
+.gallery-view { background:radial-gradient(closest-side,#4d7b72,#163639 140%); box-shadow:inset 0 0 0 2px #1f3e37,inset 0 0 0 3px #ffda9056 }
+.gallery-grid button { border-radius:11px; border-color:#a47f46; background:radial-gradient(ellipse at 50% 15%,#426b5d,#103833) }
+.gallery-grid button.chosen { box-shadow:inset 0 0 0 3px #ffce6a }
+.toast-container .toast, #world-tooltip {
+  border-radius:12px;
+  color:#fff2d1; background:var(--woven),#123c36f7;
+  border:1px solid #efd895; box-shadow:0 3px #423022,0 7px 14px #210e1440;
+}
+.toast-container .toast.warn { background:#852f37f5 }
+.toast-container .toast.levelup { color:#533520; background:#ffe29d }
+#world-tooltip :is(.tooltip-sub,.tt-sub) { color:#ebdeb6 }
+@media(max-width:520px) {
+  #modal-card .vj-tabs .btn { padding:6px 4px; overflow-wrap:anywhere; min-width:62px }
+  #modal-card .vj-head { padding:12px }
+  #modal-card .vj-head h2 { font-size:20px }
+  #modal-card .vj-head .vj-close { flex:none }
+}

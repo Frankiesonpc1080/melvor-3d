@@ -90,6 +90,7 @@ export class VillageChat {
       const x = ((p.x + 1) * w) / 2;
       rig.visible =
         rig.root.visible &&
+        !['fire','flood','shelter','excursion','return'].includes(rig.daily?.place) &&
         Math.abs(p.z) < 1 &&
         p.y > -0.93 &&
         p.y < 0.76 &&

@@ -97,6 +97,7 @@ export function landscape(scene) {
     add = snowy(add);
     function pine(x, z, h) {
       // Allow an occasional glade. Keep room for the cottage roofs and the hilltop dome.
+      if (x > 5 && x < 11 && z > 27) return; // Clear the sea view past the playground rail.
       if (Math.abs(x) < 5.8 && z < -20 || z > 24 && x < -4 && x > -16) return;
       if (z > 13) h = Math.min(h, 2.95);
       if (pines.some(([px, pz, ph]) => Math.hypot(x - px, z - pz) < .19 * (h + ph))) return;
@@ -123,6 +124,8 @@ export function landscape(scene) {
         z = r * Math.sin(a);
       if (
         Math.hypot(x + 22, z - 19) < 7.5 ||
+        (x > 2.2 && x < 11 && z > 22.4 && z < 28) || // Foxglove Green
+        (x > -16.43 && x < -9.55 && z > 8.63 && z < 13.82) || // Snowdrop Meadow
         Math.hypot(x - 18, z - 16) < 7 ||
         (Math.abs(x) < 11 && z > -19 && z < 17) ||
         (x < -5 && z > 16 && z < 26) ||
@@ -245,10 +248,6 @@ export function landscape(scene) {
     for (let i = 0; i < 16; i++) {
       const a = (i * tau) / 16, dx = Math.cos(a), dz = Math.sin(a);
       add('gem', i % 2 ? ivory : gold, dx * 0.77, 0.67, dz * 0.77, i % 2 ? 0.51 : 1.26, 0.085, 0.19, 0, -a);
-      if (i % 2) continue;
-      const height = i % 4 ? 0.44 : 0.76;
-      add('cone', gold, dx * 1.32, 0.62 + height / 2, dz * 1.32, 0.27, height, 0.27);
-      add('gem', 0x75f3d7, dx * 1.32, 0.62 + height, dz * 1.32, 0.19, 0.24, 0.19);
     }
   });
   const grove = detail(scene, (add) => {
@@ -286,19 +285,7 @@ export function landscape(scene) {
     }
   });
   const sway = treeWind(grove);
-  const beacon = detail(scene, (add) => {
-    add('gem', 0x57ece6, 0, 0, 0, 1.5, 2.7, 1.5);
-    for (let i = 0; i < 5; i++) {
-      const a = (i * tau) / 5;
-      add('gem', gold, Math.cos(a) * 0.94, Math.sin(a * 2) * 0.24, Math.sin(a) * 0.94, 0.18, 0.42, 0.18);
-    }
-  });
-  beacon.material.emissive.setHex(0x0b4849);
-  return (t) => {
-    sway(t);
-    beacon.rotation.y = t * 0.52;
-    beacon.position.y = 2.16 + 0.14 * Math.sin(t * 1.65);
-  };
+  return sway;
 }
 
 export function foliage(group, {species,canopy,scale}, i, trail) {

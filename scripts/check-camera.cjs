@@ -30,15 +30,23 @@ const { chromium } = require('playwright-core');
       document.body.classList.remove('panel-collapsed');
       sc.updateViewOffset();
       const eye = () => camera.position.clone().sub(controls.target);
-      function onScreen(point, message) {
+      function onScreen(point, message, margin = 0) {
         camera.updateMatrixWorld();
         const { left, right, bottom = innerHeight } = sc.chatBounds;
         const v = point.project(camera);
         const x = (innerWidth * (1 + v.x)) / 2,
           y = (innerHeight * (1 - v.y)) / 2;
         check(
-          x > left && x < right && y > 58 && y < bottom && v.z < 1,
-          h.mode + ' ' + message + ' hidden at ' + innerWidth + 'x' + innerHeight,
+          x > left + margin && x < right - margin && y > 58 + margin && y < bottom - margin && v.z < 1,
+          h.mode +
+            ' ' +
+            message +
+            ' hidden at ' +
+            innerWidth +
+            'x' +
+            innerHeight +
+            ' ' +
+            [x, y, left, right, bottom],
         );
       }
       let frames = 0,
@@ -100,6 +108,34 @@ const { chromium } = require('playwright-core');
       ];
       for (const [type, details] of variants) {
         visit(type, details);
+        if (type === 'fishing') {
+          const { line, float, product } = sc.handwork;
+          const v = h.root.position.clone();
+          const rod = h.handItemGroup.children[0].geometry.attributes.position;
+          let tip = 0,
+            shown = 0;
+          for (let i = 1; i < rod.count; i++) if (rod.getZ(i) > rod.getZ(tip)) tip = i;
+          for (let i = 0; i < 100; i++) {
+            state.activeActivity.elapsed = (state.activeActivity.duration * i) / 100;
+            tick(0.02);
+            const actual = h.handItemGroup.localToWorld(v.fromBufferAttribute(rod, tip));
+            const tie = line.localToWorld(
+              v.clone().fromBufferAttribute(line.geometry.attributes.position, 0),
+            );
+            check(actual.distanceTo(tie) < 0.03, 'fishing line detached at ' + i);
+            onScreen(actual, 'rod tip ' + i, 3);
+            if (float.visible) {
+              shown++;
+              onScreen(float.getWorldPosition(v), 'float ' + i, 5);
+              onScreen(float.localToWorld(v.set(0, 0.28, 0)), 'float cap ' + i, 3);
+            }
+            if (i >= 80) {
+              check(product.visible, 'missing catch ' + i);
+              onScreen(product.getWorldPosition(v), 'catch ' + i);
+            }
+          }
+          check(shown > 90 && !float.visible, 'missing cast or catch');
+        }
         if (type === 'woodcutting') {
           const current = sc.world.treeMeshes.get(sc.tree);
           const other = sc.world.forest.find((tree) => tree !== current);

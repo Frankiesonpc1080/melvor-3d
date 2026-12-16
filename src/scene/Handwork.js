@@ -2,7 +2,7 @@ import * as T from 'three';
 import { tradeNames } from './Trades.js';
 import { itemModel } from './ItemModels.js';
 import { detail } from './Art.js';
-import { benchPose, reach } from './SkillMotion.js';
+import { benchPose } from './SkillMotion.js';
 import { buildLot } from './Workshops.js';
 import {
   ITEMS,
@@ -122,8 +122,10 @@ export class Handwork {
     this.line.frustumCulled = false;
     this.float = new T.Group();
     detail(this.float, (add) => {
-      add('stone', 0xf13837, 0, 0, 0, 0.15, 0.21, 0.15);
-      add('drum', 0xfff5da, 0, 0, 0, 0.16, 0.054, 0.16);
+      add('stone', 0xf13837, 0, 0, 0, 0.19, 0.24, 0.19);
+      add('drum', 0xfff5da, 0, 0, 0, 0.204, 0.063, 0.204);
+      add('drum', 0x732c28,0,.143,0,.039,.166,.039);
+      add('stone',0xffdc58,0,.226,0,.081,.112,.081);
     });
     this.root.add(this.line, this.float);
   }
@@ -197,7 +199,8 @@ export class Handwork {
     h.handItemGroup.visible = !emptyHands.has(mode) && !(mode === 'farming' && !act?.plant);
     h.skillImpact = act?.impact;
     if (!act || mode === 'idle' || mode === 'combat' || this.finish?.skill !== mode) this.finish = null;
-    if (!act || mode === 'idle' || mode === 'combat' || mode === 'pet' || h.isMoving) return;
+    if (mode === 'play') h.handItemGroup.visible = false;
+    if (!act || mode === 'idle' || mode === 'combat' || mode === 'pet' || mode === 'play' || h.isMoving) return;
     const p = h.skillPhase;
     const selected =
       act.trees?.[0]?.id ??
@@ -256,19 +259,7 @@ export class Handwork {
       h.leftArmPivot.rotation.z += 0.2 * lift;
     }
     if (mode !== 'agility') h.headGroup.rotation.x -= 0.1 * lift;
-    if (catching) h.rightArmPivot.rotation.x -= 0.55 * lift;
-    if (mode === 'farming' && !act.plant && act.plotIdx >= 2) {
-      const bush = act.plotIdx < 4;
-      const pick = Math.sin(Math.PI * ease(p, 0.16, 0.84));
-      const bend = bush ? 0.68 : 0.42;
-      h.torsoGroup.rotation.x = 0.18 + (bend - 0.18) * pick;
-      const flex = 0.16 + (bush ? 0.45 : 0.12) * pick;
-      h.leftLeg.rotation.x = h.rightLeg.rotation.x = -flex;
-      h.leftKnee.rotation.x = h.rightKnee.rotation.x = 2 * flex;
-      h.step.position.y = 0.72 * (Math.cos(flex) - 1);
-      reach(h, 'left', -0.18, 1.24 - (bush ? 0.51 : 0.16) * pick, 0.45 + 0.2 * pick);
-      reach(h, 'right', 0.27, 1.01 + 0.19 * pick, 0.37 + 0.23 * pick);
-    }
+
     h.root.updateWorldMatrix(true, false);
     this.inverse.copy(h.root.matrixWorld).invert();
     const palm = h.leftWrist.localToWorld(this.palm.set(0, -0.05, 0.09)).applyMatrix4(this.inverse);
@@ -287,11 +278,16 @@ export class Handwork {
       size *= done ? show : transform;
     }
     if (catching) {
-      const pull = done ? 1 - ease(progress, 0.7, 1) : ease(p, 0.71, 0.99);
+      const pull = done ? 1 : ease(p, 0.71, 0.99);
       const tip = h.handItemGroup.localToWorld(this.tip.set(0, 0.58, 1.69)).applyMatrix4(this.inverse);
       const end = this.end.copy(h.lookTarget);
       end.y = 0.14 + 0.043 * Math.sin(t * 5);
       end.applyMatrix4(this.inverse).lerp(palm, pull);
+      if (!done && p < .27) {
+        const cast = ease(p,.106,.27);
+        end.lerp(tip,1-cast);
+        end.y += (1-cast)*(-.51 + .99*Math.sin(Math.PI*cast));
+      }
       end.y += Math.sin(Math.PI * pull) * 1.27;
       item.position.copy(end);
       item.rotation.z = 0.58 * Math.sin(21 * t) + 0.8 * (1 - pull);

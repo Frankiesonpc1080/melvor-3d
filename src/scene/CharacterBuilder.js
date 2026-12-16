@@ -31,6 +31,7 @@ export class CharacterBuilder {
     this.recoilImpulse = 0;
     this.isMoving = false;
     this.gait = 0;
+    this.strideWeight = 0;
     this.nameplateKey = '';
 
     this.buildBody();
@@ -113,6 +114,7 @@ export class CharacterBuilder {
   syncAppearance(equipment, activeActivity, toolColors, combatStyle = 'attack') {
     this.weapon = ITEMS[equipment.weapon] || null;
     this.combatStyle = combatStyle;
+    this.farm = activeActivity?.type === 'farming' ? activeActivity : null;
     outfit(this, equipment, activeActivity?.type || 'idle', toolColors, combatStyle);
   }
 
@@ -130,6 +132,42 @@ export class CharacterBuilder {
     this.recoilImpulse = 1.0;
   }
 
+  travelPose(run, turn) {
+    const w = this.strideWeight;
+    const stride = Math.sin(this.gait),
+      support = Math.cos(this.gait);
+    const lean = THREE.MathUtils.clamp(turn, -0.75, 0.75);
+    // Move the pelvis and spine as one. Push off as the trailing foot lifts,
+    // counter-rotate the shoulders, and look through the turn before the hips.
+    this.step.position.set(0.028 * w * support, w * (stride * stride * (0.043 + 0.045 * run) - 0.012), 0);
+    this.torsoGroup.position.y = 0.72;
+    this.torsoGroup.rotation.set(
+      (0.073 + 0.125 * run) * w,
+      0.167 * stride * w,
+      (-lean * 0.213 + support * 0.061) * w,
+    );
+    this.headGroup.rotation.set(
+      (-0.098 - 0.074 * run + 0.028 * support * support) * w,
+      (0.541 * lean - 0.12 * stride) * w,
+      (0.114 * lean - 0.046 * support) * w,
+    );
+    for (const side of ['left', 'right']) {
+      const sign = side === 'left' ? 1 : -1;
+      const sweep = stride * sign;
+      const recover = Math.max(0, -sign * Math.cos(this.gait + 0.56));
+      const flex = 0.092 + (0.668 + 0.69 * run) * recover * recover;
+      this[side + 'Leg'].rotation.set((sweep * (0.39 + 0.347 * run) - flex * 0.473) * w, 0, -sign * 0.05 * w);
+      this[side + 'Knee'].rotation.x = 0.06 + (flex - 0.06) * w;
+      this[side + 'ArmPivot'].rotation.set(
+        (0.26 - sweep * (0.436 + 0.344 * run)) * w,
+        0.068 * sign * w,
+        -sign * 0.129 * w,
+      );
+      this[side + 'Elbow'].rotation.x = -0.23 - (0.278 + 0.377 * run + 0.11 * sweep) * w;
+      this[side + 'Wrist'].rotation.x = 0.135 + 0.19 * w;
+    }
+  }
+
   update(t, dt) {
     for (const joint of this.joints) joint.rotation.set(0, 0, 0);
     this.step.position.set(0, 0, 0);
@@ -140,7 +178,7 @@ export class CharacterBuilder {
     const dz = target.z - this.root.position.z;
     const dist = Math.hypot(dx, dz);
 
-    if (dist > (this.manual ? .00001 : .14)) {
+    if (dist > (this.manual ? 0.00001 : 0.14)) {
       this.swingImpulse = 0;
       this.isMoving = true;
       // Slow into the final stance, keeping footfalls in sync around corners.
@@ -149,23 +187,20 @@ export class CharacterBuilder {
       this.gait = (this.gait + step * 1.76) % (Math.PI * 2);
       this.root.position.x += (dx / dist) * step;
       this.root.position.z += (dz / dist) * step;
-      this.root.position.y = THREE.MathUtils.lerp(this.root.position.y, target.y, Math.max(step / dist, 1 - Math.exp(-10 * dt)));
-      const turn = Math.atan2(dx, dz) - this.root.rotation.y;
-      this.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-22 * dt));
-
-      this.torsoGroup.rotation.set(.11, .09 * Math.sin(this.gait), 0);
-      this.headGroup.rotation.x = -.08;
-      this.leftArmPivot.rotation.z = this.rightArmPivot.rotation.z = 0;
-      this.leftElbow.rotation.x = this.rightElbow.rotation.x = -.52;
-      this.rightWrist.rotation.x = .35;
-      this.leftKnee.rotation.x = .09 + .99 * Math.max(0, -Math.cos(this.gait));
-      this.rightKnee.rotation.x = .09 + .99 * Math.max(0, Math.cos(this.gait));
-      const stride = Math.sin(this.gait) * (0.28 + approach * 0.37);
-      this.leftLeg.rotation.x = stride;
-      this.rightLeg.rotation.x = -stride;
-      this.leftArmPivot.rotation.x = -stride * 0.6;
-      this.rightArmPivot.rotation.x = stride * 0.6;
-      this.torsoGroup.position.y = 0.72 + Math.abs(Math.sin(this.gait)) * 0.06;
+      this.root.position.y = THREE.MathUtils.lerp(
+        this.root.position.y,
+        target.y,
+        Math.max(step / dist, 1 - Math.exp(-10 * dt)),
+      );
+      const heading = Math.atan2(dx, dz);
+      const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
+      const finish = this.manual ? 0 : 1 - THREE.MathUtils.smoothstep(dist, 0, 1.38);
+      const facing = Math.atan2(this.lookTarget.x - target.x, this.lookTarget.z - target.z);
+      const turn = wrap(heading + finish * wrap(facing - heading) - this.root.rotation.y);
+      this.root.rotation.y += turn * (1 - Math.exp(-22 * dt));
+      const run = THREE.MathUtils.smoothstep(step / Math.max(0.001, dt), 5, 12);
+      this.strideWeight = THREE.MathUtils.damp(this.strideWeight, 1 - finish, 22, dt);
+      this.travelPose(run, turn);
       return;
     }
 
@@ -182,7 +217,13 @@ export class CharacterBuilder {
       this.root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, dt * 15);
     }
 
-    this.torsoGroup.position.y = .72;
+    this.torsoGroup.position.y = 0.72;
+    if (this.mode === 'idle' && this.strideWeight > 0.023) {
+      this.strideWeight *= Math.exp(-25 * dt);
+      this.travelPose(0, 0);
+      return;
+    }
+    this.strideWeight = 0;
     if (this.mode === 'combat') {
       const phase = this.isRemote ? (t % 2.4) / .9
         : this.swingImpulse > 0 ? 1 - .62 * this.swingImpulse

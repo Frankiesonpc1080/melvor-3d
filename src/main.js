@@ -1,3 +1,5 @@
+import { TitleTour } from './scene/TitleTour.js';
+import { winterMenu } from './ui/WinterMenu.js';
 import { VillageChat } from './scene/VillageChat.js';
 import { SKILLS_META } from './data/gameData.js';
 import { GameState } from './state/gameState.js';
@@ -19,6 +21,7 @@ let ui = null;
 
 const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   if (!meta) return;
+  if(meta.play)return winter.choose(meta.play);
   if (meta.pet) {
     if (sceneCtrl.combat) return ui.showToast('Finish combat before stroking the '+meta.pet.kind, 'info');
     return sceneCtrl.preview({type:'pet',pet:meta.pet},game);
@@ -47,11 +50,14 @@ const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   }
 });
 
+sceneCtrl.tour=new TitleTour(sceneCtrl);
 const chat = sceneCtrl.chat = new VillageChat(sceneCtrl, sound);
 
 function enterAccount(account, isNew = false) {
+  sceneCtrl.showTitle(false);
   const offlineSummary = game.loadForAccount(account, auth.getSaveKey(account.usernameLower));
   mp.setName(game.state.playerName || account.username);
+  if (!mp.mqtt) mp.connectRoom(mp.room);
   sceneCtrl.syncState(game);
   syncNameplateAndBroadcast(true);
   ui.setView('overview', true);
@@ -66,10 +72,14 @@ ui = new UIManager(game, sceneCtrl, sound, mp, auth, {
   onAccountReady: (account, isNew) => enterAccount(account, isNew),
   onLogout: () => {
     game.unloadForLogout();
+    mp.disconnect();
+    sceneCtrl.clearRemotePeers();
     auth.logout();
     ui.showAuthScreen('login');
   },
 });
+
+const winter = winterMenu(sceneCtrl,game,ui,sound,mp);
 
 function buildLocalMpSnapshot() {
   const act = game.state.activeActivity;
@@ -91,7 +101,9 @@ function buildLocalMpSnapshot() {
     y: Number(pos.y.toFixed(2)),
     z: Number(pos.z.toFixed(2)),
     yaw: Number(sceneCtrl.hero.root.rotation.y.toFixed(2)),
-    mode: act?.type || 'idle',
+    mode: sceneCtrl.cue?.play ? 'play' : act?.type || 'idle',
+    play: sceneCtrl.cue?.play && !sceneCtrl.hero.isMoving
+      ? {id:sceneCtrl.cue.play, p:sceneCtrl.cue.elapsed/sceneCtrl.cue.duration} : null,
     combatStyle: game.state.combatStyle,
     equipment: game.state.equipment,
     toolColors: {
@@ -104,7 +116,7 @@ function buildLocalMpSnapshot() {
 function syncNameplateAndBroadcast(pushNetwork = false) {
   const snap = buildLocalMpSnapshot();
   sceneCtrl.syncLocalNameplate(snap);
-  if (pushNetwork) mp.broadcastState(snap);
+  if (pushNetwork && !sceneCtrl.login) mp.broadcastState(snap);
 }
 
 const sessionAccount = auth.restoreSession();
@@ -212,6 +224,7 @@ mp.on('peer_left', (peerId) => {
 });
 
 mp.on('direct_message', (msg) => {
+  if(msg.type==='winter_snowball')return sceneCtrl.snowDay.incoming(msg.id);
   ui.handleDirectMessage(msg);
 });
 
@@ -247,10 +260,12 @@ let mpBroadcastAccum = 0, lastBoost = -1;
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.1, (now - lastTime) / 1000);
+  const dt = sceneCtrl.rendered ? Math.min(0.1, (now - lastTime) / 1000) : 0;
   lastTime = now;
 
-  game.tick(dt);
+  if (!sceneCtrl.login) {
+    game.tick(dt);
+  }
   const remaining=Math.max(0,Math.ceil((game.state.animalBoostUntil-Date.now())/1000));
   if(remaining!==lastBoost){
     lastBoost=remaining;
@@ -258,6 +273,8 @@ function animate(now) {
     badge.hidden=!remaining;
     badge.textContent='+10% XP · '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
   }
+  sceneCtrl.showTitle(!document.getElementById('auth-overlay').classList.contains('hidden'));
+  winter.update();
   sceneCtrl.update(dt);
   sound.update(sceneCtrl, ui.currentView);
 

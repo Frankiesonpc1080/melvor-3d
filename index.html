@@ -4,120 +4,197 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Melvor 3D · Melvor Isle</title>
-  <link rel="stylesheet" href="./styles.css?v=20261216v" />
-  <link rel="stylesheet" href="./cozy.css?v=20261216v" />
-  <link rel="stylesheet" href="./cozy-panels.css?v=20261216v" />
-  <link rel="stylesheet" href="./cozy-overlays.css?v=20261216v" />
-  <link rel="stylesheet" href="./village.css?v=20261216v" />
-  <link rel="stylesheet" href="./isle.css?v=20261216v" />
+  <style>
+    /* The 3D canvas needs its final layout even while modules and shaders load. */
+    html,body.booting { margin:0; background:#0b2d33 }
+    body.booting #app { visibility:hidden }
+    #boot-screen { display:none }
+    .booting #boot-screen {
+      display:grid; position:fixed; inset:0; z-index:200; place-content:center; justify-items:center;
+      background:radial-gradient(ellipse at 50% 41%,#23564b,#103639 52%,#081d29);
+      color:#ffedc7; font:14px 'Segoe UI',sans-serif;
+    }
+    #boot-screen::before {
+      content:''; position:absolute; inset:14px; border:1px solid #efd08a7a;
+      border-radius:20px; box-shadow:0 0 0 4px #173535,0 0 0 5px #d5a65b77; pointer-events:none;
+    }
+    #boot-screen svg {
+      width:68px; height:106px; filter:drop-shadow(0 0 24px #feb948b8);
+      animation:boot-glow 1.6s ease-in-out infinite alternate;
+    }
+    #boot-screen strong { font:700 clamp(40px,7vw,76px) Georgia,serif; letter-spacing:-.045em; text-shadow:0 3px #743422; margin:19px 0 6px }
+    #boot-screen b { color:#ffce66; font:700 .78em 'Times New Roman',serif }
+    #boot-screen span { color:#ffda82; font:700 12px Georgia,serif; text-transform:uppercase; letter-spacing:.14em }
+    #boot-screen a { visibility:hidden; color:#fff1cd; padding:12px; margin-top:12px; animation:boot-retry .1s 12s forwards }
+    @keyframes boot-retry { to { visibility:visible } }
+    @keyframes boot-glow { from { opacity:.78 } to { opacity:1;transform:translateY(-5px) } }
+    @media (prefers-reduced-motion:reduce) { #boot-screen svg { animation:none } }
+  </style>
+  <link rel="stylesheet" href="./styles.css?v=20261216w" />
+  <link rel="stylesheet" href="./cozy.css?v=20261216w" />
+  <link rel="stylesheet" href="./cozy-panels.css?v=20261216w" />
+  <link rel="stylesheet" href="./cozy-overlays.css?v=20261216w" />
+  <link rel="stylesheet" href="./village.css?v=20261216w" />
+  <link rel="stylesheet" href="./isle.css?v=20261216w" />
   <script type="importmap">
     {
       "imports": {
-        "./src/ui/IconRenderer.js": "./src/ui/IconRenderer.js?v=20261216v",
-        "./src/data/VillageDialogue.js": "./src/data/VillageDialogue.js?v=20261216v",
-        "./src/scene/VillageChat.js": "./src/scene/VillageChat.js?v=20261216v",
-        "./src/scene/SpeechBubble.js": "./src/scene/SpeechBubble.js?v=20261216v",
-        "./src/audio/VillageVoices.js": "./src/audio/VillageVoices.js?v=20261216v",
-        "./src/data/VillageGifts.js": "./src/data/VillageGifts.js?v=20261216v",
-        "./src/data/VillagePerks.js": "./src/data/VillagePerks.js?v=20261216v",
-        "./src/data/VillageErrands.js": "./src/data/VillageErrands.js?v=20261216v",
-        "./src/data/VillageQuests.js": "./src/data/VillageQuests.js?v=20261216v",
-        "./src/data/VillageStories.js": "./src/data/VillageStories.js?v=20261216v",
-        "./src/ui/VillagePanel.js": "./src/ui/VillagePanel.js?v=20261216v",
-        "./src/scene/Neighbourhoods.js": "./src/scene/Neighbourhoods.js?v=20261216v",
-        "./src/scene/VillageHomes.js": "./src/scene/VillageHomes.js?v=20261216v",
-        "./src/scene/DailyRoutine.js": "./src/scene/DailyRoutine.js?v=20261216v",
-        "./src/scene/VillageWeather.js": "./src/scene/VillageWeather.js?v=20261216v",
-        "./src/data/VillageWeatherLines.js": "./src/data/VillageWeatherLines.js?v=20261216v",
-        "./src/scene/Villagers.js": "./src/scene/Villagers.js?v=20261216v",
-        "./src/scene/VillageMotion.js": "./src/scene/VillageMotion.js?v=20261216v",
-        "./src/scene/VillageSchedule.js": "./src/scene/VillageSchedule.js?v=20261216v",
-        "./src/scene/VillageProps.js": "./src/scene/VillageProps.js?v=20261216v",
-        "./src/scene/VillageRoutes.js": "./src/scene/VillageRoutes.js?v=20261216v",
-        "./src/scene/Meadow.js": "./src/scene/Meadow.js?v=20261216v",
-        "./src/scene/SkyLife.js": "./src/scene/SkyLife.js?v=20261216v",
-        "./src/scene/SeaLife.js": "./src/scene/SeaLife.js?v=20261216v",
-        "./src/scene/GardenPaths.js": "./src/scene/GardenPaths.js?v=20261216v",
-        "./src/scene/Climate.js": "./src/scene/Climate.js?v=20261216v",
-        "./src/scene/DaySky.js": "./src/scene/DaySky.js?v=20261216v",
-        "./src/scene/NightLights.js": "./src/scene/NightLights.js?v=20261216v",
-        "./src/scene/Weather.js": "./src/scene/Weather.js?v=20261216v",
-        "./src/scene/Winter.js": "./src/scene/Winter.js?v=20261216v",
-        "./src/scene/WorldBuilder.js": "./src/scene/WorldBuilder.js?v=20261216v",
-        "./src/scene/Art.js": "./src/scene/Art.js?v=20261216v",
-        "./src/scene/EnemyBuilder.js": "./src/scene/EnemyBuilder.js?v=20261216v",
-        "./src/ui/Gallery.js": "./src/ui/Gallery.js?v=20261216v",
-        "./src/scene/Provisions.js": "./src/scene/Provisions.js?v=20261216v",
-        "./src/scene/SkillEffects.js": "./src/scene/SkillEffects.js?v=20261216v",
-        "./src/scene/IslandFinish.js": "./src/scene/IslandFinish.js?v=20261216v",
-        "./src/scene/LandmarkData.js": "./src/scene/LandmarkData.js?v=20261216v",
-        "./src/scene/Workshops.js": "./src/scene/Workshops.js?v=20261216v",
-        "./src/scene/Handwork.js": "./src/scene/Handwork.js?v=20261216v",
-        "./src/scene/ItemModels.js": "./src/scene/ItemModels.js?v=20261216v",
-        "./src/scene/Fauna.js": "./src/scene/Fauna.js?v=20261216v",
-        "./sprites/items.js": "./sprites/items.js?v=20261216v",
-        "./sprites/monsters.js": "./sprites/monsters.js?v=20261216v",
-        "./src/scene/GearArt.js": "./src/scene/GearArt.js?v=20261216v",
-        "./src/scene/CreatureRig.js": "./src/scene/CreatureRig.js?v=20261216v",
-        "./src/audio/Music.js": "./src/audio/Music.js?v=20261216v",
-        "./src/audio/Ambience.js": "./src/audio/Ambience.js?v=20261216v",
-        "./src/audio/Effects.js": "./src/audio/Effects.js?v=20261216v",
-        "./src/audio/MonsterVoices.js": "./src/audio/MonsterVoices.js?v=20261216v",
-        "./src/audio/WeaponSounds.js": "./src/audio/WeaponSounds.js?v=20261216v",
-        "./src/audio/SpellSounds.js": "./src/audio/SpellSounds.js?v=20261216v",
-        "./src/audio/SoundEngine.js": "./src/audio/SoundEngine.js?v=20261216v",
-        "./src/scene/EffectsManager.js": "./src/scene/EffectsManager.js?v=20261216v",
-        "./src/scene/LevelFestival.js": "./src/scene/LevelFestival.js?v=20261216v",
-        "./src/scene/Relics.js": "./src/scene/Relics.js?v=20261216v",
-        "./src/scene/AnimalDetails.js": "./src/scene/AnimalDetails.js?v=20261216v",
-        "./src/scene/AnimalMotion.js": "./src/scene/AnimalMotion.js?v=20261216v",
-        "./src/scene/ArenaArt.js": "./src/scene/ArenaArt.js?v=20261216v",
-        "./src/scene/Artisan.js": "./src/scene/Artisan.js?v=20261216v",
-        "./src/scene/CombatEffects.js": "./src/scene/CombatEffects.js?v=20261216v",
-        "./src/scene/EquipmentDetails.js": "./src/scene/EquipmentDetails.js?v=20261216v",
-        "./src/scene/HumanoidMotion.js": "./src/scene/HumanoidMotion.js?v=20261216v",
-        "./src/scene/PlayerMotion.js": "./src/scene/PlayerMotion.js?v=20261216v",
-        "./src/scene/Regalia.js": "./src/scene/Regalia.js?v=20261216v",
-        "./src/scene/SkillMotion.js": "./src/scene/SkillMotion.js?v=20261216v",
-        "./src/scene/TownHomesteads.js": "./src/scene/TownHomesteads.js?v=20261216v",
-        "./src/scene/TownIndustries.js": "./src/scene/TownIndustries.js?v=20261216v",
-        "./src/scene/TownGuilds.js": "./src/scene/TownGuilds.js?v=20261216v",
-        "./src/scene/TownPlan.js": "./src/scene/TownPlan.js?v=20261216v",
-        "./src/scene/TownTerrain.js": "./src/scene/TownTerrain.js?v=20261216v",
-        "./src/scene/TownCrowd.js": "./src/scene/TownCrowd.js?v=20261216v",
-        "./src/scene/TownView.js": "./src/scene/TownView.js?v=20261216v",
-        "./src/scene/AgilityCourse.js": "./src/scene/AgilityCourse.js?v=20261216v",
-        "./src/scene/Farming.js": "./src/scene/Farming.js?v=20261216v",
-        "./src/scene/WorkRoutes.js": "./src/scene/WorkRoutes.js?v=20261216v",
-        "./src/data/gameData.js": "./src/data/gameData.js?v=20261216v",
-        "./src/data/wikiData.js": "./src/data/wikiData.js?v=20261216v",
-        "./src/data/workLevels.js": "./src/data/workLevels.js?v=20261216v",
-        "./src/scene/Construction.js": "./src/scene/Construction.js?v=20261216v",
-        "./src/scene/FamiliarSpirits.js": "./src/scene/FamiliarSpirits.js?v=20261216v",
-        "./src/scene/IslandStreets.js": "./src/scene/IslandStreets.js?v=20261216v",
-        "./src/scene/MarketTargets.js": "./src/scene/MarketTargets.js?v=20261216v",
-        "./src/scene/Observatory.js": "./src/scene/Observatory.js?v=20261216v",
-        "./src/scene/Paving.js": "./src/scene/Paving.js?v=20261216v",
-        "./src/scene/Rituals.js": "./src/scene/Rituals.js?v=20261216v",
-        "./src/scene/StationGrowth.js": "./src/scene/StationGrowth.js?v=20261216v",
-        "./src/scene/TradeBenches.js": "./src/scene/TradeBenches.js?v=20261216v",
-        "./src/scene/Trades.js": "./src/scene/Trades.js?v=20261216v",
-        "./src/scene/WorkLife.js": "./src/scene/WorkLife.js?v=20261216v",
-        "./src/scene/Workwear.js": "./src/scene/Workwear.js?v=20261216v",
-        "./src/scene/StationUpgrades.js": "./src/scene/StationUpgrades.js?v=20261216v",
+        "./src/ui/IconRenderer.js": "./src/ui/IconRenderer.js?v=20261216w",
+        "./src/data/VillageDialogue.js": "./src/data/VillageDialogue.js?v=20261216w",
+        "./src/scene/VillageChat.js": "./src/scene/VillageChat.js?v=20261216w",
+        "./src/scene/SpeechBubble.js": "./src/scene/SpeechBubble.js?v=20261216w",
+        "./src/audio/VillageVoices.js": "./src/audio/VillageVoices.js?v=20261216w",
+        "./src/data/VillageGifts.js": "./src/data/VillageGifts.js?v=20261216w",
+        "./src/data/VillagePerks.js": "./src/data/VillagePerks.js?v=20261216w",
+        "./src/data/VillageErrands.js": "./src/data/VillageErrands.js?v=20261216w",
+        "./src/data/VillageQuests.js": "./src/data/VillageQuests.js?v=20261216w",
+        "./src/data/VillageStories.js": "./src/data/VillageStories.js?v=20261216w",
+        "./src/ui/VillagePanel.js": "./src/ui/VillagePanel.js?v=20261216w",
+        "./src/scene/Neighbourhoods.js": "./src/scene/Neighbourhoods.js?v=20261216w",
+        "./src/scene/VillageHomes.js": "./src/scene/VillageHomes.js?v=20261216w",
+        "./src/scene/DailyRoutine.js": "./src/scene/DailyRoutine.js?v=20261216w",
+        "./src/scene/VillageWeather.js": "./src/scene/VillageWeather.js?v=20261216w",
+        "./src/data/VillageWeatherLines.js": "./src/data/VillageWeatherLines.js?v=20261216w",
+        "./src/scene/Villagers.js": "./src/scene/Villagers.js?v=20261216w",
+        "./src/scene/VillageMotion.js": "./src/scene/VillageMotion.js?v=20261216w",
+        "./src/scene/VillageSchedule.js": "./src/scene/VillageSchedule.js?v=20261216w",
+        "./src/scene/VillageProps.js": "./src/scene/VillageProps.js?v=20261216w",
+        "./src/scene/VillageRoutes.js": "./src/scene/VillageRoutes.js?v=20261216w",
+        "./src/scene/Meadow.js": "./src/scene/Meadow.js?v=20261216w",
+        "./src/scene/SkyLife.js": "./src/scene/SkyLife.js?v=20261216w",
+        "./src/scene/SeaLife.js": "./src/scene/SeaLife.js?v=20261216w",
+        "./src/scene/GardenPaths.js": "./src/scene/GardenPaths.js?v=20261216w",
+        "./src/scene/Climate.js": "./src/scene/Climate.js?v=20261216w",
+        "./src/scene/DaySky.js": "./src/scene/DaySky.js?v=20261216w",
+        "./src/scene/NightLights.js": "./src/scene/NightLights.js?v=20261216w",
+        "./src/scene/Weather.js": "./src/scene/Weather.js?v=20261216w",
+        "./src/scene/Winter.js": "./src/scene/Winter.js?v=20261216w",
+        "./src/scene/WorldBuilder.js": "./src/scene/WorldBuilder.js?v=20261216w",
+        "./src/scene/Art.js": "./src/scene/Art.js?v=20261216w",
+        "./src/scene/EnemyBuilder.js": "./src/scene/EnemyBuilder.js?v=20261216w",
+        "./src/ui/Gallery.js": "./src/ui/Gallery.js?v=20261216w",
+        "./src/scene/Provisions.js": "./src/scene/Provisions.js?v=20261216w",
+        "./src/scene/SkillEffects.js": "./src/scene/SkillEffects.js?v=20261216w",
+        "./src/scene/IslandFinish.js": "./src/scene/IslandFinish.js?v=20261216w",
+        "./src/scene/LandmarkData.js": "./src/scene/LandmarkData.js?v=20261216w",
+        "./src/scene/Workshops.js": "./src/scene/Workshops.js?v=20261216w",
+        "./src/scene/Handwork.js": "./src/scene/Handwork.js?v=20261216w",
+        "./src/scene/ItemModels.js": "./src/scene/ItemModels.js?v=20261216w",
+        "./src/scene/Fauna.js": "./src/scene/Fauna.js?v=20261216w",
+        "./sprites/items.js": "./sprites/items.js?v=20261216w",
+        "./sprites/monsters.js": "./sprites/monsters.js?v=20261216w",
+        "./src/scene/GearArt.js": "./src/scene/GearArt.js?v=20261216w",
+        "./src/scene/CreatureRig.js": "./src/scene/CreatureRig.js?v=20261216w",
+        "./src/audio/Music.js": "./src/audio/Music.js?v=20261216w",
+        "./src/audio/Ambience.js": "./src/audio/Ambience.js?v=20261216w",
+        "./src/audio/Effects.js": "./src/audio/Effects.js?v=20261216w",
+        "./src/audio/MonsterVoices.js": "./src/audio/MonsterVoices.js?v=20261216w",
+        "./src/audio/WeaponSounds.js": "./src/audio/WeaponSounds.js?v=20261216w",
+        "./src/audio/SpellSounds.js": "./src/audio/SpellSounds.js?v=20261216w",
+        "./src/audio/SoundEngine.js": "./src/audio/SoundEngine.js?v=20261216w",
+        "./src/scene/EffectsManager.js": "./src/scene/EffectsManager.js?v=20261216w",
+        "./src/scene/LevelFestival.js": "./src/scene/LevelFestival.js?v=20261216w",
+        "./src/scene/Relics.js": "./src/scene/Relics.js?v=20261216w",
+        "./src/scene/AnimalDetails.js": "./src/scene/AnimalDetails.js?v=20261216w",
+        "./src/scene/AnimalMotion.js": "./src/scene/AnimalMotion.js?v=20261216w",
+        "./src/scene/ArenaArt.js": "./src/scene/ArenaArt.js?v=20261216w",
+        "./src/scene/Artisan.js": "./src/scene/Artisan.js?v=20261216w",
+        "./src/scene/CombatEffects.js": "./src/scene/CombatEffects.js?v=20261216w",
+        "./src/scene/EquipmentDetails.js": "./src/scene/EquipmentDetails.js?v=20261216w",
+        "./src/scene/HumanoidMotion.js": "./src/scene/HumanoidMotion.js?v=20261216w",
+        "./src/scene/PlayerMotion.js": "./src/scene/PlayerMotion.js?v=20261216w",
+        "./src/scene/Regalia.js": "./src/scene/Regalia.js?v=20261216w",
+        "./src/scene/SkillMotion.js": "./src/scene/SkillMotion.js?v=20261216w",
+        "./src/scene/TownHomesteads.js": "./src/scene/TownHomesteads.js?v=20261216w",
+        "./src/scene/TownIndustries.js": "./src/scene/TownIndustries.js?v=20261216w",
+        "./src/scene/TownGuilds.js": "./src/scene/TownGuilds.js?v=20261216w",
+        "./src/scene/TownPlan.js": "./src/scene/TownPlan.js?v=20261216w",
+        "./src/scene/TownTerrain.js": "./src/scene/TownTerrain.js?v=20261216w",
+        "./src/scene/TownCrowd.js": "./src/scene/TownCrowd.js?v=20261216w",
+        "./src/scene/TownView.js": "./src/scene/TownView.js?v=20261216w",
+        "./src/scene/AgilityCourse.js": "./src/scene/AgilityCourse.js?v=20261216w",
+        "./src/scene/Farming.js": "./src/scene/Farming.js?v=20261216w",
+        "./src/scene/WorkRoutes.js": "./src/scene/WorkRoutes.js?v=20261216w",
+        "./src/data/gameData.js": "./src/data/gameData.js?v=20261216w",
+        "./src/data/wikiData.js": "./src/data/wikiData.js?v=20261216w",
+        "./src/data/workLevels.js": "./src/data/workLevels.js?v=20261216w",
+        "./src/scene/Construction.js": "./src/scene/Construction.js?v=20261216w",
+        "./src/scene/FamiliarSpirits.js": "./src/scene/FamiliarSpirits.js?v=20261216w",
+        "./src/scene/IslandStreets.js": "./src/scene/IslandStreets.js?v=20261216w",
+        "./src/scene/MarketTargets.js": "./src/scene/MarketTargets.js?v=20261216w",
+        "./src/scene/Observatory.js": "./src/scene/Observatory.js?v=20261216w",
+        "./src/scene/Paving.js": "./src/scene/Paving.js?v=20261216w",
+        "./src/scene/Rituals.js": "./src/scene/Rituals.js?v=20261216w",
+        "./src/scene/StationGrowth.js": "./src/scene/StationGrowth.js?v=20261216w",
+        "./src/scene/TradeBenches.js": "./src/scene/TradeBenches.js?v=20261216w",
+        "./src/scene/Trades.js": "./src/scene/Trades.js?v=20261216w",
+        "./src/scene/WorkLife.js": "./src/scene/WorkLife.js?v=20261216w",
+        "./src/scene/Workwear.js": "./src/scene/Workwear.js?v=20261216w",
+        "./src/scene/StationUpgrades.js": "./src/scene/StationUpgrades.js?v=20261216w",
+        "./src/scene/ParkArt.js": "./src/scene/ParkArt.js?v=20261216w",
+        "./src/scene/ParkChildren.js": "./src/scene/ParkChildren.js?v=20261216w",
+        "./src/scene/Playground.js": "./src/scene/Playground.js?v=20261216w",
+        "./src/scene/SnowDay.js": "./src/scene/SnowDay.js?v=20261216w",
+        "./src/scene/SolsticeTree.js": "./src/scene/SolsticeTree.js?v=20261216w",
+        "./src/scene/Storm.js": "./src/scene/Storm.js?v=20261216w",
+        "./src/scene/TitleTour.js": "./src/scene/TitleTour.js?v=20261216w",
+        "./src/ui/WinterMenu.js": "./src/ui/WinterMenu.js?v=20261216w",
         "three": "./vendor/three/three.module.js",
         "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
-        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216v",
-        "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216v",
-        "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216v",
-        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216v",
-        "./src/state/gameState.js": "./src/state/gameState.js?v=20261216v",
-        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216v"
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216w",
+        "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216w",
+        "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216w",
+        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216w",
+        "./src/state/gameState.js": "./src/state/gameState.js?v=20261216w",
+        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216w"
       }
     }
   </script>
+  <link rel="stylesheet" href="./winter-play.css?v=20261216w" />
 </head>
-<body>
+<body class="booting">
+  <svg id="isle-decor" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
+    <defs>
+      <linearGradient id="brass-leaf" x2="1" y2="1">
+        <stop stop-color="#ffec98"/><stop offset=".55" stop-color="#edaa40"/><stop offset="1" stop-color="#a95722"/>
+      </linearGradient>
+      <radialGradient id="berry-red" cx="28%" cy="22%" r="80%">
+        <stop stop-color="#fff1c0"/><stop offset=".3" stop-color="#fa664c"/><stop offset="1" stop-color="#a22636"/>
+      </radialGradient>
+      <symbol id="pine-sprig" viewBox="0 0 80 42">
+        <path fill="#124137" d="M8 27Q21 15 35 5l-3 10Q53 5 75 12L50 21l12 3-21 3 10 6-20-4 7 8-23-8Z"/>
+        <path fill="#397152" d="M9 24 20 5q2 8 6 8l19-9q-2 6 3 8l26-2-17 6 8 5-25-1 13 6-24-2 9 5Z"/>
+        <path d="M13 26Q39 14 70 11M34 18l7-8M26 21l16 1M47 15l9 3" fill="none" stroke="#b0b962" stroke-width="1.35"/>
+        <g fill="url(#berry-red)" stroke="#872f25" stroke-width=".6">
+          <circle cx="11" cy="23" r="6"/><circle cx="20" cy="19" r="5.3"/><circle cx="19" cy="28" r="5.1"/>
+        </g>
+      </symbol>
+      <symbol id="isle-snow" viewBox="0 0 32 32">
+        <g stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path id="flake-axis" d="M16 2v28M12 5l4 4 4-4m-8 22 4-4 4 4"/>
+          <use href="#flake-axis" transform="rotate(60 16 16)"/>
+          <use href="#flake-axis" transform="rotate(120 16 16)"/>
+        </g>
+        <path fill="#ffe993" d="m16 11 4 5-4 5-4-5z"/>
+      </symbol>
+      <symbol id="winter-lantern" viewBox="0 0 60 94">
+        <path d="M30 0v9M21 17a9 9 0 1 1 18 0" fill="none" stroke="#ffc768" stroke-width="3"/>
+        <path fill="url(#brass-leaf)" stroke="#4a2d1a" stroke-width="2" d="M5 32 18 15h24l13 17-7 4-4 36 8 8-22 7-22-7 8-8-4-36z"/>
+        <path fill="#5c3221" d="m14 33 16 3 16-3-3 38-13 4-13-4z"/>
+        <path fill="#ffbf3a" d="m16 36 12 3v32l-9-3zm28 0-12 3v32l9-3z"/>
+        <path fill="#fff9b4" d="M28 50q-8 9-6 16l6 4zm4-5q8 11 6 21l-6 4Z"/>
+        <path fill="#f9f5d5" d="M4 32Q8 24 18 23T34 18q13-3 22 13l-9-2-2 6-4-6-18 3Q12 28 4 32"/>
+        <path stroke="#ffe781" fill="#cd7026" d="m30 84 4 4-4 6-4-6z"/>
+      </symbol>
+    </defs>
+  </svg>
+  <div id="boot-screen" role="status">
+    <svg viewBox="0 0 60 94" aria-hidden="true"><use href="#winter-lantern"/></svg>
+    <strong>Melvor <b>3D</b></strong>
+    <span>Lighting the lanterns</span>
+    <a href="">Taking a while? Retry</a>
+    <noscript>Enable JavaScript to visit Melvor Isle.</noscript>
+  </div>
   <div id="app">
     <div id="viewport-wrap">
       <canvas id="scene-canvas"></canvas>
@@ -141,17 +218,18 @@
           </div>
           <button id="pill-stop-btn" class="btn btn-danger btn-sm hidden" title="Stop current activity">Stop</button>
         </div>
+        <button id="btn-fun" type="button" title="Winter fun" aria-label="Winter fun" aria-haspopup="dialog">
+          <svg aria-hidden="true" width="26" height="26"><use href="#isle-snow"/></svg>
+          <span>Winter fun</span>
+        </button>
         <button id="btn-admin-toggle" class="btn-admin-top hidden" title="Toggle Admin Mode">Admin</button>
       </div>
 
       <div class="camera-hint">
         <span id="island-clock" aria-label="Island time and weather"></span>
-        <span>•</span>
-        <span>Drag to orbit</span>
-        <span>•</span>
-        <span>Scroll to zoom</span>
-        <span>•</span>
-        <span>WASD to walk</span>
+        <span><kbd>Drag</kbd> Orbit</span>
+        <span><kbd>Scroll</kbd> Zoom</span>
+        <span><kbd>WASD</kbd> Walk</span>
       </div>
     </div>
 
@@ -191,7 +269,14 @@
       </div>
 
       <div id="pet-boost" hidden></div>
-      <nav id="skill-nav" class="skill-nav"></nav>
+      <label class="nav-find">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.7"/><path d="m12 12 6 6"/>
+        </svg>
+        <input id="nav-filter" type="search" aria-label="Find skills and menus" placeholder="Find skills and menus" autocomplete="off"/>
+      </label>
+      <nav id="skill-nav" class="skill-nav" aria-label="Island navigation"></nav>
+      <p id="nav-empty" hidden>No matching skills or menus.</p>
 
       <div class="sidebar-account-actions">
         <button id="btn-logout" class="btn btn-sm" title="Switch or log out of account">Log Out</button>
@@ -218,54 +303,64 @@
       <div id="modal-card" class="modal-card"></div>
     </div>
 
-    <div id="auth-overlay" class="welcome-overlay hidden">
+    <div id="auth-overlay" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="arrival-heading">
+      <div class="aurora" aria-hidden="true"></div>
       <section class="arrival">
         <div class="arrival-art">
           <div class="arrival-logo">
-            <div class="star-rule" aria-hidden="true">✦</div>
             <h1>Melvor <span>3D</span></h1>
+            <div class="star-rule">Winter on the isle</div>
+          </div>
+          <div class="tour-controls">
+            <button id="tour-pause" type="button" aria-label="Pause island tour" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                <path class="tour-stop" d="M5 4h5v16H5zm9 0h5v16h-5z"/>
+                <path class="tour-play" d="M6 3l15 9-15 9z"/>
+              </svg>
+            </button>
+            <span id="tour-name">Christmas on the isle</span>
           </div>
         </div>
       <div class="welcome-card">
         <div class="welcome-head">
-          <div id="welcome-emblem" class="brand-emblem" style="width:44px;height:44px"></div>
+          <svg class="sprig" aria-hidden="true"><use href="#pine-sprig"/></svg>
           <div>
-            <h2 class="welcome-title">Welcome to the isle</h2>
-            <div class="welcome-sub">Your character and progress are saved in this browser.</div>
+            <h2 id="arrival-heading" class="welcome-title">Welcome to the isle</h2>
           </div>
+          <svg class="sprig" aria-hidden="true"><use href="#pine-sprig"/></svg>
         </div>
 
         <div class="subtabs">
-          <button type="button" id="auth-tab-login" class="subtab">Sign In</button>
-          <button type="button" id="auth-tab-register" class="subtab active">Create Account</button>
+          <button type="button" id="auth-tab-login" class="subtab">Sign in</button>
+          <button type="button" id="auth-tab-register" class="subtab active">Create account</button>
         </div>
 
-        <div id="auth-error" class="welcome-error hidden"></div>
+        <div id="auth-error" role="alert" class="welcome-error hidden"></div>
 
         <form id="auth-login-form" class="auth-form hidden" onsubmit="return false">
           <div class="welcome-field">
             <label for="login-username" class="welcome-label">Username</label>
-            <input id="login-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="Enter your username..." autocomplete="username" />
+            <input id="login-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="Your character name" autocomplete="username" />
           </div>
           <div class="welcome-field">
             <label for="login-password" class="welcome-label">Password</label>
-            <input id="login-password" class="search-input welcome-input" type="password" placeholder="Enter your password..." autocomplete="current-password" />
+            <input id="login-password" class="search-input welcome-input" type="password" placeholder="Your password" autocomplete="current-password" />
           </div>
-          <button type="submit" id="btn-auth-login" class="btn btn-primary welcome-start-btn">Sign In</button>
+          <button type="submit" id="btn-auth-login" class="btn btn-primary welcome-start-btn">Return to the isle</button>
         </form>
 
         <form id="auth-register-form" class="auth-form" onsubmit="return false">
           <div class="welcome-field">
             <label for="reg-username" class="welcome-label">Username</label>
-            <input id="reg-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="3–16 chars (letters, numbers, _ -)" autocomplete="username" />
+            <input id="reg-username" class="search-input welcome-input" type="text" maxlength="16" placeholder="3–16 letters, digits, _ or -" autocomplete="username" />
           </div>
           <div class="auth-pwd-row">
             <div class="welcome-field">
               <label for="reg-password" class="welcome-label">Password</label>
-              <input id="reg-password" class="search-input welcome-input" type="password" placeholder="Min 4 characters" autocomplete="new-password" />
+              <input id="reg-password" class="search-input welcome-input" type="password" placeholder="4+ characters" autocomplete="new-password" />
             </div>
             <div class="welcome-field">
-              <label for="reg-password2" class="welcome-label">Confirm Password</label>
+              <label for="reg-password2" class="welcome-label">Confirm password</label>
               <input id="reg-password2" class="search-input welcome-input" type="password" placeholder="Repeat password" autocomplete="new-password" />
             </div>
           </div>
@@ -274,30 +369,35 @@
             <div class="welcome-label">Choose your pace</div>
             <div id="welcome-diff-grid" class="diff-grid">
               <button type="button" class="diff-card diff-easy" data-diff="easy">
-                <div class="diff-badge">3× XP</div>
+                <div class="diff-badge">3× skill XP</div>
                 <div class="diff-name">Easy</div>
-                <div class="diff-desc">3× Skill XP &amp; 2× Mastery XP</div>
+                <div class="diff-desc">2× mastery</div>
               </button>
               <button type="button" class="diff-card diff-medium selected" data-diff="medium">
-                <div class="diff-badge">1× XP</div>
+                <div class="diff-badge">1× skill XP</div>
                 <div class="diff-name">Medium</div>
-                <div class="diff-desc">Classic skill and mastery rates</div>
+                <div class="diff-desc">1× mastery</div>
               </button>
               <button type="button" class="diff-card diff-hard" data-diff="hard">
-                <div class="diff-badge">0.5× XP</div>
+                <div class="diff-badge">0.5× skill XP</div>
                 <div class="diff-name">Hard</div>
-                <div class="diff-desc">0.5× Skill XP &amp; 0.75× Mastery</div>
+                <div class="diff-desc">0.75× mastery</div>
               </button>
             </div>
           </div>
 
-          <button type="submit" id="btn-auth-register" class="btn btn-primary welcome-start-btn">Create Account &amp; Play</button>
+          <button type="submit" id="btn-auth-register" class="btn btn-primary welcome-start-btn">Create character &amp; play</button>
         </form>
+        <div class="welcome-sub">Your adventurer and progress stay in this browser.</div>
       </div>
       </section>
+      <div class="festoon" aria-hidden="true">
+        <svg class="lantern" viewBox="0 0 60 94"><path d="M30 0v-240"/><use href="#winter-lantern"/></svg>
+        <svg class="lantern" viewBox="0 0 60 94"><path d="M30 0v-240"/><use href="#winter-lantern"/></svg>
+      </div>
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261216v"></script>
+  <script type="module" src="./src/main.js?v=20261216w"></script>
 </body>
 </html>

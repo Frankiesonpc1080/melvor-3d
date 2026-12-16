@@ -39,9 +39,9 @@ function beat(p, peak, width) {
 
 // The same contact frames drive the body, tool and debris.
 export const impacts = {
-  woodcutting: [0.68],
-  mining: [0.68],
-  fishing: [0.74],
+  woodcutting: [0.68, 0.285],
+  mining: [0.68, 0.285],
+  fishing: [0.27, 0.74],
   smithing: [0.37, 0.68],
   crafting: [0.28, 0.48, 0.68],
   township: [0.34, 0.62],
@@ -73,21 +73,23 @@ const pickBase = new T.Vector3(),
 const shoulderR = new T.Vector3(),
   shoulderL = new T.Vector3(),
   correction = new T.Vector3();
-function mine(h, raise, impact) {
+function twoHandSwing(h, raise, impact, axe = false) {
   const spine = h.torsoGroup;
   function joint(out, arm) {
     return out.copy(arm.position).applyQuaternion(spine.quaternion).add(spine.position).add(h.step.position);
   }
   joint(shoulderR, h.rightArmPivot);
   joint(shoulderL, h.leftArmPivot);
-  const pitch = -0.46 - 0.328 * raise + 0.43 * impact;
-  const yaw = -0.32 + 0.082 * impact - 0.075 * raise;
-  pickSpan.set(0, 0, 0.302 + 0.059 * raise).applyEuler(angle.set(pitch, yaw, 0, 'XYZ'));
+  const pitch = axe ? -0.22 - 0.83 * raise + 0.486 * impact : -0.46 - 0.481 * raise + 0.43 * impact;
+  const yaw = axe ? -0.085 + 0.466 * raise + 0.21 * impact : -0.32 + 0.082 * impact - 0.35 * raise;
+  pickSpan
+    .set(0, 0, axe ? 0.274 + 0.045 * raise : 0.302 + 0.059 * raise)
+    .applyEuler(angle.set(pitch, yaw, 0, 'XYZ'));
   // Each arm describes a sphere of reachable points for the rear grip.
   shoulderL.sub(pickSpan);
   pickBase.lerpVectors(shoulderR, shoulderL, 0.5);
-  pickBase.x += 0.026;
-  pickBase.y += -0.059 + 0.142 * raise - 0.045 * impact;
+  pickBase.x += axe ? 0.036 + 0.091 * raise : 0.026;
+  pickBase.y += axe ? -0.118 + 0.195 * raise - 0.04 * impact : -0.059 + 0.142 * raise - 0.045 * impact;
   pickBase.z += 0.318 + 0.11 * raise - 0.041 * impact;
   for (let i = 0; i < 3; i++) {
     for (const origin of [shoulderR, shoulderL]) {
@@ -108,9 +110,8 @@ export function skillMotion(hero, t, phase, mode) {
   const wave = sin(a),
     rock = cos(a),
     breath = 0.022 * sin(2.4 * t);
-  const gather = mode === 'woodcutting' || mode === 'mining';
-  const lift = beat(p, gather ? 0.48 : 0.73, gather ? 0.2 : 0.29),
-    hit = beat(p, gather ? 0.68 : 0.99, 0.12);
+  const lift = beat(p, 0.73, 0.29),
+    hit = beat(p, 0.99, 0.12);
   // Positive bend and elbow flexion point forward along local +Z.
   function body(bend, yaw, look, flex, shift = 0, stride = 0) {
     hero.torsoGroup.rotation.set(bend + breath, yaw, -shift * 0.56);
@@ -133,35 +134,33 @@ export function skillMotion(hero, t, phase, mode) {
   }
   switch (mode) {
     case 'woodcutting':
+    case 'mining': {
+      // Open the notch, draw back and drive the full stroke. Let the knees
+      // absorb the blow before the shoulders pull the tool out of the cut.
+      const axe = mode === 'woodcutting';
+      const first = p < 0.39;
+      const q = first ? p / 0.39 : (p - 0.39) / 0.61;
+      const strike = ((first ? 0.285 : 0.68) - (first ? 0 : 0.39)) / (first ? 0.39 : 0.61);
+      const smooth = T.MathUtils.smoothstep;
+      const drop = smooth(q, strike - 0.218, strike);
+      const contact = drop * (1 - smooth(q, strike + 0.033, first ? 1 : 0.84));
+      const spring = beat(q, strike + 0.142, 0.077);
+      const wind = smooth(q, 0, strike - 0.17) * (1 - drop) * (first ? 0.68 : 1) + 0.16 * spring;
+      const twist = (axe ? 0.48 : 0.24) * wind - (axe ? 0.17 : -0.015) * contact;
+      const bend = (axe ? 0.15 : 0.235) - (axe ? 0.27 : 0.44) * wind + (axe ? 0.22 : 0.325) * contact;
+      const crouch = 0.22 + (axe ? 0.21 : 0.28) * contact - 0.11 * wind + 0.044 * spring;
       body(
-        0.16 + 0.24 * hit - 0.1 * lift,
-        0.48 * lift - 0.28 * hit,
-        0.1,
-        0.21 + 0.19 * hit,
-        0.1 * (lift - hit),
+        bend,
+        twist,
+        0.17 - 0.165 * wind,
+        crouch,
+        (axe ? 0.082 : 0.054) * wind - (axe ? 0.041 : 0.026) * contact,
         0.18,
       );
-      right(
-        0.82 + 0.92 * lift - 0.29 * hit,
-        0.49 + 0.32 * lift - 0.39 * hit,
-        0.95 + 0.25 * lift - 0.42 * hit,
-        -0.14 + 0.39 * lift,
-        -0.11 * hit,
-      );
-      left(0.58 + 0.37 * lift, 0.54 - 0.34 * hit, -0.32);
-      break;
-    case 'mining': {
-      const raise = T.MathUtils.smoothstep(p, 0.19, 0.48) * (1 - T.MathUtils.smoothstep(p, 0.48, 0.68));
-      const impact = T.MathUtils.smoothstep(p, 0.48, 0.68) * (1 - T.MathUtils.smoothstep(p, 0.69, 0.96));
-      body(
-        0.235 - 0.36 * raise + 0.325 * impact,
-        0.07 * (raise - impact),
-        0.18 - 0.12 * raise,
-        0.22 + 0.28 * impact - 0.08 * raise,
-        0.026 * (raise - impact),
-        0.17,
-      );
-      mine(hero, raise, impact);
+      hero.headGroup.rotation.y -= 0.16 * twist;
+      hero.headGroup.rotation.x += 0.058 * beat(q, strike + 0.065, 0.054);
+      hero.step.position.z += 0.044 * contact - 0.062 * wind;
+      twoHandSwing(hero, wind, contact, axe);
       break;
     }
     case 'smithing':
@@ -179,10 +178,36 @@ export function skillMotion(hero, t, phase, mode) {
       break;
     }
     case 'fishing': {
-      const reel = beat(p, 0.86, 0.17);
-      body(0.2 - 0.34 * reel, 0.13 * wave, 0.18 - 0.18 * reel, 0.18 + 0.11 * reel, -0.05 * reel, 0.12);
-      right(0.47 + 0.45 * reel, 0.69 + 0.24 * reel + breath, 0.93 - 0.13 * reel, -0.21);
-      left(0.31 + 0.25 * reel, 0.96 + 0.25 * sin(a * 4) * reel, -0.42);
+      const cast = beat(p, 0.114, 0.111),
+        release = beat(p, 0.216, 0.083);
+      const reel = T.MathUtils.smoothstep(p, 0.69, 0.81) * (1 - T.MathUtils.smoothstep(p, 0.9, 1));
+      const tug = beat(p, 0.646, 0.08);
+      body(
+        0.144 - 0.23 * cast + 0.163 * release - 0.258 * reel + 0.087 * tug,
+        0.195 * cast - 0.121 * release + 0.063 * wave,
+        0.202 - 0.18 * reel,
+        0.209 + 0.125 * (release + reel),
+        0.046 * (cast - reel),
+        0.13,
+      );
+      reach(
+        hero,
+        'right',
+        0.29 + 0.14 * cast,
+        1.12 + 0.278 * cast + 0.29 * reel + 0.04 * wave,
+        0.52 - 0.24 * cast + 0.121 * release,
+        -0.082 - 0.76 * cast + 0.27 * release + 0.174 * tug - 0.433 * reel,
+        -0.136 - 0.161 * cast,
+      );
+      const spin = sin(12 * a) * reel;
+      reach(
+        hero,
+        'left',
+        0.01 - 0.24 * reel,
+        1.095 + 0.11 * spin + 0.21 * cast + 0.18 * reel,
+        0.53 + 0.08 * cos(12 * a) * reel,
+        0.395,
+      );
       break;
     }
     case 'firemaking':
@@ -209,8 +234,19 @@ export function skillMotion(hero, t, phase, mode) {
       left(0.72, 0.59 + 0.18 * rock, -0.34);
       break;
     case 'fletching': {
-      const carve = sin(a * 3);
-      body(0.4 - 0.18 * lift, -0.08 * carve, 0.31, 0.24, 0.038 * carve);
+      const inspect = T.MathUtils.smoothstep(p, 0.735, 0.969);
+      const cut = beat(p, 0.25, 0.144) + beat(p, 0.58, 0.155);
+      const draw = sin(6 * PI * p) * (1 - inspect);
+      body(
+        0.192 + 0.171 * cut - 0.164 * inspect,
+        0.151 * draw + 0.164 * inspect,
+        0.168 + 0.083 * cut - 0.144 * inspect,
+        0.159 + 0.162 * cut,
+        0.064 * draw - 0.061 * inspect,
+        0.129 - 0.09 * inspect,
+      );
+      hero.headGroup.rotation.y += 0.113 * draw - 0.274 * inspect;
+      hero.headGroup.rotation.z -= 0.202 * inspect;
       benchPose(hero, mode, p, T.MathUtils.smoothstep(p, 0.75, 0.99));
       break;
     }
@@ -255,18 +291,59 @@ export function skillMotion(hero, t, phase, mode) {
       break;
     }
     case 'farming': {
-      const bend = beat(p, 0.53, 0.35);
-      body(0.18 + 0.73 * bend, 0.17 * wave, 0.17 + 0.26 * bend, 0.16 + 0.86 * bend, 0.08 * wave);
+      const plant = hero.farm?.plant ?? true;
+      const height = plant ? 0 : Math.floor((hero.farm.plotIdx ?? 0) / 2);
+      const { smoothstep: ease } = T.MathUtils;
+      const impact = hero.skillImpact ?? (plant ? 0.58 : 0.5);
+      const load = ease(p, 0.076, impact - 0.078) - ease(p, impact + 0.058, 0.926);
+      const take = ease(p, impact - 0.217, impact) - ease(p, impact + 0.058, 0.834);
+      const press = beat(p, impact, 0.094);
+      const tug = beat(p, impact + 0.156, 0.149);
+      const dip = load * (plant ? 0.812 : 0.737 - 0.237 * height);
+      body(
+        0.093 + dip * 0.474 + 0.029 * press - 0.128 * tug,
+        0.178 * wave + 0.16 * take,
+        0.067 + 0.153 * load - 0.147 * tug,
+        0.139 + 1.165 * dip + 0.05 * press,
+        0.06 * wave + 0.076 * take,
+        0.135 * load,
+      );
+      hero.headGroup.rotation.y += 0.213 * wave;
+      hero.headGroup.rotation.z -= 0.166 * tug;
+      // The trowel parts the soil, turns it over, then pats the seed down.
+      // On harvest, the hands close around the crop at the height of the bed.
+      const offer = plant ? take : ease(p, impact - 0.095, impact + 0.165);
+      if (plant) {
+        reach(
+          hero,
+          'right',
+          0.347 - 0.112 * take + 0.109 * tug,
+          1.139 - 0.343 * load - 0.184 * press + 0.196 * tug,
+          0.34 + 0.045 * take,
+          0.094 + 0.342 * load + 0.162 * press - 0.13 * tug,
+          -0.23 - 0.094 * take,
+          0.589 * tug,
+        );
+      } else {
+        reach(
+          hero,
+          'right',
+          0.437 - 0.272 * take - 0.156 * offer * (1 - take),
+          1.062 + (0.295 * height - 0.563) * take + 0.156 * tug,
+          0.331 + 0.361 * take + 0.146 * offer * (1 - take),
+          0.349 * take,
+          -0.398 * take,
+        );
+      }
       reach(
         hero,
-        'right',
-        0.34,
-        1.1 - 0.55 * bend,
-        0.39 + 0.13 * bend,
-        0.33 + 0.31 * bend,
-        -0.24 + 0.19 * wave,
+        'left',
+        -0.211 + 0.091 * take - 0.048 * offer * (1 - take),
+        1.112 - 0.168 * load + (0.314 * height - 0.518) * take + 0.142 * tug + 0.119 * offer * (1 - take),
+        0.438 + 0.286 * take + 0.103 * tug,
+        -0.173 * take,
+        0.313 * take,
       );
-      reach(hero, 'left', -0.2, 1.16 - 0.75 * bend, 0.43 + 0.21 * bend);
       break;
     }
     default:
@@ -277,19 +354,28 @@ export function skillMotion(hero, t, phase, mode) {
 
 export function benchPose(h, mode, p, lift) {
   if (mode === 'fletching') {
-    const stroke = 6 * PI * p,
-      carve = sin(stroke) * (1 - lift);
-    const reset = Math.max(0, -cos(stroke)) * (1 - lift);
-    reach(h, 'left', -0.23, 0.98 + 0.48 * lift, 0.49);
+    const { smoothstep: ease } = T.MathUtils;
+    const contact = (beat(p, 0.25, 0.137) + beat(p, 0.58, 0.147)) * (1 - lift);
+    const draw = (ease(p, 0.138, 0.299) - ease(p, 0.311, 0.456) + ease(p, 0.473, 0.645)) * (1 - lift);
+    reach(
+      h,
+      'left',
+      -0.23 + 0.036 * contact,
+      0.961 + 0.516 * lift,
+      0.502 - 0.057 * lift,
+      -0.177 * lift,
+      0.26 * lift,
+      -0.17 * lift,
+    );
     reach(
       h,
       'right',
-      0.336 + 0.092 * carve + 0.19 * lift,
-      1.19 + 0.075 * reset,
-      0.38 - 0.08 * lift,
-      0.29 - 0.21 * reset - 0.56 * lift,
-      -0.84 + 0.18 * carve + 1.17 * lift,
-      -0.3,
+      0.283 + 0.213 * draw + 0.246 * lift,
+      1.387 - 0.191 * contact - 0.234 * lift,
+      0.26 + 0.045 * contact + 0.027 * lift,
+      0.149 + 0.103 * contact - 0.455 * lift,
+      -0.467 + 0.031 * draw + 0.751 * lift,
+      -0.127 - 0.221 * contact + 0.092 * draw,
     );
   } else if (mode === 'smithing' || mode === 'crafting' || mode === 'township') {
     const { rise, tap } = swing(mode, p);

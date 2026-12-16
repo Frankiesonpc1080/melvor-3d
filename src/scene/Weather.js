@@ -29,7 +29,7 @@ function surface(x, z) {
 }
 
 export function weather(scene) {
-  const count = 1350;
+  const count = 1950;
   const material = (color, extras = {}) =>
     new T.MeshBasicMaterial({ color, transparent: true, depthWrite: false, ...extras });
   const drops = new T.BufferAttribute(new Float32Array(count * 6), 3).setUsage(T.DynamicDrawUsage);
@@ -77,7 +77,7 @@ export function weather(scene) {
       streaks.material.opacity = rain * (0.47 - 0.15 * night);
       splashes.material.opacity = rain * 0.58;
       splashes.count = 0;
-      const n = Math.ceil(count * (0.4 + 0.6 * rain));
+      const n = Math.ceil(count * (0.36 + 0.48 * rain + 0.16 * (env.storm || 0)));
       // Interleave radii so a light shower still covers the whole island.
       for (let j = 0; j < n; j++) {
         const { x, z, base: height, speed, offset } = seeds[(j * 503) % count];

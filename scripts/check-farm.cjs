@@ -29,6 +29,7 @@ const { chromium } = require('playwright-core');
       game.state.skills.farming = xpForLevel(120);
       for (const crop of FARMING_CROPS) game.state.bank[crop.seedId] = 3;
       sc.syncState(game);
+      sc.update(0.01); // Finish the first render before focusing a plot card.
       ui.setView('farming');
       let impacts = 0;
       game.on('skill_cue', (mode) => {
@@ -58,25 +59,48 @@ const { chromium } = require('playwright-core');
         const draw = sc.renderer.render;
         sc.renderer.render = () => {};
         const start = impacts;
-        let frames = 0;
+        let frames = 0,
+          contacts = 0;
         while (sc.cue && frames++ < 600) {
           const pose = sc.cue,
             i = pose.plotIdx,
             slot = slots[i];
           check(hero.targetPos.distanceTo(slot.stand) < 0.01, 'stand ' + i);
           check(hero.lookTarget.distanceTo(slot.focus) < 0.01, 'face ' + i);
-          sc.update(0.08);
+          const wasApplied = pose.applied;
+          sc.update(0.04);
           if (pose !== sc.cue) continue;
           if (!pose.applied) {
             check(pose.plant ? !slot.cropId : slot.ready, 'premature bed change ' + i);
           } else {
             check(!hero.isMoving && hero.root.position.distanceTo(slot.stand) < 0.17, 'arrival ' + i);
             check(Math.sin(hero.root.rotation.y) * Math.sign(slot.focus.x + 22) > 0.95, 'direction ' + i);
+            if (!wasApplied) {
+              const v = hero.root.position.clone();
+              if (pose.plant) {
+                const tip = hero.root.worldToLocal(hero.handItemGroup.localToWorld(v.set(0, 0, 0.63)));
+                check(
+                  tip.distanceTo(v.clone().set(0, 0.26, 0.86)) < 0.21,
+                  'trowel contact ' + i + JSON.stringify(tip),
+                );
+              } else {
+                const [a, b] = [hero.leftWrist, hero.rightWrist].map((w) =>
+                  hero.root.worldToLocal(w.getWorldPosition(v.clone())),
+                );
+                const crop = v.set(0, 0.51 + 0.32 * Math.floor(i / 2), 0.86);
+                check(
+                  a.x < 0 && b.x > 0 && a.clone().lerp(b, 0.5).distanceTo(crop) < 0.25,
+                  'harvest grip ' + i + JSON.stringify([a, b]),
+                );
+              }
+              contacts++;
+            }
             if (pose.elapsed / pose.duration > 0.82) {
               check(pose.plant ? slot.sprouts.visible : !slot.cropId, 'contact ' + i);
             }
           }
         }
+        check(contacts === expected, 'all crop contacts');
         sc.renderer.render = draw;
         check(!sc.cue && !sc.pendingPoses.length && impacts - start === expected, 'pose queue');
       }

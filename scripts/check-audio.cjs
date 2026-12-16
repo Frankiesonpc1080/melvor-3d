@@ -56,6 +56,48 @@ const assert = require('node:assert/strict');
     assert.ok(await page.evaluate(() => sound.muted && sound.levels.music === 37 && !sound.ctx));
     await page.evaluate(() => document.querySelector('#btn-sound').click());
     await page.waitForFunction(() => sound.ctx?.state === 'running');
+    const weather = await page.evaluate(async () => {
+      const { ambience } = await import('./src/audio/Ambience.js');
+      const ctx = sound.ctx,
+        meter = ctx.createAnalyser(),
+        quiet = ctx.createGain();
+      quiet.gain.value = 0;
+      meter.connect(quiet).connect(ctx.destination);
+      const play = ambience(ctx, meter);
+      const env = { storm: 1, rain: 1, thunder: 0, strikeAge: 0 };
+      play(env, 'overview');
+      // Count one layered roll per strike, never one per audio tick.
+      const source = ctx.createBufferSource.bind(ctx);
+      let starts = 0;
+      try {
+        ctx.createBufferSource = () => {
+          starts++;
+          return source();
+        };
+        env.thunder = 1;
+        play(env, 'overview');
+        const voices = starts;
+        play(env, 'overview');
+        if (voices < 2 || starts !== voices) throw Error('Thunder replay');
+        env.weatherAction = 'fire';
+        env.weatherPhase = 1;
+        play(env, 'overview');
+        if (starts === voices) throw Error('Dry bucket');
+      } finally {
+        delete ctx.createBufferSource;
+      }
+      const samples = new Float32Array(meter.fftSize);
+      let peak = 0;
+      for (let i = 0; i < 12; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 42));
+        meter.getFloatTimeDomainData(samples);
+        for (const s of samples) peak = Math.max(peak, Math.abs(s));
+      }
+      play({ snow: 1 }, 'overview');
+      quiet.disconnect();
+      return peak;
+    });
+    assert.ok(weather > 0.001 && weather < 1, 'storm peak ' + weather);
     const cues = await page.evaluate(async () => {
       const { effects } = await import('./src/audio/Effects.js');
       const { SKILLS_META } = await import('./src/data/gameData.js');
@@ -131,7 +173,7 @@ const assert = require('node:assert/strict');
     });
     console.log(encounter);
     assert.deepEqual(errors, []);
-    console.log({ cues, peaks, muteAndRestore: true });
+    console.log({ cues, peaks, weather, muteAndRestore: true });
   } finally {
     await browser.close();
   }

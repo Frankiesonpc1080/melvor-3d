@@ -31,24 +31,7 @@ import {
   TREES,
 } from '../data/gameData.js';
 import { openGallery } from './Gallery.js';
-import { itemIconHtml, monsterIcon, svgIcon } from './IconRenderer.js';
-
-const tradeArt = [
-  'woodcutting', 'mining', 'fishing', 'farming',
-  'thieving', 'combat', 'township', 'astrology',
-  'firemaking', 'cooking', 'smithing', 'fletching',
-  'crafting', 'runecrafting', 'herblore', 'summoning',
-  'overview', 'quests', 'village', 'multiplayer',
-  'equipment', 'attack', 'strength', 'defence',
-  'hitpoints', 'ranged', 'magic', 'prayer',
-  'slayer', 'agility', 'bank', 'shop',
-];
-
-function tradeIcon(id, fallback) {
-  const slot = tradeArt.indexOf(id);
-  if (slot < 0) return fallback;
-  return `<span aria-hidden="true" class="trade-icon${slot >= 16 ? ' guide-icon' : ''}" style="background-position:${slot % 4 * 100 / 3}% ${Math.floor((slot % 16) / 4) * 100 / 3}%"></span>`;
-}
+import { itemIconHtml, monsterIcon, svgIcon, tradeIcon } from './IconRenderer.js';
 
 export class UIManager {
   constructor(game, sceneCtrl, sound, mp = null, auth = null, hooks = {}) {
@@ -108,15 +91,13 @@ export class UIManager {
     this.regPassEl = document.getElementById('reg-password');
     this.regPass2El = document.getElementById('reg-password2');
 
+    this.navFilter = document.getElementById('nav-filter');
     this.injectChromeIcons();
     this.bindStaticEvents();
     this.renderAll();
   }
 
   injectChromeIcons() {
-    document.getElementById('brand-emblem').innerHTML = svgIcon('sword', '#fffbeb', 18);
-    const wEmblem = document.getElementById('welcome-emblem');
-    if (wEmblem) wEmblem.innerHTML = svgIcon('sword', '#fffbeb', 22);
     document.getElementById('ico-gp').innerHTML = svgIcon('coin', '#fbbf24', 14);
     document.getElementById('ico-ttl').innerHTML = svgIcon('star', '#38bdf8', 14);
     document.getElementById('ico-sc').innerHTML = svgIcon('slayerCoin', '#22c55e', 14);
@@ -168,6 +149,9 @@ export class UIManager {
 
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
     document.getElementById('btn-logout').addEventListener('click', () => {
+      toggleMenu(false);
+      this.navFilter.value = '';
+      this.filterNav();
       if (this.hooks.onLogout) this.hooks.onLogout();
     });
     document.getElementById('btn-reset-account').addEventListener('click', () => this.openResetConfirmModal());
@@ -188,9 +172,7 @@ export class UIManager {
       const card = e.target.closest('[data-diff]');
       if (!card) return;
       this.welcomeDiff = card.dataset.diff;
-      document.querySelectorAll('#welcome-diff-grid .diff-card').forEach((el) => {
-        el.classList.toggle('selected', el.dataset.diff === this.welcomeDiff);
-      });
+      this.syncPaceButtons();
     });
 
     this.authLoginFormEl.addEventListener('submit', (e) => {
@@ -211,10 +193,26 @@ export class UIManager {
       }
     });
 
+    this.navFilter.addEventListener('input', () => this.filterNav());
+    this.navFilter.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && this.navFilter.value.trim()) {
+        this.navEl.querySelector('[data-nav]:not([hidden])')?.click();
+      }
+      if (e.key === 'Escape' && this.navFilter.value) {
+        e.stopPropagation();
+        this.navFilter.value = '';
+        this.filterNav();
+      }
+    });
     this.navEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-nav]');
       if (!btn) return;
       const navId = btn.dataset.nav;
+      if (this.navFilter.value) {
+        this.navFilter.value = '';
+        this.filterNav();
+        this.navFilter.blur();
+      }
       this.panelSearch = '';
       toggleMenu(false);
       if (navId === 'quests') {
@@ -396,12 +394,14 @@ export class UIManager {
 
     this.panelBodyEl.addEventListener('input', (e) => {
       if (e.target.id === 'panel-search-input') {
+        const cursor = e.target.selectionStart;
         this.panelSearch = e.target.value;
         this.renderPanel();
+        this.panelBodyEl.scrollTop = 0;
         const inp = document.getElementById('panel-search-input');
         if (inp) {
           inp.focus();
-          inp.setSelectionRange(inp.value.length, inp.value.length);
+          inp.setSelectionRange(cursor, cursor);
         }
       }
     });
@@ -423,6 +423,8 @@ export class UIManager {
     flyCamera ??= !this.sceneCtrl.following || !SKILLS_META[viewId] || viewId === 'township';
     if (this.currentView !== viewId) {
       this.sound.play('open');
+      this.panelBodyEl.scrollTop = 0;
+      this.panelSearch = '';
       this.sceneCtrl.chat?.visit(viewId);
     }
     this.currentView = viewId;
@@ -473,6 +475,18 @@ export class UIManager {
     this.updateLiveBars();
   }
 
+  filterNav() {
+    const query = this.navFilter.value.trim().toLowerCase();
+    this.navEl.classList.toggle('searching', !!query);
+    let matches = 0;
+    for (const button of this.navEl.querySelectorAll('[data-nav]')) {
+      const label = button.querySelector('.nav-label').textContent;
+      button.hidden = !(label + ' ' + button.dataset.nav).toLowerCase().includes(query);
+      if (!button.hidden) matches++;
+    }
+    document.getElementById('nav-empty').hidden = !!matches;
+  }
+
   renderNav() {
     const act = this.game.state.activeActivity;
     const isCombat = act?.type === 'combat';
@@ -501,7 +515,7 @@ export class UIManager {
         pct = p.pct;
       }
       return `
-        <button class="nav-item ${sel}" data-nav="${id}">
+        <button class="nav-item ${sel}" data-nav="${id}" ${sel ? 'aria-current="page"' : ''}>
           <div class="nav-item-top">
             <span class="nav-icon">${tradeIcon(id, svgIcon(iconKey, color, 15))}</span>
             <span class="nav-label">${label}</span>
@@ -522,10 +536,12 @@ export class UIManager {
 
     const canAdmin = this.game.isAdminAuthorized();
     this.navEl.innerHTML = `
-      ${item('overview', 'island', '#22c55e', 'Island Overview')}
-      ${item('quests', 'star', '#ffd773', 'Active Quests', null, String(active + ready))}
-      ${item('village', 'heart', '#f08d80', 'Villagers', null, ready ? ready + ' ready' : active ? active + ' active' : 'Quests')}
-      ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} On`)}
+      <div class="nav-quick">
+        ${item('overview', 'island', '#22c55e', 'Island guide')}
+        ${item('quests', 'star', '#ffd773', 'Active Quests', null, String(active + ready))}
+        ${item('village', 'heart', '#f08d80', 'Villagers', null, ready ? ready + ' ready' : active ? active + ' active' : 'Quests')}
+        ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} online`)}
+      </div>
       ${canAdmin && this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}
       <div class="nav-section-label">Combat</div>
       ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
@@ -561,6 +577,7 @@ export class UIManager {
       ${item('bank', 'bank', '#fbbf24', 'Bank', null, bankCount)}
       ${item('shop', 'shop', '#f59e0b', 'Shop')}
     `;
+    if (this.navFilter.value) this.filterNav();
   }
 
   renderSkillHeader(skillId, subtitle, hasPool = true) {
@@ -580,12 +597,12 @@ export class UIManager {
         <span>${milestones[tier] ? 'Next upgrade · Lv ' + milestones[tier] : 'Fully upgraded'}</span>
       </div>` : ''}
       <div class="skill-xp-wrap">
-        <div class="skill-xp-labels"><span>XP: ${p.xp.toLocaleString()}</span><span>Next: ${p.nextXp.toLocaleString()}</span></div>
+        <div class="skill-xp-labels"><span>${p.xp.toLocaleString()} XP</span><span>${p.level < 120 ? `Next level at ${p.nextXp.toLocaleString()}` : 'Level cap'}</span></div>
         <div class="xp-track"><div class="xp-fill" style="width:${p.pct.toFixed(1)}%"></div></div>
       </div>
       ${pool ? `
         <div class="skill-xp-wrap">
-          <div class="skill-xp-labels"><span>Mastery Pool (${pool.pct.toFixed(1)}%)</span><span>${pool.pool.toLocaleString()} / ${pool.cap.toLocaleString()}</span></div>
+          <div class="skill-xp-labels"><span>Mastery pool · ${pool.pct.toFixed(1)}%</span><span>${pool.pool.toLocaleString()} / ${pool.cap.toLocaleString()}</span></div>
           <div class="xp-track"><div class="pool-fill" style="width:${pool.pct.toFixed(1)}%"></div></div>
           <div class="pool-markers">
             <span class="${pool.c10 ? 'lit' : ''}">10% M.XP</span>
@@ -609,7 +626,7 @@ export class UIManager {
   }
 
   searchBoxHtml(placeholder = 'Search...') {
-    return `<input id="panel-search-input" class="search-input" type="text" placeholder="${placeholder}" value="${this.panelSearch}" />`;
+    return `<input id="panel-search-input" class="search-input" type="search" aria-label="${this.esc(placeholder)}" placeholder="${this.esc(placeholder)}" value="${this.esc(this.panelSearch)}" />`;
   }
 
   matchesSearch(text) {
@@ -654,42 +671,38 @@ export class UIManager {
   renderOverview() {
     const cStats = this.game.getCombatStats();
     const maxHp = this.game.getPlayerMaxHp();
-    this.renderPlainHeader('Island guide', 'island', '#22c55e', 'Choose a destination or select a spot on the map.', `TTL ${this.game.getTotalLevel()}`);
+    this.renderPlainHeader('Island guide', 'island', '#22c55e', 'Pick a destination to visit or explore on foot.', `Total Lv ${this.game.getTotalLevel()}`);
 
-    const quick = [
-      { id: 'woodcutting', name: 'Woodcutting', desc: `${TREES.length} trees` },
-      { id: 'mining',      name: 'Mining',      desc: `${MINING_ORES.length} rocks and gems` },
-      { id: 'fishing',     name: 'Fishing',     desc: `${FISH_LIST.length} fish` },
-      { id: 'farming',     name: 'Farming',     desc: '6 garden plots' },
-      { id: 'thieving',    name: 'Thieving',    desc: `${THIEVING_NPCS.length} targets` },
-      { id: 'combat',      name: 'Combat',      desc: `${COMBAT_AREAS.length} areas, ${DUNGEONS.length} dungeons` },
-      { id: 'township',    name: 'Township',    desc: 'Village buildings' },
-      { id: 'astrology',   name: 'Astrology',   desc: `${ASTROLOGY_CONSTELLATIONS.length} constellations` },
+    const groups = [
+      ['Explore the isle', ['woodcutting', 'mining', 'fishing', 'farming', 'thieving', 'combat', 'township', 'astrology']],
+      ['Around the village', ['agility', 'prayer']],
+      ['At the workshops', ['firemaking', 'cooking', 'smithing', 'crafting', 'fletching', 'herblore', 'runecrafting', 'summoning']],
     ];
+    const stats = [
+      ['Health', `${this.game.state.playerHp}/${maxHp}`],
+      ['Combat', `Lv ${cStats.combatLevel}`],
+      ['Max hit', cStats.maxHit],
+      ['Protection', Math.round(cStats.damageReduction * 100) + '%'],
+      ['Kills', this.game.state.stats.totalKills],
+      ['Dungeons', this.game.state.stats.totalDungeons],
+    ];
+    const destination = (id, featured) => {
+      const level = id === 'combat' ? cStats.combatLevel : this.game.getSkillLevel(id);
+      return `<button type="button" class="${featured ? 'destination' : 'profession-link'}" data-action="goto" data-id="${id}">
+        ${tradeIcon(id)}
+        <strong>${SKILLS_META[id]?.name || 'Combat'}</strong>
+        <small>Lv ${level}</small>
+      </button>`;
+    };
 
     this.panelBodyEl.innerHTML = `
-      <div class="stat-summary">
-        <div class="stat-row"><span>Hitpoints</span><strong>${this.game.state.playerHp} / ${maxHp}</strong></div>
-        <div class="stat-row"><span>Combat Lv</span><strong>${cStats.combatLevel}</strong></div>
-        <div class="stat-row"><span>Max Hit</span><strong>${cStats.maxHit}</strong></div>
-        <div class="stat-row"><span>Damage Red.</span><strong>${Math.round(cStats.damageReduction * 100)}%</strong></div>
-        <div class="stat-row"><span>Kills</span><strong>${this.game.state.stats.totalKills}</strong></div>
-        <div class="stat-row"><span>Dungeons</span><strong>${this.game.state.stats.totalDungeons}</strong></div>
+      <div class="island-stats">
+        ${stats.map(([name, value]) => `<div><strong>${value}</strong>${name}</div>`).join('')}
       </div>
-      <h3 class="atlas-title">Explore the isle</h3>
-      <div class="atlas">
-        ${quick.map(q => {
-          const level = q.id === 'combat' ? cStats.combatLevel : this.game.getSkillLevel(q.id);
-          return `
-            <button type="button" class="destination" data-action="goto" data-id="${q.id}">
-              ${tradeIcon(q.id)}
-              <span class="destination-copy"><strong>${q.name}</strong><small>${q.desc}</small></span>
-              <span class="destination-level">Lv ${level}</span>
-              <span class="destination-arrow" aria-hidden="true">›</span>
-            </button>
-          `;
-        }).join('')}
-      </div>
+      ${groups.map(([title, ids], index) => `
+        <h3 class="atlas-title">${title}</h3>
+        <div class="atlas">${ids.map(id => destination(id, index === 0)).join('')}</div>
+      `).join('')}
     `;
   }
 
@@ -779,7 +792,7 @@ export class UIManager {
 
     this.panelBodyEl.innerHTML = `
       <div class="action-card">
-        <div class="card-meta">Your Nametag (visible above your 3D character)</div>
+        <div class="card-meta">Name above your character</div>
         <div class="mp-row">
           <input id="mp-name-input" class="search-input" type="text" maxlength="16" value="${this.esc(this.mp.name)}" placeholder="Display Name" />
           <button class="btn btn-primary btn-sm" data-action="mp-set-name">Update</button>
@@ -982,7 +995,7 @@ export class UIManager {
   renderMining() {
     const pickTier = this.game.state.upgrades.pickaxeTier;
     const pickName = pickTier > 0 ? SHOP_UPGRADES.pickaxes[pickTier - 1].name : 'Bronze Pickaxe';
-    this.renderSkillHeader('mining', `Using ${pickName} • Rocks deplete & respawn in 3D`);
+    this.renderSkillHeader('mining', `${pickName} equipped · Veins replenish after mining.`);
     const minLvl = this.game.getSkillLevel('mining');
     const act = this.game.state.activeActivity;
 
@@ -1023,7 +1036,7 @@ export class UIManager {
   }
 
   renderFishing() {
-    this.renderSkillHeader('fishing', `${FISH_LIST.length} Wiki Fish • Skeleton Fish grants Prayer Points!`);
+    this.renderSkillHeader('fishing', `${FISH_LIST.length} catches · Skeleton fish grant Prayer Points.`);
     const lvl = this.game.getSkillLevel('fishing');
     const act = this.game.state.activeActivity;
 
@@ -1060,7 +1073,7 @@ export class UIManager {
 
   renderFiremaking() {
     const bon = this.game.state.bonfire;
-    this.renderSkillHeader('firemaking', bon ? `Bonfire Active: +${Math.round(bon.bonus * 100)}% XP (${Math.ceil(bon.remaining)}s)` : 'Burn logs for Firemaking XP & Coal Ore, or light a Bonfire!');
+    this.renderSkillHeader('firemaking', bon ? `Bonfire Active: +${Math.round(bon.bonus * 100)}% XP (${Math.ceil(bon.remaining)}s)` : 'Burn logs for coal or light a bonfire for bonus XP.');
     const lvl = this.game.getSkillLevel('firemaking');
     const act = this.game.state.activeActivity;
 
@@ -1095,8 +1108,18 @@ export class UIManager {
     `;
   }
 
+  recipeMaterials(ingredients) {
+    const parts = Object.entries(ingredients || {}).map(([id, need]) => {
+      const have = this.game.state.bank[id] || 0;
+      return `<span class="ingredient ${have < need ? 'missing' : ''}" title="${have} in bank, ${need} needed">
+        ${itemIconHtml(ITEMS[id], 18)} ${ITEMS[id]?.name || id} <b>${have.toLocaleString()}/${need}</b>
+      </span>`;
+    });
+    return `<div class="card-stats">${parts.join('') || 'No materials'}</div>`;
+  }
+
   renderCooking() {
-    this.renderSkillHeader('cooking', `${COOKING_RECIPES.length} Wiki Recipes • High-healing Combat Food`);
+    this.renderSkillHeader('cooking', `${COOKING_RECIPES.length} recipes · Prepare a meal to restore health.`);
     const lvl = this.game.getSkillLevel('cooking');
     const act = this.game.state.activeActivity;
 
@@ -1110,7 +1133,6 @@ export class UIManager {
           const dur = this.game.getActionDuration('cooking', r.id);
           const owned = this.game.state.bank[r.itemId] || 0;
           const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
-          const ingText = Object.entries(r.ingredients).map(([id, q]) => `${this.game.state.bank[id] || 0}/${q} ${ITEMS[id]?.name || id}`).join(', ');
           return `
             <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
               <div class="card-top">
@@ -1121,7 +1143,7 @@ export class UIManager {
                 </div>
                 <span class="badge">Owned: ${owned}</span>
               </div>
-              <div class="card-meta">Ingredients: ${ingText}</div>
+              ${this.recipeMaterials(r.ingredients)}
               <div class="progress-track"><div class="progress-fill" data-bar-id="cooking:${r.id}" style="width:${pct.toFixed(1)}%"></div></div>
               <div class="card-footer">
                 <button class="btn btn-sm" data-action="pool-up" data-skill="cooking" data-id="${r.id}">+Mastery</button>
@@ -1135,18 +1157,10 @@ export class UIManager {
   }
 
   renderArtisanView(skillId, recipes, subtitle) {
-    this.renderSkillHeader(skillId, `${subtitle} (${recipes.length} Wiki Recipes)`);
+    this.renderSkillHeader(skillId, `${subtitle} ${recipes.length} recipes`);
     const lvl = this.game.getSkillLevel(skillId);
     const act = this.game.state.activeActivity;
     const filtered = recipes.filter((r) => this.matchesSearch(r.name));
-
-    const ingHtml = (ing) =>
-      Object.entries(ing || {})
-        .map(([id, need]) => {
-          const have = this.game.state.bank[id] || 0;
-          return `<span style="color:${have >= need ? '#86efac' : '#fca5a5'}">${have}/${need} ${ITEMS[id]?.name || id}</span>`;
-        })
-        .join(' • ');
 
     this.panelBodyEl.innerHTML = `
       ${this.searchBoxHtml(`Search ${SKILLS_META[skillId].name} recipes...`)}
@@ -1168,7 +1182,7 @@ export class UIManager {
                 </div>
                 <span class="badge">Owned: ${owned}</span>
               </div>
-              <div class="card-stats">${ingHtml(r.ingredients) || 'No materials'}</div>
+              ${this.recipeMaterials(r.ingredients)}
               <div class="progress-track"><div class="progress-fill" data-bar-id="${skillId}:${r.id}" style="width:${pct.toFixed(1)}%"></div></div>
               <div class="card-footer">
                 <button class="btn btn-sm" data-action="pool-up" data-skill="${skillId}" data-id="${r.id}">+Mastery</button>
@@ -1182,7 +1196,7 @@ export class UIManager {
   }
 
   renderSummoning() {
-    this.renderSkillHeader('summoning', 'Discover Marks while training skills, then craft Summoning Tablets!');
+    this.renderSkillHeader('summoning', 'Find marks as you train and craft tablets for your familiars.');
     const lvl = this.game.getSkillLevel('summoning');
     const act = this.game.state.activeActivity;
 
@@ -1194,7 +1208,6 @@ export class UIManager {
         const isActive = act?.type === 'summoning' && act.recipeId === f.id;
         const owned = this.game.state.bank[f.itemId] || 0;
         const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
-        const ing = Object.entries(f.ingredients).map(([id, q]) => `${this.game.state.bank[id] || 0}/${q} ${ITEMS[id]?.name || id}`).join(', ');
         return `
           <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
             <div class="card-top">
@@ -1205,7 +1218,7 @@ export class UIManager {
               </div>
               <span class="badge">Tablets: ${owned}</span>
             </div>
-            <div class="card-meta">${ing}</div>
+            ${this.recipeMaterials(f.ingredients)}
             <div class="progress-track"><div class="progress-fill" data-bar-id="summoning:${f.id}" style="width:${pct.toFixed(1)}%"></div></div>
             <div class="card-footer">
               ${owned > 0 ? `<button class="btn btn-emerald btn-sm" data-action="familiar" data-id="${f.itemId}">Equip Familiar</button>` : '<span></span>'}
@@ -1218,7 +1231,7 @@ export class UIManager {
   }
 
   renderThieving() {
-    this.renderSkillHeader('thieving', `${THIEVING_NPCS.length} targets across Melvor • Pickpocket for GP & unique loot!`);
+    this.renderSkillHeader('thieving', `${THIEVING_NPCS.length} targets · Pick pockets for coins and rare finds.`);
     const lvl = this.game.getSkillLevel('thieving');
     const act = this.game.state.activeActivity;
 
@@ -1260,7 +1273,7 @@ export class UIManager {
   }
 
   renderFarming() {
-    this.renderSkillHeader('farming', '6 Live 3D Plots grow passively while you train any skill!');
+    this.renderSkillHeader('farming', 'Your six plots keep growing while you train other skills.');
     const lvl = this.game.getSkillLevel('farming');
     const poses = [this.sceneCtrl.cue, ...(this.sceneCtrl.pendingPoses || [])];
 
@@ -1302,7 +1315,7 @@ export class UIManager {
 
   renderAgility() {
     const agi = this.game.getAgilityBonuses();
-    this.renderSkillHeader('agility', `Course Bonuses: +${Math.round(agi.gpMult * 100)}% GP, -${Math.round(agi.speedMult * 100)}% Interval`);
+    this.renderSkillHeader('agility', `Course bonus · +${Math.round(agi.gpMult * 100)}% GP, −${Math.round(agi.speedMult * 100)}% interval`);
     const lvl = this.game.getSkillLevel('agility');
     const act = this.game.state.activeActivity;
     const isRunning = act?.type === 'agility';
@@ -1352,7 +1365,7 @@ export class UIManager {
   }
 
   renderAstrology() {
-    this.renderSkillHeader('astrology', `Stardust: ${this.game.state.stardust} • Golden Stardust: ${this.game.state.goldenStardust}`);
+    this.renderSkillHeader('astrology', `${this.game.state.stardust.toLocaleString()} Stardust · ${this.game.state.goldenStardust.toLocaleString()} Golden Stardust`);
     const lvl = this.game.getSkillLevel('astrology');
     const act = this.game.state.activeActivity;
 
@@ -1443,7 +1456,7 @@ export class UIManager {
   }
 
   renderPrayerView() {
-    this.renderSkillHeader('prayer', `Prayer Points: ${this.game.state.prayerPoints} • Active Prayers: ${this.game.state.activePrayers.length}/2`, false);
+    this.renderSkillHeader('prayer', `${this.game.state.prayerPoints.toLocaleString()} Prayer Points · ${this.game.state.activePrayers.length}/2 prayers active`, false);
     const lvl = this.game.getSkillLevel('prayer');
 
     this.panelBodyEl.innerHTML = `
@@ -1858,8 +1871,8 @@ export class UIManager {
         this.pillIconEl.innerHTML = tradeIcon('overview');
         this.pillIconEl.dataset.icon = 'overview';
       }
-      this.pillTitleEl.textContent = 'Idle on Melvor Isle';
-      this.pillSubEl.textContent = 'Click a skill or 3D zone to begin';
+      this.pillTitleEl.textContent = 'Melvor Isle';
+      this.pillSubEl.textContent = 'Choose a skill or explore the village';
       this.pillBarEl.style.width = '0%';
       this.pillMetaEl.textContent = 'Ready';
       this.pillStopBtn.classList.add('hidden');
@@ -1969,15 +1982,27 @@ export class UIManager {
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
   }
 
+  syncPaceButtons() {
+    document.querySelectorAll('#welcome-diff-grid .diff-card').forEach((el) => {
+      const selected = el.dataset.diff === this.welcomeDiff;
+      el.classList.toggle('selected', selected);
+      el.setAttribute('aria-pressed', String(selected));
+    });
+  }
+
   setAuthTab(tab) {
     const isLogin = tab === 'login';
     this.authOverlayEl.querySelector('.welcome-title').textContent = isLogin ? 'Welcome back' : 'Welcome to the isle';
+    this.authTabLoginEl.setAttribute('aria-pressed', String(isLogin));
+    this.authTabRegEl.setAttribute('aria-pressed', String(!isLogin));
     this.authTabLoginEl.classList.toggle('active', isLogin);
     this.authTabRegEl.classList.toggle('active', !isLogin);
     this.authLoginFormEl.classList.toggle('hidden', !isLogin);
     this.authRegFormEl.classList.toggle('hidden', isLogin);
     this.authErrorEl.classList.add('hidden');
-    setTimeout(() => (isLogin ? this.loginUserEl : this.regUserEl).focus(), 40);
+    if (matchMedia('(pointer: fine)').matches) {
+      (isLogin ? this.loginUserEl : this.regUserEl).focus({ preventScroll: true });
+    }
   }
 
   showAuthScreen(defaultTab = 'login') {
@@ -1985,10 +2010,9 @@ export class UIManager {
     this.loginPassEl.value = '';
     this.regPassEl.value = '';
     this.regPass2El.value = '';
-    document.querySelectorAll('#welcome-diff-grid .diff-card').forEach((el) => {
-      el.classList.toggle('selected', el.dataset.diff === this.welcomeDiff);
-    });
+    this.syncPaceButtons();
     this.authOverlayEl.classList.remove('hidden');
+    this.authOverlayEl.scrollTop = 0;
     this.setAuthTab(defaultTab);
   }
 
@@ -2092,17 +2116,24 @@ export class UIManager {
           </label>`).join('')}
         <label class="voice-option"><input type="checkbox" id="read-lines" ${this.sound.readAloud?'checked':''}>Read dialogue aloud when a local English voice is available</label>
       </section>
-      <div class="card-meta">Change XP Rate anytime:</div>
+      <h3 class="atlas-title">Training pace</h3>
       <div class="combat-controls-row" id="settings-diff-row">
         ${Object.values(DIFFICULTY_MODES).map((d) => `
           <button type="button" class="style-pill ${curDiff === d.id ? 'active' : ''}" data-set-diff="${d.id}">${d.name} (${d.xpMult}×)</button>
         `).join('')}
       </div>
-      <div class="card-meta">Auto-saves every 15s to browser storage.</div>
-      <textarea id="save-json-area" class="modal-textarea">${saveJson}</textarea>
+      <details class="save-tools">
+        <summary>Back up or restore a save</summary>
+        <p class="card-meta">Copy this save somewhere safe. To restore an earlier save, paste it here and choose Import.</p>
+        <textarea id="save-json-area" aria-label="Save data" class="modal-textarea" spellcheck="false">${this.esc(saveJson)}</textarea>
+        <div class="modal-actions">
+          <button id="btn-copy-save" class="btn btn-primary">Copy save</button>
+          <button id="btn-import-save" class="btn btn-emerald">Import</button>
+        </div>
+      </details>
+      <div class="card-meta">Your progress saves in this browser every 15 seconds.</div>
       <div class="modal-actions">
         <button id="btn-reset-save" class="btn btn-reset-account" style="width:auto;padding:7px 14px">Reset Account</button>
-        <button id="btn-import-save" class="btn btn-emerald">Import JSON</button>
         <button id="modal-close-btn" class="btn btn-primary">Close</button>
       </div>
     `;
@@ -2130,6 +2161,16 @@ export class UIManager {
       this.openSettingsModal();
     });
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
+    document.getElementById('btn-copy-save').onclick = async () => {
+      const field = document.getElementById('save-json-area');
+      field.select();
+      try {
+        await navigator.clipboard.writeText(field.value);
+        this.showToast('Save copied.', 'info');
+      } catch {
+        this.showToast('Copy the selected save using your device’s Copy command.', 'info');
+      }
+    };
     document.getElementById('btn-import-save').addEventListener('click', () => {
       try {
         this.game.importSave(document.getElementById('save-json-area').value.trim());

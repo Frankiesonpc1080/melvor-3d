@@ -3,15 +3,14 @@ import { tastes, giftPoints } from '../data/VillageGifts.js';
 import { perks } from '../data/VillagePerks.js';
 import { stories } from '../data/VillageStories.js';
 import { ITEMS, SKILLS_META } from '../data/gameData.js';
-import { itemIconHtml, svgIcon } from './IconRenderer.js';
+import { itemIconHtml, tradeIcon } from './IconRenderer.js';
 
 const milestones = [0, 20, 60];
 const states = { new: 'Quest available', active: 'In progress', ready: 'Claim reward', claimed: 'Completed' };
 const location = (id) =>
   SKILLS_META[id]?.name ?? { combat: 'Combat Arena', shop: 'Market Shop', bank: 'Island Bank' }[id] ?? id;
 function emblem(id) {
-  const meta = SKILLS_META[id];
-  return `<span class="vj-icon">${svgIcon(meta?.iconKey ?? (id === 'combat' ? 'sword' : id), meta?.color ?? '#ffdc88', 22)}</span>`;
+  return `<span class="vj-icon">${tradeIcon(id)}</span>`;
 }
 function friendship(points) {
   const rank = points === 100 ? 'Best friends' : points >= 60 ? 'Friends' : points >= 20 ? 'Familiar' : 'New';

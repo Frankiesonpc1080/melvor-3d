@@ -27,6 +27,8 @@ export function ambience(ctx, bus) {
   const wind = layer(0.71, -0.18, 1.2),
     surf = layer(0.94, 0.33, 0.67);
   const shower = layer(1.15, -0.35, 0.72),
+    roof = layer(0.82, 0.46, 1.05),
+    flurry = layer(0.59, -0.48, 2.26),
     leaves = layer(1.03, 0.47, 0.82);
 
   function call(at, duration, low, peak, end, level, pan, wave = 'sine') {
@@ -49,6 +51,78 @@ export function ambience(ctx, bus) {
       gain.disconnect();
       stereo.disconnect();
     };
+  }
+
+  // A short band of noise with its own attack, falling pitch and stereo drift.
+  // Thunder, gutter splashes and broom bristles all use the shared noise buffer.
+  function wash(at, length, high, low, peak, pan, attack = 0.018) {
+    const src = ctx.createBufferSource(),
+      eq = ctx.createBiquadFilter();
+    const volume = ctx.createGain(),
+      stereo = ctx.createStereoPanner();
+    src.buffer = noise;
+    eq.type = 'bandpass';
+    eq.Q.value = 0.72;
+    eq.frequency.setValueAtTime(high, at);
+    eq.frequency.exponentialRampToValueAtTime(low, at + length);
+    volume.gain.setValueAtTime(0, at);
+    volume.gain.linearRampToValueAtTime(peak, at + attack);
+    volume.gain.exponentialRampToValueAtTime(0.00001, at + length);
+    stereo.pan.setValueAtTime(pan, at);
+    stereo.pan.linearRampToValueAtTime(-pan, at + length);
+    src.connect(eq).connect(volume).connect(stereo).connect(bus);
+    src.start(at, random(0, 5 - length), length);
+  }
+  let lastBolt = 0,
+    nextChime = 0,
+    doused = false,
+    lastStroke = -1;
+  function weather(t, env, shelter) {
+    const distance = env.weatherDistance || 0;
+    const near = shelter / (1 + distance * 0.074);
+    if (env.thunder && env.thunder !== lastBolt) {
+      lastBolt = env.thunder;
+      if (env.storm > 0.2 && (env.strikeAge ?? 0) < 0.66) {
+        const at = t + Math.min(0.69, 0.13 + 0.018 * distance);
+        const pan = random(-0.56, 0.56);
+        const strength = 0.54 + 0.46 * near;
+        // First crack, then overlapping low rolls receding in opposite directions.
+        wash(at, 0.57, 1950, 148, 0.16 * strength, pan, 0.012);
+        wash(at + 0.047, 2.95, 221, 54, 0.59 * strength, pan, 0.073);
+        wash(at + 0.31, 3.84, 146, 42, 0.51 * strength, -pan, 0.21);
+        wash(at + 0.84, 3.18, 193, 61, 0.27 * strength, pan, 0.13);
+      }
+    }
+    const phase = env.weatherPhase || 0;
+    if (!phase) {
+      doused = false;
+      lastStroke = -1;
+    }
+    if (env.weatherAction === 'fire' && phase > 0.84 && !doused) {
+      doused = true;
+      wash(t, 0.92, 1020, 526, 0.12 * near, 0.31, 0.16);
+      wash(t + 0.51, 1.29, 4580, 1270, 0.064 * near, -0.34, 0.16);
+    }
+    if (env.weatherAction === 'flood' && phase > 0 && Math.floor(phase * 1.085) !== lastStroke) {
+      lastStroke = Math.floor(phase * 1.085);
+      wash(t, 0.59, 2740, 862, 0.064 * near, 0.44, 0.104);
+      call(t + 0.22, 0.106, 356, 573, 899, 0.015 * near, -0.23);
+    }
+    if (env.snow > 0.23 && t >= nextChime) {
+      nextChime = t + random(8, 17);
+      const pan = random(-0.67, 0.67);
+      const note = [784, 988, 1175, 1319][Math.floor(random(0, 4))];
+      for (const k of [1, 2.005, 3.003])
+        call(
+          t + (k - 1) * 0.037,
+          1.53 / k,
+          note * k,
+          note * k * 0.999,
+          note * k,
+          (0.005 * env.snow * shelter) / k,
+          pan,
+        );
+    }
   }
 
   function animal(t, cat, level, pan) {
@@ -98,6 +172,9 @@ export function ambience(ctx, bus) {
     const gust = 0.58 + 0.26 * Math.sin(t * 0.81) + 0.16 * Math.sin(t * 1.86);
     const swell = 0.5 + 0.5 * Math.cos(t * 1.19 + 0.57 * Math.sin(0.54 * t));
     const shelter = mode === 'mining' || mode === 'bank' || mode === 'shop' ? 0.52 : 1;
+    weather(t, env, shelter);
+    roof(t, 610 + 204 * gust, rain * (0.025 + 0.038 * (env.storm || 0)));
+    flurry(t, 670 + gust * 540, snow * (0.021 + 0.024 * gust) * shelter);
     wind(t, 195 + gust * breeze * 283, (0.027 + 0.13 * breeze * gust) * shelter);
     surf(t, 405 + 715 * swell, (0.03 + 0.074 * swell) * shore);
     shower(t, 2250 + gust * 740, 0.04 * rain * shelter);
@@ -111,7 +188,7 @@ export function ambience(ctx, bus) {
       const note = random(490, 1200);
       call(t, 0.072, note, note * 1.52, note * 1.76, 0.007 * rain, random(-0.85, 0.85));
     }
-    const wildlife = shelter * (1 - 0.85 * rain) * (1 - 0.75 * snow);
+    const wildlife = env.storm > 0.2 ? 0 : shelter * (1 - 0.85 * rain) * (1 - 0.75 * snow);
     if (t >= nextPop && ['cooking', 'firemaking', 'smithing'].includes(mode)) {
       nextPop = t + random(0.18, 0.85);
       const pop = ctx.createBufferSource(),
@@ -122,6 +199,7 @@ export function ambience(ctx, bus) {
       pop.connect(level).connect(bus);
       pop.start(t, random(0, 4), 0.1);
     }
+    if (!wildlife) return;
     if (night > 0.25 && t >= nextCricket) {
       nextCricket = t + random(1.1, 3.7);
       const note = random(3230, 3830),
