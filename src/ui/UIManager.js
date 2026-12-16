@@ -2405,6 +2405,8 @@ export class UIManager {
       <div class="player-action-grid">
         <button id="pa-trade-btn" class="btn btn-emerald">Trade Items / GP</button>
         <button id="pa-locate-btn" class="btn btn-primary">Locate &amp; follow</button>
+        <button class="btn btn-primary" data-invite="grid">Noughts &amp; crosses</button>
+        <button class="btn btn-primary" data-invite="rps">Rock paper scissors</button>
         <button id="pa-dance-btn" class="btn btn-primary" data-invite="dance">Invite to dance-off</button>
         ${this.sceneCtrl.environment?.snow > 0.16 ? '<button id="pa-snowball-btn" class="btn btn-primary" data-invite="snowball">Throw a snowball</button>' : ''}
         <small style="grid-column:1 / -1">Play starts only if they accept within 5 seconds.</small>
