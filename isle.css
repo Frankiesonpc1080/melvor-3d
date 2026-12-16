@@ -1186,3 +1186,20 @@ body.osrs-chat-collapsed .toast-container {
   color: #5c462e;
   font-weight: 700;
 }
+
+#mail-actions .btn, #reset-cancel {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: #fff8e7;
+  color: #10433f;
+  border: 1px solid #98723e;
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: none;
+}
+#mail-actions .btn:hover, #reset-cancel:hover { background: #f6e4ba; }
+#mail-actions .btn:focus-visible, #reset-cancel:focus-visible {
+  outline: 3px solid #17655c;
+  outline-offset: 2px;
+}
