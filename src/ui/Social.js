@@ -1,18 +1,37 @@
+import { tabletop } from './Tabletop.js';
+const invitations = {
+  dance: 'a dance-off',
+  grid: 'noughts and crosses',
+  rps: 'rock paper scissors',
+  snowball: 'a snowball toss',
+};
 import * as T from 'three';
 import { CharacterBuilder } from '../scene/CharacterBuilder.js';
 import { displayLight, disposeArt } from './Turntable.js';
 
-const moves = ['step', 'spin', 'hop', 'wave'];
+const moves = ['step', 'spin', 'hop', 'wave', 'disco', 'shuffle'];
 const { sin, cos, PI } = Math;
 
 function pose(h, t, move, winner) {
-  h.update(t, 0.016);
+  const dt = Math.min(0.1, Math.max(0, t - (h.lastDance ?? t)));
+  h.lastDance = t;
+  const joints = (h.danceJoints ??= [h.root, ...h.joints]);
+  const old = (h.dancePose ??= joints.map((j) => j.quaternion.clone()));
+  joints.forEach((j, i) => old[i].copy(j.quaternion));
+  const previous = (h.danceStep ??= new T.Vector3()).copy(h.step.position);
+  h.update(t, dt);
   const beat = t * PI * 2;
-  const bounce = Math.abs(sin(beat));
+  const bounce = 0.5 - 0.5 * cos(beat * 2);
   const wave = move === 'wave';
   const spin = move === 'spin';
+  const disco = move === 'disco',
+    shuffle = move === 'shuffle';
   h.root.rotation.y = spin ? PI * 2 * T.MathUtils.smootherstep(t % 1, 0, 1) : 0.24 * sin(beat);
-  h.step.position.set(0.13 * sin(beat), (winner || move === 'hop' ? 0.39 : 0.06) * bounce, 0);
+  h.step.position.set(
+    (shuffle ? 0.32 : 0.13) * sin(beat),
+    (winner || move === 'hop' ? 0.39 : 0.06) * bounce,
+    0,
+  );
   h.torsoGroup.rotation.z = 0.15 * sin(beat);
   h.headGroup.rotation.y = 0.32 * cos(beat);
   for (const s of [-1, 1]) {
@@ -23,10 +42,23 @@ function pose(h, t, move, winner) {
     arm.rotation.z = s * (winner ? 2.43 + 0.25 * bounce : spin ? 1.5 : wave ? 2.05 : 0.61 + 0.5 * bounce);
     arm.rotation.x = 0.42 * s * cos(beat);
     elbow.rotation.z = wave ? 0.78 * sin(beat * 2) : 0;
+    if (disco) {
+      arm.rotation.z = s * (1.52 + s * sin(beat) * 1.19);
+      elbow.rotation.x = 0.45;
+      h.torsoGroup.rotation.y = 0.42 * cos(beat);
+    }
+    if (shuffle) {
+      arm.rotation.x = s * 0.85 * cos(beat);
+      elbow.rotation.x = 0.86;
+      leg.rotation.z = s * 0.33 * bounce;
+    }
     const kick = Math.max(0, s * sin(beat));
     leg.rotation.x = -0.81 * kick;
     knee.rotation.x = (move === 'hop' ? 1.13 : 0.44) * kick;
   }
+  const ease = dt ? 1 - Math.exp(-24 * dt) : 1;
+  joints.forEach((j, i) => j.quaternion.slerp(old[i], 1 - ease));
+  h.step.position.lerp(previous, 1 - ease);
 }
 
 // Use a separate stage so neither player is moved or loses their active job.
@@ -35,9 +67,9 @@ function stage(card, match, game, peer, mp, send) {
   displayLight(scene);
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setSize(790, 400, false);
-  const camera = new T.OrthographicCamera(-3.2, 3.2, 3.02, -0.22, 0.01, 24);
+  const camera = new T.OrthographicCamera(-3.65, 3.65, 1.85, -1.85, 0.01, 24);
   camera.position.set(0, 2.66, 8);
-  camera.lookAt(0, 1.35, 0);
+  camera.lookAt(0, 1.48, 0);
   const actors = [game.state, peer.data].map((state, i) => {
     const actor = new CharacterBuilder(scene);
     actor.syncAppearance(state.equipment || {}, null, state.toolColors || {}, state.combatStyle);
@@ -50,6 +82,13 @@ function stage(card, match, game, peer, mp, send) {
     );
     podium.position.set(actor.root.position.x, -0.08, 0);
     scene.add(podium);
+    const trim = new T.Mesh(
+      new T.TorusGeometry(1.04, 0.036, 6, 40),
+      new T.MeshStandardMaterial({ color: 0xffbf57 }),
+    );
+    trim.rotation.x = Math.PI / 2;
+    trim.position.y = 0.08;
+    podium.add(trim);
     actor.podium = podium;
     return actor;
   });
@@ -80,14 +119,20 @@ function stage(card, match, game, peer, mp, send) {
           : (peer.name || 'Friend') + ' wins!'
         : 'Dance-off · ' + Math.ceil(9 - t) + 's';
       steps.hidden = finish;
-      const mine = match.mine || moves[Math.floor(t / 2) % 4];
+      const mine = match.mine || moves[Math.floor(t / 2) % moves.length];
       for (const b of steps.children) b.setAttribute('aria-pressed', String(b.dataset.social === mine));
       actors.forEach((actor, i) => {
         const won = finish && (i === 0) === local;
         pose(
           actor,
           t,
-          finish ? (won ? 'hop' : 'wave') : i ? match.theirs || moves[Math.floor(t / 2) % 4] : mine,
+          finish
+            ? won
+              ? 'hop'
+              : 'wave'
+            : i
+              ? match.theirs || moves[Math.floor(t / 2) % moves.length]
+              : mine,
           won,
         );
         if (won) actor.podium.material.emissive.setHex(0xec9738);
@@ -114,6 +159,11 @@ export function social(sc, game, ui, mp) {
   #social-card button{background:#ffedbf;border:1px solid #ffcb73;color:#123b35;border-radius:8px;padding:8px;margin:3px;font:bold 14px Georgia;cursor:pointer}
   #social-card button:is(:hover,[aria-pressed=true]){background:#ffbd55}
   #social-card canvas{display:block;width:100%;height:auto}
+  #social-card .table{position:relative;background:radial-gradient(#216554,#092f32);border-radius:14px;box-shadow:inset 0 0 0 2px #bf8e50;margin-bottom:8px}
+  #social-card .squares{position:absolute;inset:5.88%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
+  #social-card .squares button{background:transparent;border:none;box-shadow:none}
+  #social-card .squares button:enabled:hover{background:#ffbd5525}
+  #social-card button:disabled{cursor:default}
   #social-card progress{width:100%;accent-color:#ffbd55;height:6px}
   `;
   document.head.appendChild(style);
@@ -143,7 +193,7 @@ export function social(sc, game, ui, mp) {
     card.querySelector('strong').textContent = text;
   }
   function invite(peer, kind) {
-    if (!ready(peer) || active || !['snowball', 'dance'].includes(kind))
+    if (!ready(peer) || active || !Object.hasOwn(invitations, kind))
       return ui.showToast('Finish your current invitation first.', 'info');
     if (kind === 'snowball' && !canThrow())
       return ui.showToast('Wait for snow and finish your current action.', 'info');
@@ -152,7 +202,18 @@ export function social(sc, game, ui, mp) {
     send('invite', { kind, until: active.deadline });
     display('Waiting for ' + (sc.remotePlayers.get(peer).name || 'friend') + '…');
   }
+  function startTable(host) {
+    active.phase = 'table';
+    active.start = Date.now();
+    until(active.start + 45000);
+    card.hidden = false;
+    active.stage = tabletop(card, active, host, send, until, () => {
+      send('leave');
+      reset();
+    });
+  }
   function startDance(start, winner) {
+    card.hidden = false;
     active.phase = 'dance';
     active.start = start;
     active.winner = winner;
@@ -184,17 +245,14 @@ export function social(sc, game, ui, mp) {
         active ||
         typeof token !== 'string' ||
         token.length > 64 ||
-        !['dance', 'snowball'].includes(kind) ||
+        !Object.hasOwn(invitations, kind) ||
         !Number.isFinite(msg.until) ||
         msg.until <= now
       )
         return;
       active = { peer, kind, token, phase: 'received' };
       until(Math.min(now + 5000, msg.until));
-      display(
-        (sc.remotePlayers.get(peer).name || 'A friend') +
-          (kind === 'dance' ? ' invites you to a dance-off!' : ' wants to toss you a snowball!'),
-      );
+      display((sc.remotePlayers.get(peer).name || 'A friend') + ' invites you to ' + invitations[kind] + '!');
       for (const choice of ['accept', 'decline']) {
         const b = document.createElement('button');
         b.dataset.social = choice;
@@ -224,11 +282,16 @@ export function social(sc, game, ui, mp) {
         until(now + 22000);
         send('launch');
       } else {
+        if (active.kind !== 'dance') {
+          send('table');
+          return startTable(true);
+        }
         const winner = Math.random() < 0.5 ? mp.peerId : peer;
         send('begin', { start: now + 450, winner });
         startDance(now + 450, winner);
       }
     } else if (active.phase === 'accepted') {
+      if (action === 'table' && ['grid', 'rps'].includes(active.kind)) return startTable(false);
       if (action === 'launch' && active.kind === 'snowball') {
         active.phase = 'catch';
         until(now + 22000);
@@ -240,6 +303,9 @@ export function social(sc, game, ui, mp) {
         Math.abs(msg.start - now) < 2400
       )
         startDance(msg.start, msg.winner);
+    } else if (active.phase === 'table') {
+      if (action === 'leave') return reset();
+      active.stage.receive(msg);
     } else if (active.phase === 'catch' && action === 'land') {
       sc.snowDay.incoming(peer);
       reset();

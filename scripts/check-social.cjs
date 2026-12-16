@@ -111,6 +111,35 @@ const assert = require('node:assert/strict');
         ui.openPlayerActionModal(id);click('#pa-dance-btn');await wait();
         check(!card(other).hidden && !card(other).querySelector('canvas'),'invitation');
       }
+      async function table(kind){
+        ui.openPlayerActionModal(id);
+        click('[data-invite='+kind+']');
+        await wait(); answer('accept'); await wait(250);
+        check([window,other].every(w=>card(w).querySelector('.table')),kind);
+      }
+      const title=w=>card(w).querySelector('strong').textContent;
+      const closeTable=async()=>{click('[data-social=leave]');await wait();check(card(other).hidden,'leave')};
+      for(const cells of [[0,3,1,4,2],[0,1,2,4,3,5,7,6,8]]){
+        await table('grid');
+        for(const [turn,i] of cells.entries()){
+          const w=turn%2?other:window;
+          check(!card(w).querySelectorAll('.squares button')[i].disabled,'turn '+turn);
+          card(w).querySelectorAll('.squares button')[i].click();
+          await wait(); step();
+        }
+        check(title(window)===(cells.length===5?'You win!':'A draw!') && title(other)===(cells.length===5?'They win!':'A draw!'),'grid outcome');
+        await closeTable();
+      }
+      for(const choice of [0,1]){
+        await table('rps');
+        card(window).querySelectorAll('.picks button')[0].click();
+        await wait();
+        check(title(other).includes('Pick one'),'hidden choice');
+        card(other).querySelectorAll('.picks button')[choice].click();
+        await wait(300); step();
+        check(title(window)===(choice?'They win!':'A draw!') && title(other)===(choice?'You win!':'A draw!'),'rps outcome '+title(window));
+        await closeTable();
+      }
       await ask();answer('decline');await wait();
       check(card(window).hidden&&card(other).hidden,'decline');
       await ask();await wait(5080);
@@ -118,7 +147,7 @@ const assert = require('node:assert/strict');
       await ask();answer('accept');await wait(500);
       click('[data-social=spin]');answer('wave');await wait();
       for(const w of [window,other]){
-        check(card(w).querySelector('canvas'),'dance');
+        check(!card(w).hidden && card(w).querySelector('canvas').clientHeight>0,'dance');
         const now=w.Date.now;
         w.Date.now=()=>now()+9800;
         w.sc.update(.05);
@@ -147,14 +176,14 @@ const assert = require('node:assert/strict');
       for (const [mode,args] of Object.entries(activities)) {
         const act={type:mode,duration:1,elapsed:.25,...args};
         other.mp.broadcastState({mode,heroMode:mode,act,clock:10,phase:.25,duration:1,x:2,y:0,z:3});
-        await wait(50);
+        for(let retry=0;retry<50 && peer.data.mode!==mode;retry++) await wait(20);
         step(10);
         check(peer.skills.active && peer.skills.act.type===mode && peer.char.skillPhase>.25, mode);
       }
       sc.removeRemotePeer(id);
       check(!sc.remotePlayers.has(id),'remove');
       frame.remove();
-      return 'Remote hits, 17 skill renderers, follow, WASD, decline, expiry, consent, shared winner OK';
+      return 'Grid, RPS, remote hits, 17 skill renderers, follow, WASD, decline, expiry, consent, shared winner OK';
     });
     assert.deepEqual(errors,[]);
     console.log(result);
