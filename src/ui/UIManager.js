@@ -172,18 +172,31 @@ export class UIManager {
     }
 
     if (this.osrsFormEl && this.osrsInputEl) {
-      this.osrsFormEl.addEventListener('submit', (e) => {
-        e.preventDefault();
+      const blurToCanvas = () => {
+        this.osrsInputEl.blur();
+        this.sceneCtrl.canvas?.focus?.({ preventScroll: true });
+      };
+      const sendOsrsChat = () => {
         const text = this.osrsInputEl.value.trim();
         if (text && this.mp) {
           this.mp.sendChat(text, this.game.isAdminAuthorized());
         }
         this.osrsInputEl.value = '';
-        this.osrsInputEl.blur();
+        blurToCanvas();
+      };
+      this.osrsFormEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendOsrsChat();
       });
       this.osrsInputEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          this.osrsInputEl.blur();
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          sendOsrsChat();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          blurToCanvas();
         }
       });
     }
