@@ -41,6 +41,13 @@ export function provisions(item, add, c, deep) {
     tip = (...p) => add('cone', ...p);
   const sides = [-1, 1];
   const meal = item.category === 'food' || n === 'herring' || n === 'swordfish';
+  if (n === 'burnt fish') {
+    oval(0x472f2e, 0, 0, 0, 1.638, 0.87, 0.632);
+    for (const s of sides) tip(0x55352d, 0.893, 0.193 * s, 0, 0.55, 0.698, 0.284, -s * 0.6);
+    for (let j = -1; j <= 1; j++) oval(0x251d29, 0.295 * j, 0.035, 0.269, 0.126, 0.679, 0.099, -0.313);
+    oval(0xe9c777, -0.559, 0.099, 0.224, 0.164, 0.164, 0.107);
+    return true;
+  }
   if (has(/soup|stew|pizza|sandwich|cake|pie|bread/)) {
     if (has(/soup|stew/)) {
       if (has(/spicy/)) tip(0xf73729, -0.32, 0.63, 0.34, 0.22, 0.67, 0.28, -0.84);
@@ -136,6 +143,7 @@ export function provisions(item, add, c, deep) {
       return true;
     }
     if (has(/cabbage|tomato|pumpkin|melon|starfruit/)) {
+      for (const s of sides) oval(green, s * 0.203, 0.622, 0.077, 0.287, 0.658, 0.129, -s * 0.991);
       const col = has(/tomato/) ? 0xe54127 : has(/pumpkin|starfruit/) ? 0xf79822 : green;
       const count = has(/starfruit/) ? 5 : has(/pumpkin/) ? 9 : has(/melon/) ? 6 : has(/cabbage/) ? 7 : 4;
       for (let j = 0; j < count; j++) {

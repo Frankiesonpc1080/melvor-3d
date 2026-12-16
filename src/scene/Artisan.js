@@ -21,7 +21,7 @@ for (const item of Object.values(ITEMS)) {
 export function artisan(item, add, c, light, deep) {
   const n = item.name.toLowerCase(),
     cat = item.category;
-  const i = order.get(item.id) ?? item.tier;
+  const i = order.get(item.id) ?? item.tier ?? 0;
   const has = (re) => re.test(n);
   const rock = (...args) => add('stone', ...args),
     gem = (...args) => add('gem', ...args),
@@ -167,20 +167,45 @@ export function artisan(item, add, c, light, deep) {
     }
     return true;
   }
-  if (cat === 'ore' || cat === 'gem' || cat === 'shard') {
-    const cut = cat === 'gem',
-      clusters = cut ? 1 : 2 + (i % 5),
+  if (cat === 'gem') {
+    // Distinguish the cut even under white light. A ring of overlapping
+    // facets frames each smaller table with a dark girdle and a bright edge.
+    const [sides, rx, ry, tilt] = [
+      [6, 0.683, 0.83, 0],
+      [9, 0.668, 0.817, 0.13],
+      [7, 0.771, 0.717, 0.035],
+      [8, 0.639, 0.91, 0.39],
+      [5, 0.829, 0.68, 0],
+    ][i % 5];
+    const body = has(/emerald/) ? 'box' : has(/diamond/) ? 'gem' : 'stone';
+    add(body, deep, 0, 0, 0, 1.86 * rx, 1.86 * ry, 0.92);
+    add(body, c, 0, 0, 0.178, 1.61 * rx, 1.61 * ry, 0.797);
+    for (let j = 0; j < sides; j++) {
+      const a = tilt + (j * tau) / sides;
+      const x = rx * Math.sin(a),
+        y = ry * Math.cos(a);
+      gem(j % 2 ? c : light, x * 0.727, y * 0.727, 0.273, 3.18 / sides, 0.703, 0.624, -a);
+      gem(j % 3 ? light : bone, x * 0.463, y * 0.463, 0.499, 0.165, 0.314, 0.099, -a);
+    }
+    gem(bone, -rx * 0.38, ry * 0.345, 0.61, 0.149, 0.319, 0.053, -0.338);
+    return true;
+  }
+  if (cat === 'ore' || cat === 'shard') {
+    const clusters = 2 + (i % 5),
       form = Math.floor(i / 5);
-    if (!cut) rock(deep, 0, -0.34, 0, 1.77, 0.92, 1.19);
+    rock(deep, 0, -0.34, 0, 1.77, 0.92, 1.19);
+    for (const s of sides) {
+      rock(0x675d60, s * 0.508, -0.417, 0.299, 0.71, 0.717, 0.623, 0.26 * s);
+      gem(c, s * 0.572, -0.328, 0.594, 0.263, 0.423, 0.22, -0.574 * s);
+      gem(light, s * 0.339, -0.496, 0.613, 0.143, 0.211, 0.178, 0.341 * s);
+    }
     for (let j = 0; j < clusters; j++) {
       const a = (j - (clusters - 1) * 0.5) * 0.34;
       const x = 0.88 * Math.sin(a),
         y = 0.42 * Math.cos(a) - 0.28;
-      const w = cut ? 1.56 : 1.12 - 0.087 * clusters,
-        h = cut ? 1.53 : 1.03 + form * 0.24 - 0.27 * Math.abs(a);
-      const shape = (cut ? ['gem', 'drum', 'stone', 'box', 'cone'] : ['stone', 'gem', 'drum', 'box', 'cone'])[
-        cut ? i : form
-      ];
+      const w = 1.12 - 0.087 * clusters,
+        h = 1.03 + form * 0.24 - 0.27 * Math.abs(a);
+      const shape = ['stone', 'gem', 'drum', 'box', 'cone'][form];
       add(shape, c, x, y, -0.3 * Math.cos(j * 3), w, h, w * 0.89, -a, 0.55);
       if (shape === 'box' || shape === 'drum')
         cone(
@@ -193,7 +218,6 @@ export function artisan(item, add, c, light, deep) {
           w,
           -a,
         );
-      if (cut) gem(bone, -0.26, 0.18, 0.27, 0.23, 0.54, 0.17, -0.31);
     }
     return true;
   }
@@ -205,6 +229,11 @@ export function artisan(item, add, c, light, deep) {
       box(deep, x, 0, 0, 0.58, 0.44, length);
       box(c, x, 0.21, 0, 0.52, 0.19, length - 0.1);
       box(light, x - 0.2, 0.32, 0, 0.09, 0.04, length - 0.21);
+      for (const s of sides) {
+        box(c, x, -0.034, s * length * 0.5, 0.452, 0.273, 0.031);
+        gem(deep, x, 0.006, s * (length * 0.5 + 0.022), 0.252, 0.253, 0.043);
+        gem(light, x, 0.006, s * (length * 0.5 + 0.051), 0.143, 0.154, 0.039);
+      }
       for (let k = 0; k < 1 + Math.floor(i / 4); k++)
         box(brass, x, 0.33, (k - Math.floor(i / 4) / 2) * 0.22, 0.42, 0.05, 0.09, 0, (i % 2 ? 1 : -1) * 0.33);
       if (has(/imbued/)) gem(light, x, 0.38, 0, 0.38, 0.26, 0.56);
@@ -338,6 +367,8 @@ export function artisan(item, add, c, light, deep) {
       gem(c, x * 1.67, y * 1.67, 0.08, 0.22, 0.45, 0.22, -a);
     }
     gem(c, 0, 0, 0.36, 0.64, 0.84, 0.32);
+    gem(light, 0, 0.062, 0.511, 0.267, 0.378, 0.074);
+    for (const s of sides) gem(brass, s * 0.242, -0.191, 0.43, 0.103, 0.188, 0.056, -s * 0.321);
     return true;
   }
   if (has(/urn|prayer statue|prayer idol/)) {
@@ -347,6 +378,10 @@ export function artisan(item, add, c, light, deep) {
       cone(bone, 0, 0, 0, 1, 1.58, 0.82);
       rock(brass, 0, 0.78, 0, 0.63, 0.67, 0.67);
       for (const s of sides) gem(light, s * 0.51, 0.27, 0, 0.53, has(/idol/) ? 1.15 : 1.83, 0.33, -s * 0.46);
+      disk(ink, 0, -0.819, 0, 1.411, 0.236);
+      disk(brass, 0, -0.666, 0, 1.216, 0.099);
+      emblem(has(/idol/) ? 1 : 4, 0, 0.797, -0.228, 0.487);
+      gem(brass, 0, 0.012, 0.265, 0.252, 0.583, 0.168);
     } else {
       rock(c, 0, -0.12, 0, w, 1.41, w);
       disk(brass, 0, 0.59, 0, w * 0.79, 0.19);
@@ -366,20 +401,22 @@ export function artisan(item, add, c, light, deep) {
     const row = material % 4,
       shape = Math.floor(material / 4);
     if (bow) {
+      const tall = has(/longbow/);
       for (const s of sides) {
         add(
           ['gem', 'cone', 'stone'][shape % 3],
           brass,
           -0.41,
-          s * 1.2,
+          s * (tall ? 1.37 : 1.138),
           0,
           0.23 + 0.05 * row,
-          0.43,
+          tall ? 0.545 : 0.361,
           0.25,
           s * 0.53,
         );
         for (let j = 0; j <= row; j++)
-          disk(oak, 0.43 - j * 0.044, s * (0.36 + j * 0.12), 0, 0.27, 0.078, 0.26, s * 0.3);
+          disk(oak, (tall ? 0.302 : 0.438) - j * 0.052, s * (0.36 + j * 0.12), 0, 0.27, 0.078, 0.26, s * 0.3);
+        if (tall) gem(brass, 0.191, s * 0.915, 0, 0.172, 0.299, 0.226, s * 0.508);
       }
       return false;
     }
@@ -395,6 +432,11 @@ export function artisan(item, add, c, light, deep) {
         const x = (j - (1 + row) / 2) * 0.41;
         add(['gem', 'cone', 'roof', 'stone'][shape % 4], c, x, 0.09, 0, 0.44, 1.08 + shape * 0.11, 0.39);
         box(deep, x, -0.46, 0, 0.15, 0.46, 0.16);
+        box(light, x, -0.315, 0, 0.269, 0.083, 0.195);
+        for (const s of sides) {
+          gem(light, x + s * 0.053, 0.019, 0.134, 0.098, 0.518, 0.17, -s * 0.215);
+          gem(deep, x + s * 0.107, -0.148, 0.143, 0.087, 0.248, 0.081, -s * 0.425);
+        }
         if (shape > 2) gem(brass, x, -0.05, 0.2, 0.14, 0.48, 0.14);
       }
     }
@@ -405,26 +447,123 @@ export function artisan(item, add, c, light, deep) {
       disk(brass, 0, 0, 0, 1.64, 0.4, 1.64, 0, 0, Math.PI / 2);
       disk(bone, 0, 0, 0.2, 1.36, 0.16, 1.36, 0, 0, Math.PI / 2);
       gem(red, 0, 0, 0.32, 0.31, 1.36, 0.13, -0.61);
+      for (let j = 0; j < 12; j++) {
+        const a = (j * tau) / 12;
+        box(ink, 0.568 * Math.sin(a), 0.568 * Math.cos(a), 0.292, 0.046, j % 3 ? 0.098 : 0.192, 0.041, -a);
+      }
+      rock(brass, 0, 0, 0.396, 0.194, 0.194, 0.115);
     } else {
       disk(oak, 0, 0, 0, 0.14, 1.65);
+      for (let j = 0; j < 4; j++) disk(j % 2 ? brass : ink, 0, -0.482 + 0.126 * j, 0, 0.211, 0.074);
+      if (has(/spoon/)) rock(0xc29b67, 0, 0.781, 0.135, 0.449, 0.636, 0.089);
+      if (has(/stirrer/)) gem(0xc0e47c, 0, 0.843, 0.154, 0.353, 0.536, 0.102);
       if (has(/hook/)) for (const s of sides) cone(ink, s * 0.29, -0.46, 0, 0.39, 0.96, 0.31, -s * 0.52);
       else rock(has(/spoon/) ? bone : brass, 0, 0.8, 0, has(/spoon/) ? 0.69 : 0.39, 0.94, 0.29);
     }
     return true;
   }
+  if (has(/jadestone/)) {
+    const bulk = cat === 'loot';
+    if (bulk) {
+      box(oak, 0, -0.341, 0, 1.843, 0.746, 1.189);
+      for (const s of sides) box(brass, s * 0.69, -0.331, 0, 0.125, 0.823, 1.269);
+    }
+    for (let j = bulk ? -1 : 0; j <= (bulk ? 1 : 0); j++) {
+      const size = bulk ? 0.514 : 1,
+        x = 0.581 * j,
+        y = bulk ? 0.314 - 0.177 * j * j : 0;
+      rock(0x286f59, x, y, 0, 1.231 * size, 1.615 * size, 1.022 * size, -j * 0.417);
+      rock(0x69d491, x, y, 0.24 * size, 0.983 * size, 1.355 * size, 0.677 * size, -j * 0.417);
+      gem(
+        0xc2ffd4,
+        x - 0.195 * size,
+        y + 0.152 * size,
+        0.598 * size,
+        0.188 * size,
+        0.491 * size,
+        0.156 * size,
+        -0.319,
+      );
+    }
+    if (!bulk)
+      for (const s of sides) {
+        gem(brass, s * 0.538, -0.305, 0.127, 0.312, 0.793, 0.335, -s * 0.62);
+        gem(0xbcf5c7, s * 0.414, -0.484, 0.282, 0.208, 0.511, 0.173, -s * 0.926);
+      }
+    return true;
+  }
   if (cat === 'ingredient') {
-    if (has(/jade|zephyte|ectoplasm|^goo$|barrier gem|refined|shard|fragment/)) {
-      for (let j = 0; j <= i % 4; j++)
+    if (has(/ectoplasm|^goo$/)) {
+      const ghost = has(/ecto/),
+        slime = ghost ? 0x7deedf : 0x8fbd36;
+      rock(slime, 0, -0.413, 0, 1.692, 0.759, 1.42);
+      rock(slime, -0.136, 0.017, 0, 1.231, 1.235, 1.139);
+      if (ghost) {
+        cone(slime, 0.134, 0.662, 0, 0.894, 1.094, 0.773, -0.49);
+        for (const s of sides) rock(ink, s * 0.224, 0.132, 0.515, 0.173, 0.333, 0.131);
+      }
+      for (let j = 0; j < 5; j++) {
+        const a = (j * tau) / 5;
+        rock(slime, 0.649 * Math.sin(a), -0.562, 0.644 * Math.cos(a), 0.566, 0.451, 0.487);
+      }
+      for (let j = 0; j < 3; j++)
+        rock(ghost ? 0xcdfff7 : 0xd5f672, -0.437 + 0.103 * j, 0.404 - 0.209 * j, 0.469, 0.169, 0.184, 0.147);
+      return true;
+    }
+    if (has(/refined/)) {
+      const pure = has(/pure/),
+        body = pure ? 0xb5edfa : 0x866fdb;
+      disk(body, 0, 0.071, 0, 1.026, 1.333);
+      for (const s of sides) {
+        cone(pure ? bone : 0xdbc6fc, 0, s * 0.898 + 0.071, 0, 1.02, 0.521, 1.039, s < 0 ? Math.PI : 0);
+        disk(pure ? brass : ink, 0, s * 0.512 + 0.071, 0, 1.095, 0.092);
+      }
+      emblem(pure ? 3 : 0, 0, 0, 0.522, 0.253);
+      if (pure) for (const s of sides) gem(0x77e8ec, s * 0.589, -0.086, 0, 0.382, 1.352, 0.422, -s * 0.41);
+      return true;
+    }
+    if (has(/zephyte/)) {
+      for (let j = 0; j < 7; j++) {
+        const a = (j * tau) / 7;
         gem(
-          light,
-          (j - (i % 4) * 0.5) * 0.36,
-          0.75,
+          j % 2 ? 0x428faa : 0xa1eae5,
+          0.578 * Math.sin(a),
+          0.578 * Math.cos(a),
           0,
-          0.36,
-          0.61 + 0.11 * (Math.floor(i / 4) % 6),
-          0.42,
-          (j - (i % 4) * 0.5) * 0.49,
+          0.343,
+          1.014,
+          0.472,
+          -a - 0.452,
         );
+      }
+      rock(0x4c6394, 0, 0, 0.026, 0.91, 0.964, 0.65);
+      gem(0xc4faff, 0, 0.015, 0.267, 0.596, 0.747, 0.326);
+      return true;
+    }
+    if (has(/crystalized.*fragment/)) {
+      const dragon = has(/dragon/);
+      rock(dragon ? 0x733d3b : 0x46486d, 0, -0.334, 0, 1.531, 0.968, 1.123);
+      const amount = dragon ? 5 : 3;
+      for (let j = 0; j < amount; j++) {
+        const a = (j - (amount - 1) / 2) * 0.367;
+        gem(c, 0.773 * Math.sin(a), 0.787 * Math.cos(a) - 0.426, 0, 0.512, 1.566, 0.648, -a);
+        gem(light, 0.731 * Math.sin(a), 0.808 * Math.cos(a) - 0.396, 0.232, 0.212, 0.844, 0.263, -a);
+      }
+      gem(brass, 0, -0.34, 0.521, 0.517, 0.551, 0.227);
+      for (const s of sides) gem(c, 0.454 * s, -0.321, 0.4, 0.21, 0.386, 0.241, -s * 0.783);
+      return true;
+    }
+    if (has(/summoning shard|barrier gem/)) {
+      const summoning = has(/summoning/);
+      gem(summoning ? ink : 0x297d7d, 0, 0, 0, 1.361, 2.112, 0.941);
+      for (const s of sides) {
+        gem(summoning ? 0x80619c : 0x5ebecf, s * 0.487, -0.264, 0, 0.479, 1.294, 0.365, -s * 0.419);
+        if (!summoning)
+          for (let j = 0; j < 3; j++)
+            gem(deep, s * (0.678 + 0.104 * j), 0.281 * j, 0.005, 0.193, 0.327, 0.261, j * 0.14);
+      }
+      emblem(summoning ? 1 : 5, 0, -0.066, 0.444, 0.236);
+      return true;
     }
     if (has(/sigil/))
       for (let j = 0; j <= i % 3; j++) gem(brass, (j - (i % 3) * 0.5) * 0.47, -0.84, 0, 0.32, 0.68, 0.26);
@@ -469,8 +608,6 @@ export function artisan(item, add, c, light, deep) {
       rock(oak, s * 0.63, 0.1, 0, 0.42, has(/coin/) ? 0.39 : has(/woven/) ? 0.66 : 0.94, 0.41);
     if (has(/backpack/)) for (const s of sides) box(oak, s * 0.62, 0, 0, 0.34, 0.82, 0.59);
   }
-  if (cat === 'ingredient' && has(/jade|ectoplasm|zephyte/))
-    emblem(has(/jade/) ? 4 : has(/ectoplasm/) ? 5 : 6, 0, 0, 0.37, 0.19);
   if (n === 'feathers') for (const s of sides) rock(bone, s * 0.34, 0.61, 0, 0.53, 1.36, 0.31, -s * 0.46);
   if (has(/sailor/)) for (let j = 0; j < 3; j++) box(bone, 0, -0.39 + j * 0.21, 0.41, 1.4, 0.09, 0.11);
   if (cat === 'bone' || has(/bones/)) {

@@ -5,7 +5,6 @@ export class EffectsManager {
     this.scene = scene;
     this.particles = [];
     this.popups = [];
-    this.pillars = [];
     this.boxGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
   }
 
@@ -55,23 +54,6 @@ export class EffectsManager {
     this.popups.push({ sprite, tex, mat, life: 1.25, maxLife: 1.25 });
   }
 
-  spawnLevelUp(pos) {
-    const geo = new THREE.CylinderGeometry(0.95, 1.15, 9, 14, 1, true);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xfbbf24,
-      transparent: true,
-      opacity: 0.55,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const pillar = new THREE.Mesh(geo, mat);
-    pillar.position.set(pos.x, 4.5, pos.z);
-    this.scene.add(pillar);
-    this.pillars.push({ mesh: pillar, mat, geo, life: 1.8, maxLife: 1.8 });
-    this.spawnBurst(pos, 0xfbbf24, 18, 5.2);
-    this.spawnText(new THREE.Vector3(pos.x, pos.y + 1.0, pos.z), 'LEVEL UP!', '#fde047', 1.35);
-  }
-
   update(dt) {
     // Particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -104,23 +86,6 @@ export class EffectsManager {
       }
       pop.sprite.position.y += dt * 1.45;
       pop.mat.opacity = Math.min(1, (pop.life / pop.maxLife) * 1.5);
-    }
-
-    // Level-up pillars
-    for (let i = this.pillars.length - 1; i >= 0; i--) {
-      const pl = this.pillars[i];
-      pl.life -= dt;
-      if (pl.life <= 0) {
-        this.scene.remove(pl.mesh);
-        pl.geo.dispose();
-        pl.mat.dispose();
-        this.pillars.splice(i, 1);
-        continue;
-      }
-      const ratio = pl.life / pl.maxLife;
-      pl.mat.opacity = ratio * 0.55;
-      pl.mesh.rotation.y += dt * 2.5;
-      pl.mesh.scale.set(1 + (1 - ratio) * 0.6, 1, 1 + (1 - ratio) * 0.6);
     }
   }
 }

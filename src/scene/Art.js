@@ -95,6 +95,10 @@ export function landscape(scene) {
   detail(scene, (add) => {
     add = snowy(add);
     function pine(x, z, h) {
+      // Allow an occasional glade. Keep room for the cottage roofs and the hilltop dome.
+      if (Math.abs(x) < 5.8 && z < -20 || z > 24 && x < -4 && x > -16) return;
+      if (z > 13) h = Math.min(h, 2.95);
+      if (pines.some(([px, pz, ph]) => Math.hypot(x - px, z - pz) < .19 * (h + ph))) return;
       pines.push([x, z, h]);
     }
     for (let i = 0; i < 155; i++) {
@@ -103,7 +107,11 @@ export function landscape(scene) {
         x = r * Math.cos(a),
         z = r * Math.sin(a);
       const h = z < -24 ? 3 + rand() * 7 : rand() * 2;
-      add('stone', i % 2 ? 0x687485 : 0x51596c, x, -0.85, z, 2 + rand() * 3, h + 1, 3 + rand() * 2, a);
+      // Leave pockets of sand between slate outcrops where the south coast is sheltered.
+      const width = 2 + rand() * 3, depth = 3 + rand() * 2;
+      if (z < 3 || Math.sin(a * 7 + .7) > -.45) {
+        add('stone', i % 2 ? 0x687485 : 0x51596c, x, -.88, z, width, h + 1, depth, a * .12, -a);
+      }
       if (z < -24 || (Math.abs(x) > 30 && z < 12)) pine(x * 0.89, z * 0.89, 3 + rand() * 5);
       add('stone', 0xb8f5e9, 39 * Math.cos(a), -1.38, 39 * Math.sin(a), 0.25, 0.065, 1 + rand() * 2, 0, -a);
     }
@@ -122,15 +130,52 @@ export function landscape(scene) {
       )
         continue;
       const edge = r > 28 || (z < -8 && Math.abs(x) > 7);
-      const y = z < -8 && Math.abs(x) > 9 ? 0.25 : 0.05;
+      const y = Math.hypot(Math.abs(x) - 18, z + 14) < 10.5 ? x < 0 ? .275 : .355 : .05;
       if (edge && i % 3 === 0) pine(x, z, 2 + rand() * 3);
       else if (edge || i % 6 === 0) {
-        for (let j = 0; j < 3; j++)
-          add('stone', [0x24624c, 0x448e4c, 0x86b847][j], x + j * 0.47, y + 0.29, z, 1, 1 - j * 0.18, 1);
+        if (z > 23 && x > -15 && x < -3) continue;
+        const young = i % 4 === 1;
+        const leaves = young ? 0x88a648 : i % 2 ? 0x347458 : 0x4b825c;
+        const size = .62 + .36 * Math.cos(i * 1.74) ** 2;
+        if (!young) add('stone', 0x285c4c, x, y + .31 * size, z, size, size * .78, size);
+        for (let j = 0; j < 6; j++) {
+          const b = i + j * 2.4, span = size * (.25 + .21 * (j % 2));
+          const px = x + span * Math.cos(b), pz = z + span * Math.sin(b);
+          const py = y + size * (young ? .21 : j % 2 ? .33 : .52);
+          add('gem', j % 3 ? leaves : 0x90b75e, px, py, pz, .42 * size, size, .5 * size, -.72 - .1 * j, -b);
+          if (!young && j % 2 === 0 && i % 5 < 2)
+            add('stone', j ? 0xcf3f3e : 0xea7c45, px, py + .18, pz, .19, .21, .18);
+        }
       } else {
         for (let j = -1; j <= 1; j++)
           add('cone', 0x568936, x + j * 0.1, y + 0.14, z, 0.12, 0.38, 0.13, -j * 0.47);
         add('stone', [ivory, gold, 0xff7965][i % 3], x, y + 0.38, z, 0.17, 0.16, 0.17);
+      }
+    }
+    // Wind-shaped marram and shell banks bridge the turf and beach without a solid rim.
+    for (let i = 0; i < 92; i++) {
+      const a = i * 2.4, dx = Math.cos(a), dz = Math.sin(a);
+      if (dz < -.5) continue;
+      const r = 33 + .65 * Math.sin(i);
+      const x = r * dx, z = r * dz;
+      const reed = Math.cos(a * 9 - .33) > -.13;
+      for (let j = 0; j < 5; j++) {
+        const span = .32 * Math.sin(j * 1.62 + i);
+        const px = x + j * .16 * dz + span * dx;
+        const pz = z - j * .16 * dx + span * dz;
+        if (reed) {
+          const h = .51 + .29 * Math.cos(i * 2.1 + j);
+          add('gem', j % 2 ? 0xa0a358 : 0xc6b566, px, h * .36, pz, .11, h, .18, -.43 + j * .21, -a);
+        } else {
+          add('gem', j % 2 ? 0xc5ac87 : 0xe5c490, px, -.023, pz, .46, .088, .73, 0, -a + j);
+        }
+      }
+      if (i % 4 === 1) {
+        const sx = 34.1 * dx, sz = 34.1 * dz;
+        for (let j = 0; j < 5; j++) {
+          const b = j * tau / 5 + i;
+          add('gem', 0xde815c, sx + .15 * Math.cos(b), -.006, sz + .15 * Math.sin(b), .4, .105, .18, 0, -b);
+        }
       }
     }
     // Snow line above the quarry
@@ -205,8 +250,22 @@ export function landscape(scene) {
   const grove = detail(scene, (add) => {
     add = snowy(add);
     for (const [x, z, h] of pines) {
-      add('drum', oak, x, h * 0.23, z, h * 0.12, h * 0.46, h * 0.12);
+      add('drum', oak, x, h * 0.23, z, h * 0.083, h * 0.46, h * 0.083);
       const tint = Math.sin(x * 1.35 + z * 0.38);
+      const cedar = tint < -.72;
+      if (cedar) {
+        // Rounded, many-headed cedars alternate with the pointed alpine firs.
+        for (let j = 0; j < 6; j++) {
+          const a = j * 2.4 + z, r = h * (.16 - .029 * j);
+          const w = h * (.39 - j * .022);
+          const cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+          add('stone', j < 2 ? 0x214e47 : j < 4 ? 0x3f7355 : 0x588560, cx, (.35 + .097 * j) * h,
+            cz, w, w * 1.41, w, -.14, -a);
+          if (j === 5 && z < -20)
+            add('stone', 0xdbece8, cx, h * .989, cz, w * .74, w * .43, w * .74);
+        }
+        continue;
+      }
       const foliage = tint > 0 ? [0x17484b, 0x24655a, 0x369568] : [0x1e4250, 0x326367, 0x5b9382];
       for (let i = 0; i < foliage.length; i++) {
         const w = h * (0.59 - i * 0.112 + tint * 0.066);
@@ -238,7 +297,7 @@ export function landscape(scene) {
   };
 }
 
-export function foliage(group, {species,canopy,scale}, i) {
+export function foliage(group, {species,canopy,scale}, i, trail) {
   const pine = ['yew','redwood','spruce'].includes(species);
   const thorn = ['unholy','cursed','carrion'].includes(species);
   const magic = ['magic','mystic','revenant','elderwood'].includes(species);
@@ -246,16 +305,22 @@ export function foliage(group, {species,canopy,scale}, i) {
   const bark = thorn ? 0x433242 : magic ? 0x644569 : species==='redwood' ? 0x94472c : 0x744229;
   const shade = new T.Color(canopy).multiplyScalar(.55);
   const tip = new T.Color(canopy).lerp(new T.Color(0xffefb4),.21);
+  // Leave a tool swing and headroom on the trail-facing side of each trunk.
+  const approach = trail ? trail.clone().sub(group.position).setY(0).normalize() : new T.Vector3(0, 0, 1);
+  const clearance = Math.max(0, 2.26 / scale - (pine ? .96 : 1.69));
   const mesh = detail(group, add => {
+    let rise = 0;
     function part(shape,c,x,y,z,w,h,d,roll=0,yaw=0){
-      add(shape,c,x*scale,y*scale,z*scale,w*scale,h*scale,d*scale,roll,yaw);
+      add(shape,c,x*scale,(y+rise)*scale,z*scale,w*scale,h*scale,d*scale,roll,yaw);
     }
-    part('drum',bark,0,1.15,0,.55,2.3,.54);
+    const trunk = 2.3 + clearance;
+    part('drum',bark,0,trunk/2,0,.55,trunk,.54);
     part('cone',bark,0,.8,0,.87,1.6,.87);
     for(let j=0;j<5;j++){
       const a = i+j*tau/5;
       part('gem',bark,.39*Math.cos(a),.24,.39*Math.sin(a),.35,1.19,.35,.98,-a);
     }
+    rise = clearance;
     if(pine) {
       const n = species==='redwood'?5:species==='yew'?3:4;
       for(let j=0;j<n;j++){
@@ -285,7 +350,8 @@ export function foliage(group, {species,canopy,scale}, i) {
         part('stone',canopy,.88*dx,y+.42,.88*dz,1.29,1.11,1.25);
         for(let s=-1;s<=1;s++){
           const ex = 1.36*dx-.33*s*dz, ez = 1.36*dz+.33*s*dx;
-          part('gem',s?canopy:tip,ex,y+(hanging?-.61:.2),ez,.44,hanging?2.19:.89,.48,hanging?.08:.65,-a);
+          const drape = hanging && ex*approach.x+ez*approach.z < 1;
+          part('gem',s?canopy:tip,ex,y+(drape?-.61:.2),ez,.44,drape?2.19:.89,.48,drape?.08:.65,-a);
         }
         if(magic)part('gem',0xb9fff6,1.28*dx,y-.42,1.28*dz,.28,.74,.29,.2,-a);
         if(species==='linden'||species==='normal')part('stone',gold,1.44*dx,y-.31,1.44*dz,.23,.26,.24);
@@ -356,10 +422,45 @@ export function dress(g, kind) {
         for (const s of sides) box(gold, s * 0.6, 0.49, 0, 0.12, 0.98, 1.17);
         box(ink, 0, 0.55, 0.61, 0.11, 0.17, 0.05);
         break;
-      case 'thieving':
-        add('roof', 0x653498, 0, 2.2, 0, 2.3, 1, 1.9);
-        box(oak, 0, 0.65, 0.67, 0.72, 1.3, 0.09);
+      case 'thieving': {
+        // A silk awning over the pawnbroker's open counter.
+        const plum = 0x582d76, violet = 0x824397;
+        for (let i = 0; i < 4; i++) {
+          const k = 1 - i / 4;
+          add('roof', i % 2 ? violet : plum, 0, 2.77 - 0.46 * k, 0, 2.28 * k, 0.98 * k, 1.73 * k);
+        }
+        disk(gold, 0, 2.76, 0, 0.155, 0.21);
+        add('gem', 0x46dcc5, 0, 2.95, 0, 0.22, 0.31, 0.22);
+        box(ink, 0, 1.856, 0, 2.16, 0.11, 1.56);
+        box(oak, 0, 0.41, 0, 1.64, 0.82, 1.03);
+        box(0xb16a43, 0, 0.84, 0, 1.86, 0.126, 1.26);
+        box(plum, 0, 0.91, 0, 1.36, 0.027, 1.17);
+        for (const s of sides) {
+          for (const y of [0.24, 0.587]) {
+            box(0x95513a, 0, y, s * 0.528, 1.34, 0.28, 0.043);
+            for (const x of [-0.45, 0.45]) disk(gold, x, y, s * 0.57, 0.086, 0.089);
+          }
+          for (const t of sides) {
+            box(oak, s * 0.812, 0.946, t * 0.513, 0.13, 1.89, 0.13);
+            for (const y of [0.11, 0.99, 1.735]) disk(gold, s * 0.812, y, t * 0.513, 0.19, 0.066);
+          }
+          for (let j = -3; j <= 3; j++) {
+            add('gem', j % 2 ? violet : plum, j * 0.303, 1.795, 0.775 * s, 0.34, 0.38, 0.068);
+            disk(gold, j * 0.303, 1.607, 0.775 * s, 0.046, 0.057);
+          }
+          // Strap-bound cashbox and two jewel catches.
+          box(gold, -0.32 + s * 0.18, 1.078, 0, 0.049, 0.318, 0.43);
+          add('gem', 0x52dddb, -0.32, 1.074, s * 0.22, 0.114, 0.156, 0.067);
+        }
+        box(ink, -0.32, 1.078, 0, 0.58, 0.306, 0.404);
+        box(gold, -0.32, 1.11, 0, 0.59, 0.031, 0.422);
+        for (let i = 0; i < 6; i++) {
+          const x = 0.17 + (i % 2) * 0.242, z = Math.floor(i / 2) * 0.24 - 0.24;
+          for (let j = 0; j <= (i * 7) % 5; j++)
+            disk(j % 2 ? 0xe79130 : 0xffd663, x, 0.946 + j * 0.043, z, 0.193, 0.043);
+        }
         break;
+      }
       case 'plot':
         for (const side of sides) {
           box(0x9e6237, side * 1.1, 0.18, 0, 0.1, 0.24, 2.18);
@@ -411,7 +512,6 @@ export function dress(g, kind) {
         }
         for (const s of sides) {
           box(oak, 0, 0.23, s * 0.27, 1.65, 0.27, 0.26, 0, s * 0.59);
-          add('cone', 0xffc04a, s * 0.308, 0.54, 0.158, 0.271, 0.789, 0.321, s * 0.207);
         }
         if (kind === 'cooking') {
           for (const s of sides) {
@@ -488,14 +588,29 @@ export function dress(g, kind) {
         }
         break;
       case 'fletching':
-        for (const s of sides) box(oak, s * 0.41, 0.6, -0.18, 0.13, 1.41, 0.13, s * 0.41);
         for (const s of sides) {
-          for (const [j, c] of [oak, ivory, ink, 0x4985ab, ivory, 0xb74343, gold].entries()) {
-            const w = 1.56 - j * 0.212;
-            add('drum', c, 0, 1.45, s * (0.104 + j * 0.015), w, 0.023, w, 0, 0, Math.PI / 2);
+          box(oak, s*.36,.91,-.24,.135,1.94,.14,s*.307);
+          box(0xbf8750,s*.48,.526,.015,.126,1.238,.115,s*.27,0,-.49);
+          box(0x573624,s*.605,.09,.282,.226,.18,.214);
+          for (const y of [.48,1.21,1.68]) {
+            const x = s*(.36+(.91-y)*.317);
+            add('drum',gold,x,y,-.342,.084,.085,.084,0,0,Math.PI/2);
           }
         }
-        box(oak, 0, 0.556, -0.17, 0.921, 0.121, 0.142);
+        box(0x8e5636,0,.48,-.263,1.23,.134,.129);
+        box(0x8e5636,0,1.22,-.249,1.12,.165,.141);
+        box(oak,0,1.68,-.249,.83,.13,.141);
+        for (let j=0;j<48;j++) {
+          const a=j*tau/48,x=Math.cos(a),y=Math.sin(a);
+          for (const s of sides) {
+            box(j%2 ? 0x75452b : 0x90512a,.802*x,1.45+.802*y,s*.106,.046,.114,.055,a);
+            box(j%3 ? 0xe6b364 : 0xc18239,.765*x,1.45+.765*y,s*.166,.062,.103,.028,a);
+          }
+          if(j%4===0)box(0xffde8d,.813*x,1.45+.813*y,0,.046,.036,.328,a);
+        }
+        for (const s of sides)
+          for (const t of sides)
+            add('stone',ink,.492*s,1.45+.492*t,.174,.047,.047,.026);
         break;
       case 'agility':
         for (let j = -1; j <= 1; j++) {
@@ -551,7 +666,6 @@ export function dress(g, kind) {
               );
             }
           }
-          for (const side of sides) disk(ink, 4.5 + side * 1.3, 0.6, -3.5, 0.46, 1.25);
         }
         const color =
           { prayer: gold, summoning: 0xff537b, runecrafting: 0x9983ff, combat: 0xc32848 }[kind] || jade;
@@ -587,7 +701,7 @@ export function dress(g, kind) {
           const a = (tau * i) / n,
             x = r * Math.cos(a),
             z = r * Math.sin(a);
-          if (arena && Math.cos(a) < -0.75) continue;
+          if (arena && (i === 11 || Math.cos(a) < -0.75)) continue;
           const h = arena ? (z < -0.1 ? 3.6 : 1.3) : 1 + 0.56 * Math.cos(a * 2);
           const w = arena ? 1 : 0.41;
           disk(ink, x, h / 2, z, w * 0.83, h);

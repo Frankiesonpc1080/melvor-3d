@@ -97,13 +97,72 @@ export function animalDetails(g, type, monster) {
         }
         if (has(/mumma/)) crown(1.18, 0.32, 0.18);
         if (has(/seagull/)) spike(amber, 0, 0.87, 0.67, 0.18, 0.48, 0.18, 0, 0, Math.PI / 2);
+        if (has(/cockatrice|kongamato|razortalon|swooper/)) {
+          for (const s of sides)
+            for (let j = 0; j < 5; j++)
+              scale(
+                j % 2 ? ink : accent,
+                s * (0.583 + j * 0.172),
+                0.757 + j * 0.051,
+                -0.186 - j * 0.122,
+                0.417,
+                0.127,
+                1.114 - j * 0.092,
+                0,
+                -s * 0.536,
+                0.093,
+              );
+          for (let j = 0; j < 5; j++)
+            scale(
+              accent,
+              0,
+              1.184 + j * 0.047,
+              0.302 - j * 0.098,
+              0.115,
+              0.446 - j * 0.032,
+              0.163,
+              0,
+              0,
+              -0.434,
+            );
+        }
         if (name === 'chick') oval(amber, 0, 0.96, 0.29, 0.48, 0.53, 0.44);
         break;
       case 'beast':
-        if(has(/toad/))for(const s of sides){
-          oval(accent,s*.51,.51,-.42,.66,.76,.69);
-          oval(amber,s*.21,1.38,.86,.27,.31,.33);
+        if (has(/croc/)) {
+          for (let j = 0; j < 2; j++)
+            oval(j ? 0x4f814d : 0xa0b983, 0, 0.885 + j * 0.166, 1.268, 0.73, 0.221, 0.968);
+          for (const s of sides) {
+            oval(ink, s * 0.129, 1.132, 1.566, 0.068, 0.066, 0.109);
+            for (let j = 0; j < 5; j++) {
+              spike(bone, s * 0.296, 0.977, 1.069 + j * 0.111, 0.079, 0.146, 0.071, j % 2 ? Math.PI : 0);
+              scale(0x9bbe59, s * 0.202, 1.283, 0.374 - 0.213 * j, 0.223, 0.373, 0.227);
+            }
+          }
         }
+        if (has(/monkey/)) {
+          oval(0xe1a053, 0, 1.035, 1.027, 0.588, 0.479, 0.317);
+          for (const s of sides) {
+            oval(amber, s * 0.358, 1.136, 0.728, 0.235, 0.337, 0.151);
+            oval(ink, s * 0.347, 1.138, 0.786, 0.144, 0.205, 0.114);
+            for (let j = 0; j < 3; j++)
+              scale(
+                amber,
+                s * (0.117 + 0.092 * j),
+                1.434 - 0.102 * j,
+                0.816,
+                0.128,
+                0.451,
+                0.153,
+                -s * 0.497,
+              );
+          }
+        }
+        if (has(/toad/))
+          for (const s of sides) {
+            oval(accent, s * 0.51, 0.51, -0.42, 0.66, 0.76, 0.69);
+            oval(amber, s * 0.21, 1.38, 0.86, 0.27, 0.31, 0.33);
+          }
         for (const s of sides) {
           if (has(/mammoth/)) {
             spike(bone, s * 0.37, 0.88, 1.33, 0.23, 0.89, 0.21, -s * 0.27, 0, 0.76);

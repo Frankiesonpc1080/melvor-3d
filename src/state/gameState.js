@@ -843,13 +843,7 @@ export class GameState {
       if (skillId === 'hitpoints') {
         this.state.playerHp = Math.min(this.getPlayerMaxHp(), this.state.playerHp + (newLevel - oldLevel) * 10);
       }
-      if (!silent) {
-        this.emit('level_up', { skillId, level: newLevel });
-        this.emit('toast', {
-          text: `${SKILLS_META[skillId]?.name || skillId} reached Level ${newLevel}!`,
-          kind: 'levelup',
-        });
-      }
+      if (!silent) this.emit('level_up', { skillId, previous: oldLevel, level: newLevel });
     }
     return scaled;
   }

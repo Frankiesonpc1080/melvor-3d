@@ -166,8 +166,8 @@ game.on('enemy_defeated', (payload) => {
   sound.play('victory');
 });
 
-game.on('level_up', () => {
-  sceneCtrl.onLevelUp();
+game.on('level_up', (event) => {
+  sceneCtrl.onLevelUp(event);
   sound.play('level');
   syncNameplateAndBroadcast(true);
 });

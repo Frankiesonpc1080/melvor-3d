@@ -3,7 +3,8 @@ import { skyLife } from './SkyLife.js';
 import { seaLife, wave } from './SeaLife.js';
 import { gardenPaths } from './GardenPaths.js';
 import { arenaArt } from './ArenaArt.js';
-import { stock } from './Workshops.js';
+import { stock, settleTown } from './Workshops.js';
+import { relic } from './Relics.js';
 import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
 import { villagers } from './Villagers.js';
@@ -25,6 +26,7 @@ function flatMat(color, opts = {}) {
 }
 
 function tagInteractable(obj, meta) {
+  obj.userData.interact = meta;
   obj.traverse((child) => {
     if (child.isMesh) child.userData.interact = meta;
   });
@@ -34,7 +36,7 @@ export const ZONE_SPOTS = {
   overview:     new THREE.Vector3(0, 0, 8.5),
   woodcutting:  new THREE.Vector3(-16.0, 0, -11.0),
   mining:       new THREE.Vector3(16.0, 0, -11.0),
-  fishing:      new THREE.Vector3(-22.2, 0.45, 20.6),
+  fishing:      new THREE.Vector3(-22.2, 0.52, 20.6),
   cooking:      new THREE.Vector3(-3.0, 0, 6.2),
   firemaking:   new THREE.Vector3(-6.2, 0, 6.2),
   smithing:     new THREE.Vector3(3.6, 0, 6.65),
@@ -42,13 +44,13 @@ export const ZONE_SPOTS = {
   crafting:     new THREE.Vector3(5.65, 0, 9),
   bank:         new THREE.Vector3(-2.0, 0, 13.0),
   shop:         new THREE.Vector3(2.2, 0, 13.0),
-  thieving:     new THREE.Vector3(-7.2, 0, 16.3),
+  thieving:     new THREE.Vector3(-7.2, 0, 16.58),
   farming:      new THREE.Vector3(-22, 0, 1.1),
-  runecrafting: new THREE.Vector3(-2.5, 0, -15.5),
-  prayer:       new THREE.Vector3(2.5, 0, -15.5),
-  herblore:     new THREE.Vector3(19.95, 0, 3.95),
-  summoning:    new THREE.Vector3(22.5, 0, -2.5),
-  astrology:    new THREE.Vector3(0, 1.1, -23.18),
+  runecrafting: new THREE.Vector3(-2.42, 0, -15.38),
+  prayer:       new THREE.Vector3(2.6, 0, -15.77),
+  herblore:     new THREE.Vector3(19.95, 0, 4.24),
+  summoning:    new THREE.Vector3(20.85, 0, -2.1),
+  astrology:    new THREE.Vector3(0.42, 1.1, -23.35),
   agility:      new THREE.Vector3(-25.5, 0, -3.5),
   township:     new THREE.Vector3(-9.5, 0, 21.5),
   combat:       new THREE.Vector3(15.5, 0, 16.0),
@@ -59,7 +61,7 @@ export const ENEMY_SPAWN_POS = new THREE.Vector3(20.5, 0, 16.0);
 
 export const CAMERA_PRESETS = {
   overview:     { pos: new THREE.Vector3(0, 45, 58),       target: new THREE.Vector3(0, 1.0, 2.5) },
-  woodcutting:  { pos: new THREE.Vector3(-30, 19, 6),      target: new THREE.Vector3(-17, 2.2, -13) },
+  woodcutting:  { pos: new THREE.Vector3(-30, 23, 6),      target: new THREE.Vector3(-17, 2.2, -13) },
   mining:       { pos: new THREE.Vector3(31, 19, 6),       target: new THREE.Vector3(17.5, 2.0, -13) },
   fishing:      { pos: new THREE.Vector3(-32, 11, 30),     target: new THREE.Vector3(-20, 1.0, 19) },
   cooking:      { pos: new THREE.Vector3(-10, 8.5, 16),    target: new THREE.Vector3(-4.2, 1.2, 5.2) },
@@ -79,13 +81,14 @@ export const CAMERA_PRESETS = {
   agility:      { pos: new THREE.Vector3(-36, 12, 6),      target: new THREE.Vector3(-26, 1.5, -3) },
   township:     { pos: new THREE.Vector3(-14, 14, 34),     target: new THREE.Vector3(-10, 1.5, 22) },
   equipment:    { pos: new THREE.Vector3(0, 28, 38),       target: new THREE.Vector3(0, 1.2, 3) },
-  combat:       { pos: new THREE.Vector3(18, 7.85, 27.4),  target: new THREE.Vector3(18, 1.8, 16.0) },
+  combat:       { pos: new THREE.Vector3(14.8, 8.6, 28.1), target: new THREE.Vector3(18.25, 1.55, 16.0) },
 };
 
 export class WorldBuilder {
   constructor(scene) {
     this.scene = scene;
     this.interactables = [];
+    this.stations = new Map();
     this.treeMeshes = new Map();
     this.oreMeshes = new Map();
     this.farmingPlotMeshes = [];
@@ -124,6 +127,11 @@ export class WorldBuilder {
     this.buildAgilityCourse();
     this.buildTownshipVista();
     this.buildCombatArena();
+    // Workers face the station itself, including after a layout change.
+    for (const obj of this.interactables) {
+      const meta = obj.userData.interact;
+      if (meta?.kind === 'zone' && !this.stations.has(meta.skill)) this.stations.set(meta.skill, obj.position);
+    }
     this.residents = new Map();
     this.animateVillagers = villagers(scene, this.residents, this.interactables);
     turf(this.grass,'grass',32.5,this.residents.values());
@@ -237,7 +245,7 @@ export class WorldBuilder {
       const group = new THREE.Group();
       group.position.set(x,.275,z);
       group.name = tree.name;
-      foliage(group, {species, canopy, scale}, i);
+      foliage(group, {species, canopy, scale}, i, ZONE_SPOTS.woodcutting);
       tagInteractable(group, {
         kind: 'tree', skill: 'woodcutting', id: tree.id, label: tree.name,
         sub: `Lv ${tree.level} • Click to Chop`,
@@ -396,6 +404,58 @@ export class WorldBuilder {
   }
 
   buildHearthAndBonfire() {
+    // Layered tongues share the existing fire clock. A broad foot stays buried in the coals.
+    const fire = (parent, height, spread) => {
+      const vertices = [], colors = [];
+      const tiers = [[0,.68,0xef3212],[.19,1,0xff7812],[.48,.73,0xffc532],[.72,.41,0xff7411],[1,0,0xf04308]];
+      for (let j = 0; j < 9; j++) {
+        const angle = j * 2.4;
+        const r = j ? spread * (.25 + .55 * (j % 3) / 2) : 0;
+        const h = height * (j ? .42 + .39 * Math.sin(j * 7.1) ** 2 : 1);
+        const rings = tiers.map(([f,width,tint],k) => {
+          const bend = Math.sin(f * 6 + j) * f * .19;
+          const x = Math.cos(angle) * r + bend;
+          const z = Math.sin(angle) * (r + f * .14);
+          const color = new THREE.Color(j%3===1 && k===2 ? 0xffe66a : tint).multiplyScalar(k===2 ? 1.42 : 1.17);
+          return Array.from({length:7}, (_,i) => {
+            const a = i * Math.PI * 2 / 7;
+            const radius = spread * (j ? .37 : .67) * width;
+            return [x + radius * Math.cos(a), f * h, z + radius * Math.sin(a), color];
+          });
+        });
+        for (let k = 1; k < rings.length; k++) {
+          const lo = rings[k-1], hi = rings[k];
+          for (let i = 0; i < 7; i++) {
+            const n = (i+1)%7;
+            for (const [x,y,z,c] of [lo[i],hi[i],lo[n],lo[n],hi[i],hi[n]]) {
+              vertices.push(x,y,z);
+              colors.push(c.r,c.g,c.b);
+            }
+          }
+        }
+      }
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      shape.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      const mat = new THREE.MeshBasicMaterial({vertexColors:true});
+      const clock = {value:0};
+      mat.onBeforeCompile = shader => {
+        shader.uniforms.fireTime = clock;
+        shader.vertexShader = 'uniform float fireTime;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          float q=fireTime*4.+position.z*6.-position.y*4.;
+          transformed.x+=.107*sin(q)*position.y;
+          transformed.z+=.068*sin(q*.73+position.x*6.)*position.y;
+          transformed.y*=1.+.11*sin(fireTime*5.+position.x*7.+position.z*9.);
+        `);
+      };
+      const flame = new THREE.Mesh(shape,mat);
+      flame.position.y = .19;
+      flame.onBeforeRender = () => {clock.value = flame.rotation.y;};
+      parent.add(flame);
+      this.flames.push(flame);
+      return flame;
+    };
     // Cooking hearth (-4, 0, 5)
     const camp = new THREE.Group();
     camp.position.set(-3.8, 0.05, 5.0);
@@ -405,14 +465,12 @@ export class WorldBuilder {
       st.position.set(Math.cos(a) * 0.9, 0.14, Math.sin(a) * 0.9);
       camp.add(st);
     }
-    const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.0, 6), flatMat(0xf97316, { emissive: 0xf97316, emissiveIntensity: 1.1 }));
-    f1.position.y = 0.6;
+    fire(camp, .94, .48);
     const pot = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), flatMat(0x1e293b, { metalness: 0.5 }));
     pot.position.y = 1.15;
     const fLight = new THREE.PointLight(0xff8c2b, 2.0, 12);
     fLight.position.y = 1.5;
-    camp.add(f1, pot, fLight);
-    this.flames.push(f1);
+    camp.add(pot, fLight);
     this.fireLights.push(fLight);
 
     dress(camp, 'cooking');
@@ -426,14 +484,9 @@ export class WorldBuilder {
     const logs = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 1.5, 6), flatMat(0x5c3a1e));
     logs.rotation.z = Math.PI / 2;
     logs.position.y = 0.2;
-    const bf1 = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.5, 6), flatMat(0xf59e0b, { emissive: 0xf97316, emissiveIntensity: 1.2 }));
-    bf1.position.y = 0.85;
-    const bf2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.0, 5), flatMat(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: 1.4 }));
-    bf2.position.y = 0.7;
-    bon.add(logs, bf1, bf2);
+    bon.add(logs);
     this.bonfireGroup = bon;
-    this.bonfireFlames = [bf1, bf2];
-    this.flames.push(bf1, bf2);
+    this.bonfireFlames = [fire(bon,1.74,.55)];
 
     dress(bon, 'firemaking');
     tagInteractable(bon, { kind: 'zone', skill: 'firemaking', label: 'Bonfire Pit', sub: 'Open Firemaking' });
@@ -452,6 +505,7 @@ export class WorldBuilder {
     ember.position.set(0, 0.55, 0.82);
     const anvil = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.65, 0.52), flatMat(0x334155, { metalness: 0.7 }));
     anvil.position.set(-1.5, 0.35, 1.2);
+    this.stations.set('smithing', forge.position.clone().add(anvil.position));
     forge.add(body, ember, anvil);
     dress(forge, 'smithing');
     stock(forge, 'smithing');
@@ -462,15 +516,34 @@ export class WorldBuilder {
     // Fletching Archery Target (8.8, 0, 6.2)
     const fletch = new THREE.Group();
     fletch.position.set(8.8, 0.05, 6.2);
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.6, 6), flatMat(0x6b4423));
-    stand.position.y = 0.8;
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.2, 12), flatMat(0xfef3c7));
-    disc.rotation.x = Math.PI / 2;
+    const bale = new THREE.CylinderGeometry(.804,.804,.32,48);
+    const disc = new THREE.Mesh(bale, flatMat(0xc48a48));
+    disc.rotation.x = Math.PI * .5;
     disc.position.y = 1.45;
-    const bull = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12), flatMat(0xef4444));
-    bull.rotation.x = Math.PI / 2;
-    bull.position.y = 1.45;
-    fletch.add(stand, disc, bull);
+    fletch.add(disc);
+    // Each pair of score bands shares a pigment. The reverse exposes the coiled straw.
+    const bands = new THREE.RingGeometry(.001,.74,64,20).toNonIndexed();
+    const paint = [];
+    const ink = [0xffbf2b,0xc63b33,0x2183ab,0x273145,0xffeed1];
+    for (const side of [1,-1]) {
+      const geometry = side > 0 ? bands : bands.clone();
+      paint.length = 0;
+      for (let j=0; j<20; j++) {
+        const tint = new THREE.Color(side>0 ? ink[Math.floor(j/4)] : j%2 ? 0xb0773b : 0xd99749);
+        for (let i=0; i<64; i++) {
+          const shade = .94 + .05*Math.sin(i*1.81+j);
+          for (const edge of [0,0,1,0,1,1]) {
+            const f = shade * (edge && j%2 ? .7 : 1);
+            paint.push(tint.r*f,tint.g*f,tint.b*f);
+          }
+        }
+      }
+      geometry.setAttribute('color',new THREE.Float32BufferAttribute(paint,3));
+      const face = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true}));
+      face.rotation.y = side>0 ? 0 : Math.PI;
+      face.position.set(0,1.45,.164*side);
+      fletch.add(face);
+    }
     dress(fletch, 'fletching');
     tagInteractable(fletch, { kind: 'zone', skill: 'fletching', label: 'Fletching Range', sub: 'Open Fletching' });
     this.interactables.push(fletch);
@@ -525,9 +598,6 @@ export class WorldBuilder {
     // Thieving Alley (-7.2, 0, 15.0)
     const alley = new THREE.Group();
     alley.position.set(-7.2, 0.05, 15.0);
-    const stall = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.8, 1.3), flatMat(0x312e81));
-    stall.position.y = 0.9;
-    alley.add(stall);
     dress(alley, 'thieving');
     tagInteractable(alley, { kind: 'zone', skill: 'thieving', label: 'Thieving Alley', sub: 'Open Thieving' });
     this.interactables.push(alley);
@@ -557,20 +627,14 @@ export class WorldBuilder {
     tagInteractable(farm, { kind: 'zone', skill: 'farming', label: 'Farming Terrace', sub: 'Open Farming' });
     this.interactables.push(farm);
     this.scene.add(farm);
+    this.stations.set('farming', this.farmingPlotMeshes[2].plot.getWorldPosition(new THREE.Vector3()));
   }
 
   buildArcaneAndPrayer() {
     // Runecrafting Obelisk (-3, 0, -17)
     const rc = new THREE.Group();
     rc.position.set(-3.2, 0.05, -17.2);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 0.4, 8), flatMat(0x334155));
-    base.position.y = 0.2;
-    const ob = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), flatMat(0x818cf8, { emissive: 0x6366f1, emissiveIntensity: 0.8 }));
-    ob.position.y = 1.9;
-    ob.userData.baseY = 1.9;
-    ob.userData.phase = 0;
-    this.floaters.push(ob);
-    rc.add(base, ob);
+    relic(rc, 'runecrafting', this.floaters);
     dress(rc, 'runecrafting');
     tagInteractable(rc, { kind: 'zone', skill: 'runecrafting', label: 'Runecrafting Altar', sub: 'Open Runecrafting' });
     this.interactables.push(rc);
@@ -579,14 +643,7 @@ export class WorldBuilder {
     // Prayer Shrine (3.2, 0, -17.2)
     const pr = new THREE.Group();
     pr.position.set(3.2, 0.05, -17.2);
-    const altar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 1.2), flatMat(0xe2e8f0));
-    altar.position.y = 0.5;
-    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), flatMat(0xfde047, { emissive: 0xfacc15, emissiveIntensity: 0.9 }));
-    star.position.y = 1.75;
-    star.userData.baseY = 1.75;
-    star.userData.phase = 1.8;
-    this.floaters.push(star);
-    pr.add(altar, star);
+    relic(pr, 'prayer', this.floaters);
     dress(pr, 'prayer');
     tagInteractable(pr, { kind: 'zone', skill: 'prayer', label: 'Prayer Shrine', sub: 'Open Prayer' });
     this.interactables.push(pr);
@@ -597,11 +654,7 @@ export class WorldBuilder {
     // Herblore Apothecary (21, 0, 2)
     const herb = new THREE.Group();
     herb.position.set(21.2, 0.05, 2.0);
-    const caul = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.7, 1.1, 10), flatMat(0x1e293b, { metalness: 0.5 }));
-    caul.position.y = 0.55;
-    const brew = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.15, 10), flatMat(0x34d399, { emissive: 0x10b981, emissiveIntensity: 0.9 }));
-    brew.position.y = 1.08;
-    herb.add(caul, brew);
+    relic(herb, 'herblore', this.floaters);
     dress(herb, 'herblore');
     stock(herb, 'herblore');
     tagInteractable(herb, { kind: 'zone', skill: 'herblore', label: 'Apothecary Cauldron', sub: 'Open Herblore' });
@@ -611,15 +664,7 @@ export class WorldBuilder {
     // Summoning Circle (23.5, 0, -3)
     const sum = new THREE.Group();
     sum.position.set(23.5, 0.05, -3.2);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.8, 16), new THREE.MeshBasicMaterial({ color: 0xfb7185, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.1;
-    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), flatMat(0xfb7185, { emissive: 0xf43f5e, emissiveIntensity: 0.8 }));
-    orb.position.y = 1.6;
-    orb.userData.baseY = 1.6;
-    orb.userData.phase = 2.5;
-    this.floaters.push(orb);
-    sum.add(ring, orb);
+    relic(sum, 'summoning', this.floaters);
     dress(sum, 'summoning');
     tagInteractable(sum, { kind: 'zone', skill: 'summoning', label: 'Summoning Obelisk', sub: 'Open Summoning' });
     this.interactables.push(sum);
@@ -687,7 +732,7 @@ export class WorldBuilder {
     const pMat = flatMat(0x64748b);
     for (let i = 0; i < 12; i++) {
       const ang = (i / 12) * Math.PI * 2;
-      if (Math.cos(ang) < -0.75) continue;
+      if (i === 11 || Math.cos(ang) < -0.75) continue;
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.3, 0.85), pMat);
       pillar.position.set(Math.cos(ang) * 6.0, 0.65, Math.sin(ang) * 6.0);
       pillar.rotation.y = ang;
@@ -701,25 +746,15 @@ export class WorldBuilder {
       }
     }
 
-    // Dungeon Portal arch at SE rim
-    const portal = new THREE.Mesh(
-      new THREE.TorusGeometry(1.3, 0.22, 6, 12, Math.PI),
-      flatMat(0x9333ea, { emissive: 0x7e22ce, emissiveIntensity: 0.9 })
-    );
-    portal.position.set(4.5, 1.2, -3.5);
-    portal.rotation.y = -0.6;
+    const portal = new THREE.Group();
+    portal.name = 'Dungeon gate';
+    portal.position.set(3 * Math.sqrt(3), .1, -3);
+    portal.rotation.y = -Math.PI / 3;
+    const lamps = landmark(portal, 'gate');
     arena.add(portal);
 
-    const spawnPad = new THREE.Mesh(
-      new THREE.RingGeometry(0.9, 1.25, 16),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
-    );
-    spawnPad.rotation.x = -Math.PI / 2;
-    spawnPad.position.set(2.5, 0.16, 0);
-    arena.add(spawnPad);
-
     dress(arena, 'combat');
-    this.animateArena = arenaArt(arena);
+    this.animateArena = arenaArt(arena, portal, lamps);
     tagInteractable(arena, { kind: 'zone', skill: 'combat', label: 'Combat Colosseum', sub: 'Open Combat & Dungeons' });
     this.interactables.push(arena);
     this.scene.add(arena);
@@ -803,19 +838,7 @@ export class WorldBuilder {
   }
 
   syncTownshipBuildings(township) {
-    const total = Object.values(township.buildings || {}).reduce((a, b) => a + b, 0);
-    const count = Math.min(10, Math.max(2, total));
-    const group = this.townBuildingGroup;
-    group.children.forEach((child,i) => { child.visible = i < count; });
-    for (let i = group.children.length; i < count; i++) {
-      const col = i % 4;
-      const row = Math.floor(i / 4);
-      const house = new THREE.Group();
-      house.position.set(col * 2.5 - 3.6, 0, row * 2.6 - 2.0);
-      dress(house, 'house');
-      tagInteractable(house, { kind: 'zone', skill: 'township', label: 'Melvor Township', sub: 'Open Township' });
-      this.townBuildingGroup.add(house);
-    }
+    settleTown(this.townBuildingGroup, township.buildings);
   }
 
   syncBonfire(bonfire) {

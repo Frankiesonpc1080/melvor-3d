@@ -2,7 +2,8 @@ import * as items from '../../sprites/items.js';
 import * as monsters from '../../sprites/monsters.js';
 
 function atlas(sheet, name) {
-  const url = new URL('../../sprites/' + name + '.png?v=variants1', import.meta.url).href;
+  const url = new URL('../../sprites/' + name + '.png', import.meta.url);
+  url.searchParams.set('v', new URL(import.meta.url).searchParams.get('v') || '20261216r');
   const tiles = sheet.tiles;
   const index = new Map(sheet.ids.map((id,i)=>[id,i]));
   return (id,size) => {

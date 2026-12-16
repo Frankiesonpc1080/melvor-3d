@@ -1,7 +1,7 @@
 import {regalia} from './Regalia.js';
 import {animalDetails} from './AnimalDetails.js';
 import { rigCreature } from './CreatureRig.js';
-import { fauna, wings } from './Fauna.js';
+import { fauna, wings, specialFauna } from './Fauna.js';
 import { creature } from './Art.js';
 import * as THREE from 'three';
 import { MONSTERS } from '../data/gameData.js';
@@ -51,13 +51,13 @@ function hashColor(str) {
 
 function classifyMonster(monster) {
   const low = monster.name.toLowerCase();
-  if (/chicken|chick|bird|seagull|penguin|eagle|griffin|phoenix/.test(low)) return 'bird';
+  if (/chicken|chick|bird|seagull|penguin|eagle|griffin|phoenix|cockatrice|razortalon|kongamato|swooper/.test(low)) return 'bird';
   if (/dragon|wyvern|drake|malcs/.test(low)) return 'dragon';
-  if (/spider|scorpion|crab|beetle|crawler/.test(low)) return 'spider';
-  if (/golem|elemental|rock|stone|titan|colossus/.test(low)) return 'golem';
+  if (/spider|scorpion|crab|beetle|crawler|wallclimber|tangled weaver/.test(low)) return 'spider';
+  if (/golem|elemental\b|rock|stone|titan|colossus|statue|granite|^(air|earth|fire|water|ice) monster$|^ice$/.test(low)) return 'golem';
   if (/demon|imp|devil|fiend|malice|bane|herald/.test(low)) return 'demon';
-  if (/skeleton|ghost|zombie|mummy|lich|ghoul|wraith|spirit|undead|vampire/.test(low)) return 'undead';
-  if (/cow|wolf|bear|hound|mammoth|behemoth|beast|shark|cerberus|manticore|pegasus|croc|toad/.test(low)) return 'beast';
+  if (/cow|wolf|bear|hound|mammoth|behemoth|beast|shark|cerberus|manticore|pegasus|croc|toad|monkey|shadowfang|starfang/.test(low)) return 'beast';
+  if (/skeleton|ghost|zombie|mummy|lich|ghoul|wraith|spirit|undead|vampire|banshee|phantom|spectre|specter|revenant|wight|poltergeist/.test(low)) return 'undead';
   if (/golbin|goblin|orc|troll/.test(low)) return 'goblin';
   if (/wizard|mage|necromancer|acolyte|priest|cultist|witch/.test(low) || monster.attackStyle === 'magic') return 'wizard';
   if (/knight|guard|paladin|giant|warrior|king|queen|gladiator|archer|ranger/.test(low)) return 'knight';
@@ -128,6 +128,7 @@ export class EnemyBuilder {
     const g = new THREE.Group();
     this.rig = rigCreature(g, type);
 
+    if (specialFauna(g, monster.name.toLowerCase(), col)) return g;
     if (type !== 'dragon' && fauna(g,monster.name.toLowerCase(),col)) {
       animalDetails(g,g.userData.kind,monster);
       return g;

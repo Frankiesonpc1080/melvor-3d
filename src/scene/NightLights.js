@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { lamps } from './GardenPaths.js';
+import { townLots } from './Workshops.js';
 
 // Three batches for opaque lamp glass, camera-facing halos and ground light.
 export function nightLights(scene, town, residents) {
@@ -68,7 +69,7 @@ export function nightLights(scene, town, residents) {
     pools.push([x,.43,-18,3.2]);
   }
   const fixed = [glass.length, halos.length, pools.length];
-  for (let i = 0; i < 10; i++) cottage(-13.6 + (i % 4) * 2.5, 20.5 + Math.floor(i / 4) * 2.6, 1);
+  for (const [x, z, size] of townLots) cottage(x, z, size);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const ctx = canvas.getContext('2d');

@@ -148,7 +148,16 @@ export function itemModel(item) {
         disc(ink, 0.47, 1, -0.21, 0.44, 0.82);
         disc(gold, 0.47, 1.38, -0.21, 0.57, 0.15);
       }
-    } else if (has(/book|journal|permit/)) {
+    } else if (has(/permit/)) {
+      box(ivory, 0, 0, 0, 1.431, 1.692, 0.092);
+      for (const s of sides) disc(0xe5b675, 0, 0.842 * s, 0, 0.245, 1.619, 0.245, Math.PI / 2);
+      for (let i = 0; i < 5; i++)
+        box(leather, -0.114, 0.512 - i * 0.187, 0.066, i % 2 ? 0.776 : 0.916, 0.051, 0.036);
+      for (const s of sides) box(0xb73144, 0.362 + s * 0.136, -0.719, 0.124, 0.186, 0.703, 0.081, s * 0.268);
+      disc(0xcb3830, 0.369, -0.413, 0.169, 0.561, 0.152, 0.561, 0, 0, Math.PI / 2);
+      gem(gold, 0.368, -0.413, 0.264, 0.262, 0.358, 0.111);
+      tilt = -0.219;
+    } else if (has(/book|journal/)) {
       box(ivory, 0, 0, 0, 1.26, 1.65, 0.48);
       for (const s of sides) box(c, 0, 0, s * 0.24, 1.39, 1.78, 0.12);
       box(leather, -0.61, 0, 0, 0.24, 1.78, 0.64);
@@ -355,12 +364,16 @@ export function itemModel(item) {
       gem(gold, 0, 0, 0.23, 1.17, 1.63, 0.46);
       gem(jewel, 0, 0, 0.48, 0.64, 1.03, 0.35);
     } else if (has(/bow/) && !has(/bowstring/)) {
-      if (has(/longbow/)) group.scale.y = 1.32;
-      if (!has(/\(u\)/)) gem(hue, 0.46, 0.02, 0.16, 0.26, 0.33, 0.12);
-      loop(c, -0.4, 0, 0, 0.87, 1.16, 0.19, -Math.PI / 2, Math.PI);
-      box(ivory, -0.4, 0, 0, 0.054, 2.31, 0.05);
-      for (const s of sides) oval(gold, -0.4, 1.12 * s, 0, 0.25, 0.25, 0.25);
-      box(leather, 0.46, 0, 0, 0.26, 0.59, 0.25);
+      const tall = has(/longbow/),
+        height = tall ? 1.376 : 1.16,
+        radius = tall ? 0.741 : 0.87;
+      if (!has(/\(u\)/)) {
+        gem(hue, radius - 0.381, 0.02, 0.16, 0.26, 0.33, 0.12);
+        box(ivory, -0.4, 0, 0, 0.054, height * 2, 0.05);
+      }
+      loop(c, -0.4, 0, 0, radius, height, 0.19, -Math.PI / 2, Math.PI);
+      for (const s of sides) oval(gold, -0.4, (height - 0.04) * s, 0, 0.25, 0.25, 0.25);
+      box(leather, radius - 0.406, 0, 0, 0.26, 0.59, 0.25);
       if (has(/crossbow/)) box(leather, -0.32, 0, 0, 2, 0.25, 0.35);
       tilt = -0.5;
     } else if (slot === 'quiver' || has(/arrow|javelin|bolt|feather/)) {
@@ -425,6 +438,19 @@ export function itemModel(item) {
     } else if (has(/hide|leather/)) {
       for (let i = 0; i < 3; i++) box(i === 1 ? deep : c, 0, i * 0.22, 0, 1.53, 0.21, 1.29, 0, i * 0.27);
       box(gold, 0, 0.24, 0, 0.22, 0.77, 1.64);
+      for (const s of sides)
+        for (let j = 0; j < 4; j++)
+          gem(
+            j % 2 ? c : light,
+            s * (0.298 + (j % 2) * 0.173),
+            0.552,
+            (j - 1.5) * 0.246,
+            0.293,
+            0.168,
+            0.433,
+            0,
+            0.539,
+          );
     } else if (has(/dust|ash|compost|spores/)) {
       bag();
       for (let i = 0; i < 4; i++) gem(gold, 0.65 * Math.sin(i * 3), 1 + i * 0.11, 0, 0.23, 0.33, 0.23);

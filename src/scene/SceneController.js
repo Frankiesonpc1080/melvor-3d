@@ -1,3 +1,4 @@
+import { LevelFestival } from './LevelFestival.js';
 import { footShadows } from './IslandFinish.js';
 import { SpeechBubble } from './SpeechBubble.js';
 import { Handwork } from './Handwork.js';
@@ -66,6 +67,7 @@ export class SceneController {
     this.enemy = new EnemyBuilder(this.scene);
     this.updateFootShadows = footShadows(this.scene,this.hero,this.enemy,this.world.residents);
     this.effects = new EffectsManager(this.scene);
+    this.festival = new LevelFestival(this.scene, this.hero);
     this.skillFx = new SkillEffects(this.scene);
     this.combatFx = new CombatEffects(this.scene);
     this.remotePlayers = new Map();
@@ -255,8 +257,13 @@ export class SceneController {
     const direction=hero.lookTarget.clone().sub(hero.targetPos);
     const yaw=pet?Math.PI:Math.atan2(direction.x,direction.z);
     const distance=pet?3.75:6.5;
-    const angles=pet?[-1.28,1.28,-1.66,1.66]:[-1.14,1.14,-.74,.74,-1.55,1.55];
-    if(!pet && hero.mode==='fletching')return target.clone().add(new THREE.Vector3(3.3,5.9,-5.35));
+    // Beside a tall bench, look across the hands from the worker's side.
+    const side=hero.mode==='cooking'?1.63:-1.63;
+    const angles=pet?[-1.28,1.28,-1.66,1.66]:this.world.stations.has(hero.mode)
+      ? [side,-side,-1.97,1.97,-1.32,1.32,-2.28,2.28]
+      : [-1.14,1.14,-.74,.74,-1.55,1.55];
+    // Keep the awning out of the foreground.
+    if (!pet && hero.mode==='thieving') angles.unshift(-2.17);
     const obstacles=this.scene.children.filter(o=>o!==hero.root && o.visible && !o.isLight && !o.isSprite && !o.isPoints);
     this.scene.updateMatrixWorld(true);
     for(const pitch of (pet?[1.65,2.7]:[4.9,6.8])){
@@ -267,7 +274,7 @@ export class SceneController {
           const aim=target.clone();
           aim.x+=side*Math.cos(yaw+a);
           aim.z-=side*Math.sin(yaw+a);
-          ray.far=eye.distanceTo(aim)-(pet ? .45 : .65);
+          ray.far=eye.distanceTo(aim)-(pet ? .45 : .15);
           ray.set(eye,aim.sub(eye).normalize());
           return !ray.intersectObjects(obstacles,true).some(hit=>hit.object.isMesh && hit.object.visible && hit.object.material.opacity>.65);
         });
@@ -476,7 +483,7 @@ export class SceneController {
       this.world.setSelectionTarget(null);
     } else {
       const spot = ZONE_SPOTS[act.type] || ZONE_SPOTS.overview;
-      const look = spot.clone().add(new THREE.Vector3(0, 0, -2.5));
+      const look = this.world.stations.get(act.type) ?? spot.clone().add(new THREE.Vector3(0, 0, -2.5));
       this.hero.setTarget(spot, look, act.type);
       this.world.setSelectionTarget(spot);
       this.enemy.setEnemy(null);
@@ -536,8 +543,8 @@ export class SceneController {
     this.effects.spawnText(ENEMY_SPAWN_POS, `+${payload.gpEarned} GP`, '#fde047', 1.15);
   }
 
-  onLevelUp() {
-    this.effects.spawnLevelUp(this.hero.root.position);
+  onLevelUp(event) {
+    this.festival.enqueue(event);
   }
 
   syncLocalNameplate(info) {
@@ -704,6 +711,8 @@ export class SceneController {
       if (!bubble.root) { bubble.dispose(); this.messages.delete(char); }
     }
     this.updateFootShadows();
+    this.festival.update(dt);
     this.renderer.render(this.scene, this.camera);
+    this.festival.render(this.renderer, this.chatBounds);
   }
 }

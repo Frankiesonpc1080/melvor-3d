@@ -19,6 +19,48 @@ const boughs = [
   [0x276151, 0x387e60, 0x5c9865, 0x8cb978],
 ];
 
+// A picnic under the southern light strings, clear of the ten future township lots.
+function picnic(add) {
+  const wicker = 0xad643d;
+  const x = -11.42, z = 27.83;
+  add('box', 0x993e3b, x, .073, z, 2.82, .043, 1.91);
+  for (let i = -3; i <= 3; i++)
+    add('box', 0xe79469, x + .398 * i, .1, z, .198, .012, 1.9);
+  for (let i = -2; i <= 2; i++) {
+    add('box', 0xe4795a, x, .108, z + .39 * i, 2.81, .013, .182);
+    for (let j = -3; j <= 3; j++)
+      add('box', linen, x + .398 * j, .117, z + .39 * i, .198, .009, .18);
+  }
+  add('box', wicker, x - .73, .342, z - .38, .82, .43, .58);
+  for (let j = 0; j < 4; j++)
+    add('box', j === 3 ? timber : 0xdb9653, x - .73, .186 + .119 * j, z - .38, .86, .045, .62);
+  for (let j = 0; j < 8; j++) {
+    const a = (j + .5) * Math.PI / 8;
+    add('box', timber, x - .73 + .33 * Math.cos(a), .552 + .33 * Math.sin(a), z - .38, .06, .155, .068, a);
+  }
+  for (const side of [-1, 1]) {
+    const px = x + side * .73, pz = z + .54;
+    add('drum', 0x226658, px, .252, pz, .247, .257, .247);
+    add('drum', linen, px, .372, pz, .266, .044, .266);
+    add('drum', 0x623127, px, .395, pz, .216, .014, .216);
+    add('box', 0x226658, px + .149 * side, .255, pz, .141, .085, .066);
+    add('stone', side > 0 ? 0x37776b : 0xdeb756, x + side * 1.04, .185, z + .124, .63, .251, .59);
+  }
+  add('drum', linen, x + .167, .152, z, .72, .058, .72);
+  for (let i = 0; i < 4; i++) {
+    const a = i * tau / 4;
+    add('stone', i % 2 ? coral : honey, x + .167 + .168 * Math.sin(a), .279, z + .168 * Math.cos(a), .23, .23, .22);
+  }
+  // The bench looks out towards the shoals, below the right half of the garland.
+  for (const side of [-1, 1]) {
+    for (const dir of [-1, 1])
+      add('box', timber, -7.56 + side * .89, .303, 27.33 + dir * .19, .154, .53, .155);
+    add('box', 0x91543a, -7.56, .578, 27.33 + side * .145, 2.4, .114, .257);
+    add('box', timber, -7.56 + side * .89, .81, 27.005, .124, .92, .115, 0, 0, -.12);
+    add('box', 0xb06c43, -7.56, .962 + side * .122, 26.992 - side * .014, 2.38, .194, .085, 0, 0, -.12);
+  }
+}
+
 export function meadow(scene,interactables=[]) {
   const pets = meadowPets(scene,interactables);
   const sails = new T.Group();
@@ -46,6 +88,7 @@ export function meadow(scene,interactables=[]) {
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const lamps = [];
   detail(scene, (add) => {
+    picnic(add);
     add('drum', linen, -16, 2.41, 4, 2.3, 4.8, 2.3);
     add('cone', coral, -16, 5.62, 4, 3.3, 2.2, 3.3);
     add('drum', timber, -16, 4.52, 4, 2.93, 0.24, 2.93);

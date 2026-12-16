@@ -33,6 +33,7 @@ export function landmark(parent, name) {
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: T.DoubleSide }),
     colours,
   );
+  if (!glass.length) return null;
   const lamp = new T.MeshStandardMaterial({ color: 0xffce62, emissive: 0xff932c, side: T.DoubleSide });
   batch(glass, lamp);
   return lamp;

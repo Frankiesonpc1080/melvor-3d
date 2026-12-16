@@ -1,5 +1,5 @@
 """Blender --background --factory-startup --python scripts/bake-landmarks.py
-Build the two harbour landmarks and bake triangulated, millimetre-grid meshes.
+Build the island landmarks and level medal and bake triangulated, millimetre-grid meshes.
 The web build needs neither a loader nor a runtime modelling dependency.
 """
 import bpy
@@ -16,7 +16,8 @@ for obj in list(scene.objects):
     bpy.data.objects.remove(obj, do_unlink=True)
 palette = ['27304a','593844','88513d','c37d4b','ebaf5b','ffe19a','ffefcc',
            '305260','207174','40938a','bee4d9','a62e40','e25743','816864',
-           'fff9f0','ffce64','4cabca','794841']
+           'fff9f0','ffce64','4cabca','794841','042d29','066340','00b7ba','c42743',
+           '59627a','8990a1','c3a4ff','764fc1']
 mats=[]
 for i, rgb in enumerate(palette):
     m=bpy.data.materials.new('pigment '+rgb)
@@ -164,6 +165,109 @@ beam(2,(.52,-.48,.74),(.24,.24,.42))
 beam(15,(.52,-.48,.74),(.255,.255,.3))
 spindle(1,(.52,-.48,.94),(.52,-.48,1.06),.22,.045,4)
 bake('sloop')
+# Front elevation in model XY, depth towards viewer. The compass emblem is
+# sized from the img2threejs reference study at a unit bezel radius.
+def panel(c, contour, front, back):
+    a=[node((x,-front,y)) for x,y in contour]
+    b=[node((x,-back,y)) for x,y in contour]
+    face(c,*a)
+    face(c,*reversed(b))
+    for j in range(len(a)):
+        face(c,a[j-1],a[j],b[j],b[j-1])
+
+def jewel(x,y,r,d,c):
+    points=[node((x+r*cos(i*TAU/4),-d,y+r*sin(i*TAU/4))) for i in range(4)]
+    tip=node((x,-d-r*.56,y))
+    for i in range(4):
+        face(c[i],points[i],points[(i+1)%4],tip)
+
+begin()
+def bezel(c,r1,r2,d1,d2):
+    spindle(c,(0,-d1,0),(0,-d2,0),r1,r2,48)
+bezel(2,.925,1,-.14,-.065)
+bezel(3,1,1,-.065,.025)
+bezel(4,1,.93,.025,.102)
+bezel(5,.93,.89,.102,.116)
+bezel(2,.89,.87,.116,.121)
+bezel(18,.87,.87,.121,.125)
+bezel(4,.82,.80,.125,.154)
+bezel(19,.774,.771,.154,.164)
+for j in range(4):
+    a=j*TAU/4
+    def ray(x,y,d):
+        return node((x*cos(a)-y*sin(a),-d,y*cos(a)+x*sin(a)))
+    root=ray(0,0,.174)
+    point=ray(.735,0,.18)
+    ridge=ray(.235,0,.294)
+    for sign in (-1,1):
+        end=ray(.175,.175*sign,.174)
+        face(5 if (j+sign)%3==0 or sign>0 else 4,point,end,ridge)
+        face(3,root,ridge,end)
+        face(2,point,root,end)
+    jewel(.475*cos(a)-.4*sin(a),.475*sin(a)+.4*cos(a),.105,.167,[5,4,3,4])
+jewel(0,0,.235,.241,[5,4,3,4])
+jewel(0,0,.172,.306,[10,20,8,16])
+for side in [-1,1]:
+    # Mirrored swept feather profiles, with a crease along each vane.
+    for tier in range(3):
+        rows=[]
+        for i in range(9):
+            t=i/8
+            x=.71+t*(.62+.13*sin(t*2.82)+(.10 if tier==1 else 0))
+            y=.2-.201*tier+t*(.99-.064*tier)-.14*sin(t*math.pi)
+            h=.014+.212*sin(t*math.pi)**.73*(1-.14*tier)
+            z=.054*tier
+            rows.append([node((side*(x+u*h),-z+(.09 if u else -.032),y-u*h*.65)) for u in [-1,0,1]])
+            if i:
+                a,b=rows[i-1],rows[i]
+                face(5 if i>6 else 4,a[0],b[0],b[1],a[1])
+                face(3 if i<6 else 4,a[1],b[1],b[2],a[2])
+                face(2,a[2],b[2],b[0],a[0])
+    def tail(x,y):
+        return (side*(x+.28*y),-y)
+    panel(11,[tail(x,y) for x,y in [(-.27,.72),(.26,.72),(.32,1.68),(0,1.54),(-.31,1.78)]],-.099,-.145)
+    for i in range(11):
+        x=-.248+i*.049
+        panel(21,[tail(x,.84),tail(x+.014,.84),tail(x+.014,1.51+abs(x)*.53),tail(x,1.51+abs(x)*.53)],-.09,-.098)
+    panel(4,[tail(-.304,1.43),tail(.29,1.295),tail(.305,1.4),tail(-.302,1.54)],-.073,-.089)
+bake('compass')
+
+# The vaulted gate replaces the east arena column. Each stone is a tapered
+# voussoir. Caps, plinths and recessed doors share the same entrance pivot.
+begin()
+for s in [-1,1]:
+    for j in range(5):
+        beam(22+j%2,(s*1.41,0,.18+j*.34),(.64,.81,.326),bevel=.035)
+    for z in [.16,1.61]:
+        beam(0,(s*1.41,0,z),(.87,.97,.28),bevel=.04)
+        beam(4,(s*1.41,0,z+.11),(.91,.99,.068))
+    beam(7,(s*1.4,-.43,.91),(.32,.08,1.16))
+    jewel(s*1.4,.91,.205,.49,[5,4,3,4])
+    jewel(s*1.4,.91,.115,.57,[6,24,25,24])
+    for y in [.44,1.37]:
+        beam(4,(s*1.4,-.482,y),(.34,.047,.083))
+for i in range(13):
+    a=i*math.pi/13+.006
+    b=(i+1)*math.pi/13-.006
+    key=i==6
+    r=1.98 if key else 1.78
+    def arc(angle,r):
+        return (cos(angle)*r,1.74+sin(angle)*r)
+    panel(4 if key else 22+i%2,[arc(a,1.07),arc(a,r),arc(b,r),arc(b,1.07)],.53 if key else .4,-.4)
+    panel(0,[arc(a,1.12),arc(a,1.63),arc(b,1.63),arc(b,1.12)],.54 if key else .412,.39)
+    x,z=arc((a+b)*.5,1.392)
+    jewel(x,z,.093 if not key else .235,.56 if key else .429,[6,24,25,24])
+    panel(4,[arc(a,1.14),arc(a,1.19),arc(b,1.19),arc(b,1.14)],.557,.394)
+for i in range(3):
+    beam(23-i%2,(0,-.21-i*.25,.077-i*.02),(2.29,.96,.145),bevel=.04)
+for s in [-1,1]:
+    beam(0,(s*1.71,-.57,.81),(.23,.38,.16))
+    spindle(4,(s*1.71,-.65,.85),(s*1.71,-.65,1.05),.105,.22)
+    spindle(15,(s*1.71,-.65,1.05),(s*1.71,-.65,1.41),.18,.09,6)
+    spindle(0,(s*1.71,-.65,1.41),(s*1.71,-.65,1.68),.24,.02,6)
+bake('gate')
+
+
 out=Path(__file__).resolve().parents[1]/'src/scene/LandmarkData.js'
 out.write_text('// Generated by scripts/bake-landmarks.py\nexport const pigments='+json.dumps(palette)+';\n'
                +'export const landmarks='+json.dumps(models,separators=(',',':'))+';\n')

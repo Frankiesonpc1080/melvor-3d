@@ -169,5 +169,95 @@ export function regalia(group, type, monster) {
       stone(hide, 0.28, 0.85, 0.24, 0.35, 0.3, 0.23);
       panel(brass, 0.28, 0.88, 0.36, 0.08, 0.08, 0.04);
     }
+    if (/pirate|first mate|sailor/.test(name)) {
+      panel(0xaa3249, 0, 2.031, 0, 0.742, 0.115, 0.573);
+      for (const s of sides) {
+        panel(ink, s * 0.206, 2.259, 0.237, 0.515, 0.293, 0.175, -s * 0.342);
+        panel(brass, s * 0.204, 2.387, 0.312, 0.531, 0.048, 0.052, -s * 0.342);
+      }
+      stone(bone, 0, 2.244, 0.353, 0.211, 0.218, 0.087);
+      for (const s of sides) stone(ink, s * 0.032, 2.245, 0.396, 0.053, 0.058, 0.027);
+    } else if (name.includes('plague doctor')) {
+      for (const s of sides) {
+        stone(brass, s * 0.113, 1.86, 0.281, 0.21, 0.21, 0.127);
+        stone(ink, s * 0.113, 1.86, 0.331, 0.162, 0.166, 0.089);
+        jewel(0x83c4af, s * 0.126, 1.883, 0.382, 0.072, 0.065, 0.026);
+      }
+      spike(bone, 0, 1.682, 0.504, 0.309, 0.573, 0.297, 0, 0, 1.91);
+      add('drum', ink, 0, 2.23, 0, 0.657, 0.336, 0.654);
+    } else if (/bard/.test(name)) {
+      stone(hide, -0.489, 0.84, 0.31, 0.642, 0.726, 0.253);
+      stone(brass, -0.489, 0.84, 0.436, 0.442, 0.53, 0.053);
+      stone(ink, -0.489, 0.882, 0.469, 0.166, 0.161, 0.037);
+      panel(hide, -0.59, 1.31, 0.368, 0.121, 0.73, 0.123, 0.2);
+      for (const s of sides) panel(bone, -0.544 + s * 0.023, 1.096, 0.497, 0.014, 0.91, 0.016, 0.2);
+    } else if (/vampire|banshee/.test(name)) {
+      for (const s of sides) {
+        spike(bone, s * 0.077, 1.672, 0.274, 0.066, 0.155, 0.055, Math.PI);
+        jewel(0xa62348, s * 0.278, 1.628, -0.204, 0.308, 0.941, 0.231, -s * 0.311);
+        panel(ink, s * 0.171, 1.032, -0.364, 0.351, 1.32, 0.092, 0, 0, -0.25);
+      }
+    } else if (/mummy/.test(name)) {
+      for (let j = 0; j < 9; j++)
+        panel(
+          j % 2 ? bone : 0xdebc8e,
+          0,
+          0.991 + j * 0.091,
+          0.278,
+          j > 6 ? 0.472 : 0.706,
+          0.111,
+          0.083,
+          j % 2 ? 0.132 : -0.145,
+        );
+    } else if (/merman|mermaid|siren|nagaia/.test(name)) {
+      for (const s of sides) {
+        for (let i = 0; i < 4; i++) {
+          jewel(
+            i % 2 ? 0x42c8ab : 0x95e5ed,
+            s * 0.326,
+            1.697 + i * 0.096,
+            -0.083,
+            0.164,
+            0.49,
+            0.168,
+            -s * (1.615 - i * 0.336),
+          );
+          jewel(0x349b93, s * 0.161, 0.37 + 0.109 * i, 0.145, 0.22, 0.222, 0.134);
+        }
+      }
+    } else if (/blind/.test(name)) {
+      panel(0xa12e48, 0, 1.861, 0.303, 0.562, 0.136, 0.077, -0.032);
+      for (const s of sides) panel(0xcc4860, s * 0.144, 1.725, -0.249, 0.117, 0.501, 0.094, s * 0.363);
+    } else if (/crystal/.test(name)) {
+      for (const s of sides)
+        for (let j = 0; j < 4; j++)
+          jewel(
+            j % 2 ? 0x9778d4 : 0x8fe1ff,
+            s * (0.48 + 0.091 * j),
+            1.67 - 0.071 * j,
+            -0.131,
+            0.213,
+            0.74 + 0.12 * j,
+            0.164,
+            -s * (0.087 + 0.304 * j),
+          );
+    } else if (/eldritch|void|xon|herald/.test(name)) {
+      const rings = name.includes('phase 3') ? 3 : name.includes('phase 2') ? 2 : 1;
+      for (let j = 0; j < rings; j++)
+        for (let i = 0; i < 9; i++) {
+          const a = ((i + 0.42 * j) * Math.PI * 2) / 9;
+          const r = 0.67 + j * 0.19;
+          jewel(
+            i % 2 ? 0xb188f0 : trim,
+            Math.sin(a) * r,
+            1.924 + Math.cos(a) * r,
+            -0.532,
+            0.125,
+            0.288,
+            0.146,
+            -a,
+          );
+        }
+    }
   });
 }
