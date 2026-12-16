@@ -58,7 +58,7 @@ export function wings(parent, color, y, size) {
 }
 export function fauna(parent, name, c) {
   const kind = [
-    [/bat\b|moth|shadewing|dreadwing/, 'bat'],
+    [/bat\b|\bmoth\b|shadewing|dreadwing/, 'bat'],
     [/eye|gazer/, 'eye'],
     [/goo|slime/, 'slime'],
     [/kraken|octopus|tentacle|tendril/, 'kraken'],

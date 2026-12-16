@@ -1,3 +1,4 @@
+import { fitting } from './EquipmentDetails.js';
 import * as T from 'three';
 import { ITEMS } from '../data/gameData.js';
 
@@ -88,6 +89,7 @@ export function outfit(hero, equipment, type, tools, style) {
       return;
     }
     const c = color('helmet');
+    fitting(p, gear.helmet, 0, 0.63, 0.21, 0.138);
     p('band', c, 0, 0.46, 0, 0.76, 0.19, 0.76);
     p('puff', c, 0, 0.55, 0, 0.69, 0.32, 0.69);
     p('band', gold, 0, 0.39, 0, 0.78, 0.05, 0.78);
@@ -101,16 +103,19 @@ export function outfit(hero, equipment, type, tools, style) {
   attach(hero, hero.torsoGroup, (p) => {
     if (gear.body) {
       const c = color('body');
+      fitting(p, gear.body, 0, 0.36, 0.304, 0.116);
       p('box', c, 0, 0.46, 0, 0.738, 0.46, 0.475);
       p('puff', c, 0, 0.531, 0.04, 0.9, 0.51, 0.53);
       for (const s of sides) p('box', gold, s * 0.14, 0.476, 0.299, 0.32, 0.043, 0.047, 0, 0, s * 0.42);
       p('band', c, 0, 0.064, 0, 0.887, 0.125, 0.58);
     }
     if (gear.amulet) {
+      fitting(p, gear.amulet, 0, 0.491, 0.389, 0.057);
       for (const s of sides) p('box', gold, s * 0.1, 0.646, 0.34, 0.03, 0.329, 0.03, 0, 0, -s * 0.67);
       p('gem', color('amulet'), 0, 0.511, 0.35, 0.153, 0.202, 0.085);
     }
     if (gear.cape) {
+      fitting(p, gear.cape, 0, 0.41, -0.45, 0.21);
       for (let i = -3; i <= 3; i++)
         p(
           'box',
@@ -127,6 +132,7 @@ export function outfit(hero, equipment, type, tools, style) {
         );
     }
     if (gear.quiver) {
+      fitting(p, gear.quiver, -0.32, 0.68, -0.601, 0.066, 'y');
       p('band', wood, -0.241, 0.53, -0.49, 0.254, 0.669, 0.254, 0, 0, 0.48);
       for (let i = 0; i < 3; i++)
         p('puff', color('quiver'), -0.47 + i * 0.058, 0.932, -0.49, 0.077, 0.32, 0.09, 0, 0, 0.59 - i * 0.15);
@@ -135,6 +141,7 @@ export function outfit(hero, equipment, type, tools, style) {
   for (const s of sides) {
     attach(hero, s < 0 ? hero.leftLeg : hero.rightLeg, (p) => {
       if (gear.legs) {
+        fitting(p, gear.legs, 0, -0.21, 0.178, 0.084);
         p('box', color('legs'), 0, -0.18, 0, 0.312, 0.39, 0.334);
       }
     });
@@ -143,6 +150,7 @@ export function outfit(hero, equipment, type, tools, style) {
         p('puff', color('legs'), 0, 0.028, 0.138, 0.34, 0.26, 0.18);
       }
       if (gear.boots) {
+        fitting(p, gear.boots, 0, -0.13, 0.265, 0.092);
         p('box', color('boots'), 0, -0.202, 0.054, 0.344, 0.321, 0.427);
         p('box', gold, 0, -0.069, 0.045, 0.352, 0.065, 0.435);
         p('box', dark, 0, -0.336, 0.054, 0.35, 0.064, 0.44);
@@ -153,10 +161,12 @@ export function outfit(hero, equipment, type, tools, style) {
     });
     attach(hero, s < 0 ? hero.leftElbow : hero.rightElbow, (p) => {
       if (gear.gloves) {
+        fitting(p, gear.gloves, s * 0.18, -0.116, 0, 0.092, 'z');
         p('band', color('gloves'), 0, -0.125, 0, 0.37, 0.18, 0.38);
       }
     });
     attach(hero, s < 0 ? hero.leftWrist : hero.rightWrist, (p) => {
+      if (s > 0) fitting(p, gear.ring, 0.205, 0, 0.036, 0.041, 'z');
       if (gear.gloves) {
         p('puff', color('gloves'), 0, 0, 0, 0.348, 0.318, 0.354);
       }
@@ -165,6 +175,7 @@ export function outfit(hero, equipment, type, tools, style) {
   }
   if (gear.shield)
     attach(hero, hero.shieldGroup, (p) => {
+      fitting(p, gear.shield, -0.255, 0, 0, 0.137, 'y');
       for (const [x, r, c] of [
         [-0.06, 0.81, gold],
         [-0.1, 0.71, color('shield')],
@@ -193,6 +204,18 @@ function held(p, type, tools, style, item) {
   const name = item?.name || '',
     c = item?.tierColor || 0x9eb7dc;
   const axis = Math.PI / 2;
+  if (item && ['idle', 'combat'].includes(type)) {
+    const bow = /bow/i.test(name);
+    fitting(
+      p,
+      item,
+      0,
+      bow ? 0.27 : 0.048,
+      bow ? (/crossbow/i.test(name) ? 0.42 : -0.045) : 0.168,
+      0.093,
+      bow ? 'y' : 'x',
+    );
+  }
   const shaft = (tint, z, r, len) => p('band', tint, 0, 0, z, r, len, r, axis);
   function grip(len) {
     shaft(wood, (len - 0.25) / 2, 0.087, len + 0.25);

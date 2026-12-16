@@ -2,7 +2,7 @@ import * as items from '../../sprites/items.js';
 import * as monsters from '../../sprites/monsters.js';
 
 function atlas(sheet, name) {
-  const url = new URL('../../sprites/' + name + '.png', import.meta.url).href;
+  const url = new URL('../../sprites/' + name + '.png?v=variants1', import.meta.url).href;
   const tiles = sheet.tiles;
   const index = new Map(sheet.ids.map((id,i)=>[id,i]));
   return (id,size) => {
@@ -14,7 +14,7 @@ function atlas(sheet, name) {
 }
 const itemTile = atlas(items, 'items');
 const creatureTile = atlas(monsters, 'monsters');
-export const monsterIcon = (monster, size = 32) => creatureTile(monster.id, size) || svgIcon('skull','#ef6444',size);
+export const monsterIcon = (monster, size = 32) => creatureTile(monster.id + ':' + monster.level, size) || svgIcon('skull','#ef6444',size);
 
 // Pure inline SVG icon generator (zero OS emoji font dependencies / zero tofu boxes)
 

@@ -1,3 +1,6 @@
+import { provisions } from './Provisions.js';
+import { artisan } from './Artisan.js';
+import { equipmentDetails } from './EquipmentDetails.js';
 import * as T from 'three';
 import { detail } from './Art.js';
 
@@ -73,7 +76,7 @@ export function itemModel(item) {
   const jewel = colors[1] ?? hue;
   let tilt = 0;
   const has = (re) => re.test(n);
-  const cooked = cat === 'food' && !has(/raw/);
+
   detail(group, (add) => {
     const oval = (...args) => add('stone', ...args);
     const box = (...args) => add('box', ...args);
@@ -112,6 +115,24 @@ export function itemModel(item) {
       oval(ivory, 0, 0, 0.49, 0.72, 0.71, 0.11);
       for (let i = -1; i <= 1; i++) oval(c, i * 0.14, 0.04 - i * i * 0.12, 0.56, 0.15, 0.26, 0.13, -i * 0.48);
     }
+    equipmentDetails(item, add);
+    if (
+      (['food', 'raw_fish', 'ingredient', 'loot'].includes(cat) || has(/herring|swordfish/)) &&
+      !has(/seed|herb|spores|bone|grass|dust|eyeball|arrow|pouch|\bbag|logs|bow|plating|ore|steel/) &&
+      provisions(item, add, c, deep)
+    )
+      return;
+    if (artisan(item, add, c, light, deep)) {
+      if (cat === 'logs') {
+        group.rotation.y = -0.78;
+        tilt = -0.42;
+      }
+      if (cat === 'bar') {
+        group.rotation.y = -0.78;
+        group.rotation.x = 0.27;
+      }
+      return;
+    }
     if (cat === 'fires') {
       if (has(/fire/)) {
         for (const s of sides) disc(leather, 0, -0.51, 0, 0.42, 1.79, 0.42, Math.PI / 2, s * 0.58);
@@ -123,6 +144,7 @@ export function itemModel(item) {
         box(leather, 0, 0.6, 0, 2, 0.23, 1.36);
         box(gold, 0, -0.06, 0.64, 1.17, 0.72, 0.11);
         box(0xff6016, 0, -0.09, 0.71, 0.89, 0.49, 0.06);
+        if (has(/oven/)) for (const s of sides) gem(light, s * 0.76, 0.89, 0.44, 0.28, 0.58, 0.31);
         disc(ink, 0.47, 1, -0.21, 0.44, 0.82);
         disc(gold, 0.47, 1.38, -0.21, 0.57, 0.15);
       }
@@ -153,7 +175,7 @@ export function itemModel(item) {
         for (let j = -1; j <= 1; j++)
           oval(ivory, i * 0.41 + j * 0.29, 0.51 + i * 0.16, 0.37 - j * j * 0.08, 0.19, 0.16, 0.2);
       }
-    } else if (cat === 'logs' || has(/logs/)) {
+    } else if (has(/logs/)) {
       const bark = has(/magic|cursed|unholy/)
         ? c
         : new T.Color().setHSL(0.04 + (seed % 8) * 0.008, 0.53, 0.26 + (seed % 5) * 0.042, T.SRGBColorSpace);
@@ -171,7 +193,7 @@ export function itemModel(item) {
       else if (has(/maple|oak|willow/)) leaf(0.42, 0.68, 0.53, -0.75);
       group.rotation.y = -0.78;
       tilt = -0.42;
-    } else if (cat === 'ore' || has(/ ore|charcoal/)) {
+    } else if (has(/ ore|charcoal/)) {
       for (let i = -1; i <= 1; i++) {
         const x = i * 0.55,
           y = -0.31 * i * i;
@@ -192,22 +214,6 @@ export function itemModel(item) {
       }
       group.rotation.y = -0.78;
       group.rotation.x = 0.27;
-    } else if (cat === 'potion') {
-      const lv = ['i', 'ii', 'iii', 'iv'].indexOf(words.at(-1)) + 1;
-      const dye = new T.Color().setHSL(
-        Array.from(n.replace(/ [iv]+$/, '')).reduce((a, b) => (a * 17 + b.charCodeAt(0)) % 353, 1) / 353,
-        0.8,
-        0.53,
-        T.SRGBColorSpace,
-      );
-      const w = 1.13 + lv * 0.085;
-      oval(dye, 0, -0.2, 0, w, 1.34, w);
-      disc(0x99d9db, 0, 0.47, 0, 0.54, 0.55);
-      disc(gold, 0, 0.61, 0, 0.73, 0.16);
-      disc(leather, 0, 0.83, 0, 0.49, 0.29);
-      disc(gold, 0, -0.75, 0, 0.86, 0.12);
-      oval(ivory, -0.31, 0.02, w * 0.395, 0.19, 0.36, 0.12, -0.47);
-      for (let i = 0; i < lv; i++) gem(ivory, (i - (lv - 1) / 2) * 0.18, -0.26, w * 0.51, 0.19, 0.32, 0.12);
     } else if (cat === 'herb' || has(/herb|grass|stem|flower/)) {
       for (let i = -2; i <= 2; i++) {
         const x = i * 0.32,
@@ -217,7 +223,7 @@ export function itemModel(item) {
         oval(hue, x, y + 0.21, 0.1, 0.29, 0.31, 0.33);
       }
       box(gold, 0, -0.54, 0.12, 0.62, 0.19, 0.37);
-    } else if (cat === 'seed' || has(/pouch|bag|purse|sack|seeds|flour|backpack/)) bag();
+    } else if (has(/pouch|bag|purse|sack|seeds|flour|backpack/)) bag();
     else if (has(/soup|stew/)) {
       point(hue, 0, -0.22, 0, 1.67, 1.28, 1.67, Math.PI);
       disc(ivory, 0, 0.36, 0, 1.82, 0.17);
@@ -263,37 +269,6 @@ export function itemModel(item) {
           );
         group.rotation.x = tall ? 0.13 : 0.51;
       }
-    } else if (has(/shrimp|lobster|crab/)) {
-      const shell = has(/frost|blue/) ? 0x41a3cc : cooked ? 0xff7045 : 0xc34b4e;
-      for (let i = -1; i <= 1; i++) oval(shell, 0, i * 0.32, 0, 1.16 - i * i * 0.42, 0.58, 0.81);
-      for (const s of sides) {
-        oval(shell, s * 0.72, 0.29, 0, 0.53, 0.69, 0.47, -s * 0.61);
-        oval(ink, s * 0.21, 0.45, 0.33, 0.18, 0.21, 0.17);
-        for (let j = 0; j < 3; j++) disc(shell, s * 0.59, -0.1 - j * 0.18, 0, 0.09, 0.72, 0.09, s * 1.03);
-      }
-      if (!has(/crab/)) for (const s of sides) oval(shell, s * 0.14, -0.71, 0, 0.37, 0.49, 0.27, s * 0.67);
-    } else if (
-      !has(/manta ray/) &&
-      (cat === 'raw_fish' ||
-        has(/herring|swordfish/) ||
-        (cooked && !has(/beef|chicken|cabbage|berry|melon|corn|carrot/)))
-    ) {
-      const fish = cooked
-        ? new T.Color().setHSL(0.045 + (seed % 52) / 1000, 0.68, 0.42 + (seed % 12) / 100, T.SRGBColorSpace)
-        : c;
-      const marks = 2 + (seed % 4);
-      for (let j = 0; j < marks; j++)
-        oval(cooked ? leather : deep, -0.22 + j * 0.14, 0.14, 0.31, 0.087, 0.31, 0.08, 0.31);
-      const tall = has(/ray|blowfish/) ? 1.34 : has(/eel/) ? 0.48 : 0.87;
-      oval(fish, 0, 0, 0, 1.76, tall, 0.74);
-      oval(ivory, -0.04, -tall * 0.23, 0.12, 1.33, tall * 0.45, 0.54);
-      for (const s of sides) oval(fish, 1, s * 0.23, 0, 0.44, 0.76, 0.23, -s * 0.74);
-      point(deep, 0.06, tall * 0.49, 0, 0.73, 0.56, 0.19, -0.34);
-      oval(ivory, -0.51, 0.11, 0.29, 0.37, 0.36, 0.18);
-      oval(ink, -0.54, 0.12, 0.38, 0.21, 0.23, 0.09);
-      oval(fish, 0.18, -0.07, 0.39, 0.54, 0.29, 0.14, -0.36);
-      if (has(/swordfish/)) point(fish, -1.06, 0, 0, 0.21, 0.85, 0.19, Math.PI / 2);
-      tilt = 0.23;
     } else if (has(/carrot|chilli|corn|banana/)) {
       point(has(/carrot/) ? 0xf98220 : has(/chilli/) ? 0xf0392c : gold, 0, 0, 0, 0.82, 1.65, 0.8, Math.PI);
       sprig(0.87);

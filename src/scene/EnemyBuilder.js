@@ -1,3 +1,5 @@
+import {regalia} from './Regalia.js';
+import {animalDetails} from './AnimalDetails.js';
 import { rigCreature } from './CreatureRig.js';
 import { fauna, wings } from './Fauna.js';
 import { creature } from './Art.js';
@@ -54,7 +56,7 @@ function classifyMonster(monster) {
   if (/golem|elemental|rock|stone|titan|colossus/.test(low)) return 'golem';
   if (/demon|imp|devil|fiend|malice|bane|herald/.test(low)) return 'demon';
   if (/skeleton|ghost|zombie|mummy|lich|ghoul|wraith|spirit|undead|vampire/.test(low)) return 'undead';
-  if (/cow|wolf|bear|hound|mammoth|beast|shark|cerberus|manticore|pegasus|croc|toad/.test(low)) return 'beast';
+  if (/cow|wolf|bear|hound|mammoth|behemoth|beast|shark|cerberus|manticore|pegasus|croc|toad/.test(low)) return 'beast';
   if (/golbin|goblin|orc|troll/.test(low)) return 'goblin';
   if (/wizard|mage|necromancer|acolyte|priest|cultist|witch/.test(low) || monster.attackStyle === 'magic') return 'wizard';
   if (/knight|guard|paladin|giant|warrior|king|queen|gladiator|archer|ranger/.test(low)) return 'knight';
@@ -76,8 +78,9 @@ export class EnemyBuilder {
     this.meshParts = [];
   }
 
-  setEnemy(monsterId) {
-    if (this.currentMonsterId === monsterId && this.root.children.length > 0) return;
+  setEnemy(monsterId, record) {
+    if (this.record === record && this.currentMonsterId === monsterId && this.root.children.length > 0) return;
+    this.record = record;
     this.currentMonsterId = monsterId;
     for (const mesh of this.meshParts) {
       mesh.geometry.dispose();
@@ -90,7 +93,7 @@ export class EnemyBuilder {
     this.root.scale.set(1, 1, 1);
 
     if (!monsterId) return;
-    const monster = MONSTERS.find((m) => m.id === monsterId);
+    const monster = record ?? MONSTERS.find((m) => m.id === monsterId);
     if (!monster) return;
 
     const model = this.buildModel(monster);
@@ -115,7 +118,12 @@ export class EnemyBuilder {
     const g = new THREE.Group();
     this.rig = rigCreature(g, type);
 
-    if (type !== 'dragon' && fauna(g,monster.name.toLowerCase(),col)) return g;
+    if (type !== 'dragon' && fauna(g,monster.name.toLowerCase(),col)) {
+      animalDetails(g,g.userData.kind,monster);
+      return g;
+    }
+    if(['dragon','beast','bird','spider'].includes(type)) animalDetails(g,type,monster);
+    else regalia(g,type,monster);
     creature(g, type, col, monster.name.toLowerCase());
     if (type === 'bird') {
       const body = new THREE.Mesh(sculpt(0.65, 0.55, 0.78), flatMat(plumage));

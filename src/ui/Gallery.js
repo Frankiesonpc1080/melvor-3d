@@ -9,7 +9,11 @@ const tools = ['axes', 'pickaxes', 'rods', 'fires'].flatMap((category) =>
   SHOP_UPGRADES[category].map((tool) => ({ ...tool, category })),
 );
 const items = [...Object.values(ITEMS), ...tools];
-const monsters = Array.from(new Map(MONSTERS.map((m) => [m.id, m])).values());
+
+
+function label(entry) {
+  return entry.level ? entry.name + ' · Lv ' + entry.level : entry.name;
+}
 
 export function openGallery() {
   const dialog = document.createElement('dialog');
@@ -62,7 +66,7 @@ export function openGallery() {
     const mob = type.selectedIndex === 1;
     let model;
     if (mob) {
-      enemy.setEnemy(entry.id);
+      enemy.setEnemy(entry.id, entry);
       model = enemy.root.children[0];
     } else model = prop = itemModel(entry);
     mount.add(model);
@@ -87,7 +91,7 @@ export function openGallery() {
     mount.position.copy(center).multiplyScalar(-scale);
     camera.position.set(-1.04, 0.94, 2.85);
     controls.update();
-    $('strong').textContent = entry.name;
+    $('strong').textContent = label(entry);
     const animate = (t) => {
       if (mob) enemy.update(t * 0.001, 0.016);
       renderer.render(stage, camera);
@@ -97,15 +101,15 @@ export function openGallery() {
   }
   function refresh() {
     const mob = type.selectedIndex === 1;
-    const matches = (mob ? monsters : items).filter((e) =>
+    const matches = (mob ? MONSTERS : items).filter((e) =>
       e.name.toLowerCase().includes(search.value.trim().toLowerCase()),
     );
     grid.replaceChildren();
     grid.scrollTop = 0;
     for (const entry of matches) {
       const button = document.createElement('button');
-      button.title = entry.name;
-      button.setAttribute('aria-label', entry.name);
+      button.title = label(entry);
+      button.setAttribute('aria-label', label(entry));
       button.innerHTML = mob ? monsterIcon(entry, 42) : itemIconHtml(entry, 42);
       button.onclick = () => {
         grid.querySelector('.chosen')?.classList.remove('chosen');

@@ -38,14 +38,49 @@ const fs = require('node:fs');
         const rim = new T.DirectionalLight(0xffe2b4, 2);
         rim.position.set(3, 4, -2);
         scene.add(new T.HemisphereLight(0xfffaff, 0xe9bbcc, 1.58), key, rim);
+        // Compare unposed vertex clouds, ignoring material, vertex order, location and overall size.
+        const geometry = new Map();
+        const duplicates = [];
+        function audit(model, entry) {
+          model.updateMatrixWorld(true);
+          const bounds = new T.Box3().setFromObject(model, true);
+          const origin = bounds.getCenter(new T.Vector3());
+          const k = 1000 / bounds.getSize(new T.Vector3()).length();
+          const v = new T.Vector3(),
+            points = new Set();
+          model.traverse((part) => {
+            if (!part.isMesh) return;
+            const pos = part.geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+              v.fromBufferAttribute(pos, i)
+                .applyMatrix4(part.matrixWorld)
+                .sub(origin)
+                .multiplyScalar(k)
+                .round();
+              const key = (v.x * 2048 + v.y) * 2048 + v.z;
+              if (!Number.isFinite(key)) throw Error('Invalid mesh: ' + entry.name);
+              points.add(key);
+            }
+          });
+          const signature = Array.from(points)
+            .sort((a, b) => a - b)
+            .join(',');
+          if (geometry.has(signature)) duplicates.push([geometry.get(signature), entry.name]);
+          geometry.set(signature, entry.name);
+        }
         for (const [i, entry] of entries.entries()) {
           const group = new T.Group();
           if (mob) {
             const enemy = new EnemyBuilder(new T.Scene());
-            enemy.setEnemy(entry.id);
+            enemy.setEnemy(entry.id, entry);
+            audit(enemy.root.children[0], entry);
             enemy.update(0.67, 0.016);
             group.add(enemy.root.children[0]);
-          } else group.add(itemModel(entry));
+          } else {
+            const prop = itemModel(entry);
+            audit(prop, entry);
+            group.add(prop);
+          }
           group.rotation.set(0.28, mob ? -0.59 : -0.26, 0.02);
           const bounds = new T.Box3().setFromObject(group, true);
           const span = bounds.getSize(new T.Vector3());
@@ -57,25 +92,38 @@ const fs = require('node:fs');
           group.position.y += tiles - Math.floor(i / tiles) - 0.5;
           scene.add(group);
         }
+        if (duplicates.length) throw Error(JSON.stringify(duplicates));
         renderer.render(scene, camera);
         const target = document.createElement('canvas');
         target.width = target.height = size;
         const ctx = target.getContext('2d');
         ctx.drawImage(renderer.domElement, 0, 0);
         const pixels = ctx.getImageData(0, 0, size, size).data;
+        const silhouettes = new Map();
         for (let i = 0; i < entries.length; i++) {
+          const mask = new Uint8Array(64 * 64);
           let count = 0;
           for (let y = 0; y < 64; y++)
             for (let x = 0; x < 64; x++) {
-              if (pixels[4 * ((Math.floor(i / tiles) * 64 + y) * size + (i % tiles) * 64 + x) + 3] > 100) {
+              const alpha = pixels[4 * ((Math.floor(i / tiles) * 64 + y) * size + (i % tiles) * 64 + x) + 3];
+              mask[y * 64 + x] = alpha;
+              if (alpha > 100) {
                 count++;
                 if (!x || !y || x === 63 || y === 63) throw Error('Clipped ' + entries[i].name);
               }
             }
+          const key = String.fromCharCode(...mask);
+          if (silhouettes.has(key))
+            throw Error('Shared outline: ' + silhouettes.get(key) + ' / ' + entries[i].name);
+          silhouettes.set(key, entries[i].name);
           if (count < 120) throw Error('Empty ' + entries[i].name);
         }
         renderer.dispose();
-        return { ids: entries.map((e) => e.id), tiles, data: target.toDataURL().split(',')[1] };
+        return {
+          ids: entries.map((e) => (mob ? e.id + ':' + e.level : e.id)),
+          tiles,
+          data: target.toDataURL().split(',')[1],
+        };
       }, family);
       console.log(family, ids.length, tiles);
       fs.mkdirSync('sprites', { recursive: true });
