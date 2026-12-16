@@ -1,0 +1,137 @@
+/* Winter lodge frame */
+:root {
+  --pine:#174a42;
+  --paper:#fff5dc;
+  --brass:#d3a259;
+  --shadow:0 3px 0 #502d21,0 10px 24px #32200e44;
+  --radius:16px;
+  font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;
+}
+button,input,select,textarea {font-family:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible {outline:3px solid #e79235;outline-offset:1px}
+#app {height:100dvh}
+.sidebar, .action-panel,.status-pill,.camera-hint {
+  border:2px solid #694531;
+  box-shadow:var(--shadow),0 0 0 1px #ffdf9e;
+}
+.sidebar {
+  --text-main:#fff4d9;
+  --text-muted:#d3e2c9;
+  --text-dim:#eac581;
+  --border:#f3d59440;
+  background:linear-gradient(125deg,#23594b,#123c38 70%);
+  scrollbar-color:#ab976e transparent;
+}
+.brand-header {
+  background:radial-gradient(ellipse at top left,#377866,transparent 88%),#123933;
+  border-bottom:3px double #ccab69;
+  padding-top:10px;
+}
+.brand-title-row {gap:9px}
+#brand-emblem,#welcome-emblem {
+  background:url("./winter-cabin.svg") center/contain no-repeat;
+  width:56px;
+  height:48px;
+  box-shadow:none;
+  border:0;
+  flex:none;
+}
+#brand-emblem svg,#welcome-emblem svg {display:none}
+.brand-title {font: bold 23px Georgia,serif;letter-spacing:.01em;text-shadow:0 2px #372119}
+.brand-sub {max-width:145px;overflow-wrap:anywhere;margin-top:3px}
+.res-badge {background:#0d352fba;border-color:#d1b46d60;color:#ffedba;font-size:12px}
+.res-badge span:nth-child(2) {overflow-wrap:anywhere}
+.skill-nav {padding:9px 8px;min-height:0}
+.skill-nav .nav-section-label {
+  display:flex;align-items:center;gap:8px;
+  font-size:10px;letter-spacing:.15em;padding:10px 6px 4px;
+}
+.skill-nav .nav-section-label:after {content:"";height:1px;background:linear-gradient(90deg,#d4ae6c99,transparent);flex:1}
+.nav-item {padding:5px 7px;flex:none}
+.nav-item-top {font-size:13px;font-weight:600;gap:8px}
+.nav-icon {width:22px;height:22px;border-radius:7px;background:#0b282867;box-shadow:inset 0 0 0 1px #efd99431}
+.nav-item:hover {background:#fff1cb16}
+.nav-item.selected {background:linear-gradient(110deg,#fff6d9,#f3d499);border-color:#ffd27c;color:#412d27;box-shadow:0 2px 2px #09281d66}
+.nav-item.selected .nav-lvl {color:#764221}
+.nav-item.selected .nav-icon {background:#285146}
+.nav-xp-bar {width:auto;margin-left:30px;background:#0c252578;height:3px}
+.nav-xp-fill,.pill-bar-fill {background:linear-gradient(90deg,#db933f,#ffdd8c)}
+.sidebar-footer,.sidebar-account-actions {background:#103632;padding:8px 10px;flex:none}
+.sidebar-footer {padding-top:3px;border-top:0}
+.sidebar :is(.icon-btn,.btn,.btn-reset-account) {
+  background:#245249;border:1px solid #bad9ba50;color:#fff3d5;
+  font-weight:600;font-size:11px;padding:6px;
+}
+.sidebar .btn-reset-account {background:#643b35;color:#ffebd5}
+.sidebar :is(.icon-btn,.btn,.btn-reset-account):hover {border-color:#ffe0a8;filter:brightness(1.18)}
+.action-panel {background:var(--paper);color:#412d27}
+.panel-header {border-radius:14px 14px 0 0}
+.panel-title>svg,.pill-icon {
+  padding:4px;box-sizing:content-box;background:var(--pine);border-radius:9px;
+  border:1px solid var(--brass);flex:none;
+}
+.panel-body {border-radius:0 0 14px 14px;min-height:0;overscroll-behavior:contain}
+.panel-body>* {flex-shrink:0}
+.panel-collapse-btn,#menu-toggle {
+  background:var(--pine);color:var(--paper);border:1px solid #ffe1a8;box-shadow:0 2px 5px #33180744;
+}
+.panel-collapse-btn {font-size:26px;left:-30px;width:30px}
+body.panel-collapsed :is(.panel-header,.panel-body) {visibility:hidden}
+.status-pill {background:linear-gradient(#fff9e3,#f7e3bf);border-radius:16px;padding:9px 12px}
+.pill-title {font:bold 15px Georgia,serif}
+.status-pill-left,.pill-center,.pill-info {min-width:0}
+.pill-title,.pill-meta,.pill-subtitle {text-overflow:ellipsis;overflow:hidden}
+.pill-bar-track {background:#d2ba92}
+.camera-hint {background:#103c37ee;color:#fff0c9;border-width:1px;font-weight:600;padding:7px 13px}
+.btn-admin-top {background:#853d39;color:#fff4cf;border-color:#c98e53}
+#menu-toggle,#menu-shade {display:none}
+@media(max-width:1100px){
+  .brand-title {font-size:20px}
+  .brand-sub {max-width:112px}
+  .camera-hint {display:none}
+  .top-hud-bar {right:calc(var(--panel-w) + 48px)}
+}
+@media(max-width:920px){
+  :root {--sidebar-w:min(270px,84vw);--panel-w:min(408px,calc(100vw - 50px))}
+  .sidebar {top:56px;left:8px;bottom:8px;z-index:44;transform:translateX(-116%);transition:transform .2s}
+  .menu-open .sidebar {transform:none}
+  #menu-toggle {display:block;position:absolute;top:10px;left:8px;z-index:45;height:38px;border-radius:11px;padding:0 12px;font-weight:bold}
+  .menu-open #menu-shade {display:block;position:absolute;inset:0;background:#132a2966;z-index:42;border:0}
+  .top-hud-bar,body.panel-collapsed .top-hud-bar {top:8px;left:100px;right:10px}
+  .status-pill {gap:6px;padding:6px 8px}
+  .pill-icon {display:none}
+  .pill-title {font-size:13px}
+  .pill-subtitle,.pill-meta {font-size:10px}
+  .pill-center {max-width:32%}
+  .action-panel {top:67px;bottom:9px;right:8px}
+  .panel-collapse-btn {left:-36px;width:35px}
+  .brand-sub {max-width:153px}
+  .panel-body {padding:9px}
+  .panel-header {padding:10px}
+  .panel-header .pool-markers {font-size:9px;gap:4px}
+  .status-pill-left {flex:1}
+}
+@media(max-height:530px){
+  .sidebar .brand-title-row {display:none}
+  .sidebar .resource-strip {padding:4px}
+  .brand-header {padding:0}
+  .action-panel {overflow:visible}
+  .panel-header {max-height:36%;overflow:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar,.action-panel,.top-hud-bar {transition:none}
+}
+.brand-title-row::after {
+  content:"";
+  align-self:flex-start;
+  margin-left:auto;
+  width:26px;height:22px;flex:none;
+  background:
+    radial-gradient(circle at 54% 66%,#fa6950 0 2px,transparent 3px),
+    radial-gradient(circle at 69% 51%,#cb3839 0 3px,transparent 3.5px),
+    radial-gradient(circle at 73% 79%,#ee5140 0 3px,transparent 3.5px),
+    radial-gradient(ellipse 10px 4px at 38% 44%,#a5c469 95%,transparent),
+    radial-gradient(ellipse 4px 10px at 89% 48%,#75a95d 92%,transparent);
+  transform:rotate(22deg);
+}
+@media (min-width:921px) and (max-width:1100px) {.brand-title-row::after {display:none}}

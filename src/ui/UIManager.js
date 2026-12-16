@@ -108,6 +108,24 @@ export class UIManager {
   bindStaticEvents() {
     this.pillStopBtn.addEventListener('click', () => this.game.stopActivity());
 
+    const menu = document.getElementById('menu-toggle');
+    const narrow = window.matchMedia('(max-width: 920px)');
+    const toggleMenu = open => {
+      document.body.classList.toggle('menu-open', open);
+      menu.setAttribute('aria-expanded', String(open));
+      document.getElementById('sidebar').inert = narrow.matches && !open;
+    };
+    toggleMenu(false);
+    menu.onclick = () => toggleMenu(!document.body.classList.contains('menu-open'));
+    document.getElementById('menu-shade').onclick = () => toggleMenu(false);
+    narrow.addEventListener('change', () => toggleMenu(false));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') toggleMenu(false);
+    });
+    if (narrow.matches) {
+      document.body.classList.add('panel-collapsed');
+      document.getElementById('panel-collapse-btn').textContent = '‹';
+    }
     document.getElementById('panel-collapse-btn').addEventListener('click', (e) => {
       const collapsed = document.body.classList.toggle('panel-collapsed');
       e.currentTarget.textContent = collapsed ? '‹' : '›';
@@ -178,6 +196,7 @@ export class UIManager {
       if (!btn) return;
       const navId = btn.dataset.nav;
       this.panelSearch = '';
+      toggleMenu(false);
       if (['attack', 'strength', 'defence', 'ranged', 'magic'].includes(navId)) {
         this.game.setCombatStyle(navId);
         this.setView('combat');

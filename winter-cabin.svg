@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 66">
+<defs>
+ <g id="pine">
+ <path fill="#102f2e" d="M0 0l10 20H7l7 12H-14l7-12h-3z"/>
+ <path fill="#b5decc" d="M0 0l7 14-7-3-7 3zm-7 20 7-3 7 3 2 4-9-4-9 4z"/>
+ </g>
+</defs>
+<circle cx="43" cy="24" r="19" fill="#f7d887"/>
+<path fill="#63998b" d="M0 48 22 14l10 12L55 6l25 38z"/>
+<path fill="#fff6df" d="M14 26l8-12 10 12 23-20 10 16-11-5-7 6-2-3-15 13-8-11z"/>
+<use href="#pine" x="64" y="18"/><use href="#pine" x="15" y="21"/>
+<path fill="#fff5dd" d="M0 56q20-12 43-8t37 4v14H0z"/>
+<path fill="#884933" d="M24 39h33v15H24zM46 25h6v13h-6z"/>
+<path fill="#bd7251" d="M24 54V39l11-10 11 10v15z"/>
+<path fill="#a63e37" d="M19 41l15-15h16l12 15H46L34 30 23 42z"/>
+<path fill="#fff9ea" d="M18 40l15-16h17l12 13-6-2-5 2-7-3-10-7-13 14z"/>
+<path fill="#ffd375" d="M31 43h7v11h-7zm18 0h5v6h-5z"/>
+<use href="#pine" transform="translate(8 34) scale(.78)"/><use href="#pine" transform="translate(70 34) scale(.86)"/>
+<path fill="#fff" d="M1 66q18-16 41-9t38-1v10z"/>
+<path fill="#ffebac" d="M11 4l1 4 4 1-4 1-1 4-1-4-4-1 4-1zm58 0 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>
+</svg>

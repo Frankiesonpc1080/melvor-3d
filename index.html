@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Melvor 3D — Full Wiki Idle RPG</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./cozy.css" />
+  <link rel="stylesheet" href="./cozy-panels.css" />
+  <link rel="stylesheet" href="./cozy-overlays.css" />
   <script type="importmap">
     {
       "imports": {
@@ -49,12 +52,14 @@
       </div>
     </div>
 
+    <button id="menu-toggle" aria-controls="sidebar" aria-expanded="false">☰ Menu</button>
+    <button id="menu-shade" aria-label="Close menu" tabindex="-1"></button>
     <aside id="sidebar" class="sidebar">
       <div class="brand-header">
         <div class="brand-title-row">
           <span class="brand-emblem" id="brand-emblem"></span>
           <div>
-            <h1 class="brand-title">MELVOR 3D</h1>
+            <h1 class="brand-title">Melvor 3D</h1>
             <div id="brand-sub" class="brand-sub">Med 1× XP</div>
           </div>
         </div>

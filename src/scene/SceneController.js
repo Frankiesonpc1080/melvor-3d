@@ -76,7 +76,7 @@ export class SceneController {
     }
     const sidebarEl = document.getElementById('sidebar');
     const panelEl = document.getElementById('action-panel');
-    const leftW = sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
+    const leftW = w <= 920 ? 0 : sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
     const collapsed = document.body.classList.contains('panel-collapsed');
     const rightW = !collapsed && panelEl ? panelEl.getBoundingClientRect().width + 14 : 0;
     const centerInGap = leftW + (w - leftW - rightW) / 2;

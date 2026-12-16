@@ -1,0 +1,118 @@
+/* Parchment pages inside the game frame */
+:is(#panel-header, #panel-body, #status-pill) {
+  --text-main: #412d27;
+  --text-muted: #705540;
+  --border: #d2b17e;
+  --border-bright: #bf883f;
+  --bg-card: #fff5dc;
+  --bg-card-hover: #ffebc0;
+  --accent: #82521e;
+  --emerald: #246055;
+  --danger: #923c3a;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+#panel-header {
+  background: linear-gradient(#fff5dc,#f6e4bf);
+  border-bottom: 3px double #bf883f;
+}
+#panel-header .panel-title {
+  font-family: Georgia, serif;
+  font-size: 20px;
+  color: #412d27;
+}
+#panel-body {
+  background: radial-gradient(ellipse at top, #fff4db, transparent 55%), #f2dfba;
+  scrollbar-color: #bf883f #f2dfba;
+}
+#panel-body :is(.action-card,.bank-item,.equip-slot,.combatant-card,.stat-summary,.food-bar,.chat-box) {
+  background: linear-gradient(115deg,#fffaf0,#fff5dc);
+  color: #412d27;
+  border: 1px solid #d2b17e;
+  box-shadow: inset 0 1px #fff, 0 2px 0 #70422216;
+}
+#panel-body .action-card.active {
+  border-color: #246055;
+  background: linear-gradient(110deg,#e5efd9,#fff5dc);
+  box-shadow: inset 3px 0 #246055,0 2px 0 #70422216;
+}
+#panel-body .action-card.locked {
+  opacity: 1;
+  background: #f0e5cf;
+}
+#panel-body .locked .card-icon { filter: grayscale(.8); }
+#panel-body .action-card.depleted { border-color: #923c3a; }
+#panel-body .card-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+#panel-body :is(.bank-item,.combatant-card,.equip-slot,.card-grid-2 > *) { min-width: 0; overflow-wrap: anywhere; }
+#panel-body :is(.card-meta,.card-stats,.hp-text) { color: #705540; line-height: 1.45; }
+#panel-body :is(.stat-row,.bank-qty) { font-weight: 600; }
+#panel-body .stat-row + .stat-row { border-top: 1px dotted #d2b17e; padding-top: 3px; }
+#panel-body .combat-duel-box { background: #ead5af; border-color: #bf883f; }
+#panel-body .card-icon, #status-pill .pill-icon {
+  background: radial-gradient(circle at 45% 30%,#466660,#233e37);
+  border: 1px solid #bf883f;
+  box-shadow: inset 0 0 0 1px #ffedbd44,0 1px 0 #fff;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+#panel-body .card-icon svg { filter: drop-shadow(0 1px 1px #16140fcc); }
+#panel-body :is(.subtab,.style-pill,.btn), #status-pill .btn {
+  background: linear-gradient(#fff8e5,#f5ddb2);
+  border: 1px solid #c1955d;
+  color: #523526;
+  font-weight: 700;
+  box-shadow: inset 0 1px #ffffff61,0 1px 0 #76492935;
+}
+#panel-body :is(.subtab.active,.style-pill.active,.btn-primary,.btn-emerald) {
+  color: #fff5dc;
+  border-color: #194039;
+  background: linear-gradient(#337568,#246055);
+}
+#panel-body .btn-danger, #status-pill .btn-danger {
+  background: linear-gradient(#ac514b,#923c3a);
+  border-color: #722d2c;
+  color: #fff5dc;
+}
+:is(#panel-body,#status-pill) :is(.btn,.style-pill,.subtab):hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow: 0 0 0 1px #bf883f;
+}
+#panel-body .btn:disabled {
+  opacity: 1;
+  background: #eadfca;
+  color: #776650;
+  border-color: #cfbfa2;
+  box-shadow: none;
+}
+:is(#panel-body,#status-pill) :focus-visible { outline: 2px solid #bf883f; outline-offset: 2px; }
+#panel-body :is(select,input,textarea) {
+  color: #412d27;
+  color-scheme: light;
+  background: #fffbef;
+  border-color: #bc955f;
+  box-shadow: inset 0 2px 3px #69452117;
+  min-width: 0;
+  max-width: 100%;
+}
+#panel-body input::placeholder { color: #806247; }
+:is(#panel-body,#panel-header) .badge { color: #513924; background: #f0dfbc; }
+:is(#panel-body,#panel-header) .badge-gold { color: #714208; background: #f9df9d; }
+:is(#panel-body,#panel-header) .badge-green { color: #1a5143; background: #d5e9cf; }
+:is(#panel-body,#panel-header) .badge-red { color: #82352e; background: #f6d3c4; }
+#panel-body :is(.bank-qty,.chat-author.self), #panel-header .pool-markers span.lit { color: #815014; }
+#panel-body :is(.admin-tag,[style*="#fca5a5"]) { color: #923c3a !important; }
+#panel-body :is(.chat-author.peer,[style*="#86efac"]) { color: #246055 !important; }
+#status-pill { background: #fff5dc; border-color: #bf883f; }
+#status-pill :is(.pill-meta,.pill-subtitle) { color: #705540; }
+#status-pill .pill-title { color: #412d27; }
+#panel-header .xp-track, #panel-body .progress-track, #status-pill .pill-bar-track {
+  background: #e2cfab;
+  border: 0;
+  box-shadow: inset 0 1px 2px #53342155;
+}
+#panel-header .xp-fill, #panel-body .progress-fill, #status-pill .pill-bar-fill {
+  background: linear-gradient(90deg,#246055,#59a276);
+}
+#panel-header .pool-fill, #panel-body .progress-fill.rock-hp { background: linear-gradient(90deg,#a76226,#e0a53c); }
+#panel-body .progress-fill.hp-enemy { background: linear-gradient(90deg,#923c3a,#d76951); }
+#panel-body .progress-fill.atk-bar { background: linear-gradient(90deg,#425477,#658ea2); }

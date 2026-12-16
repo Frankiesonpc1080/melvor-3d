@@ -1,3 +1,4 @@
+import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
 import { villagers } from './Villagers.js';
 import { landscape, trail, foliage, dress } from './Art.js';
@@ -115,6 +116,7 @@ export class WorldBuilder {
     this.buildCombatArena();
     this.animateVillagers = villagers(scene);
     this.animateMeadow = meadow(scene);
+    this.animateSnow = winter(scene);
     this.buildDecor();
     this.buildSelectionRing();
   }
@@ -823,6 +825,7 @@ export class WorldBuilder {
   update(t, dt) {
     this.animateVillagers(t);
     this.animateMeadow(t);
+    this.animateSnow(t);
     if (this.oceanGeo) {
       const pos = this.oceanGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {

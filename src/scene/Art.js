@@ -1,3 +1,4 @@
+import { snowy } from './Winter.js';
 import * as T from 'three';
 
 const shapes = {
@@ -69,6 +70,7 @@ export function landscape(scene) {
   let seed = 319;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   detail(scene, (add) => {
+    add = snowy(add);
     function pine(x, z, h) {
       add('drum', oak, x, h * 0.23, z, h * 0.12, h * 0.46, h * 0.12);
       [0x145454, 0x207360, 0x369568].forEach((c, i) => {
@@ -200,6 +202,7 @@ export function foliage(g, st, i) {
 
 export function dress(g, kind) {
   detail(g, (add) => {
+    add = snowy(add);
     const box = (...args) => add('box', ...args);
     const disk = (c, x, y, z, w, h) => add('drum', c, x, y, z, w, h, w);
     function cottage(x, z, k, roof) {

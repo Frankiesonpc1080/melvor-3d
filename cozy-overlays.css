@@ -1,0 +1,137 @@
+/* Parchment dialogs and island messages */
+.welcome-overlay, .modal-overlay {
+  background: radial-gradient(ellipse, #63452c42, #251912ae);
+  backdrop-filter: blur(4px);
+  padding: 14px;
+  overflow-y: auto;
+}
+.welcome-card, .modal-card {
+  --text-main: #412d27;
+  --text-muted: #765541;
+  --border: #c89d62;
+  color: #412d27;
+  color-scheme: light;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: 2px solid #75472b;
+  border-radius: 21px;
+  background: radial-gradient(ellipse at top, #fffdf1, #fff5dc 62%, #f6dfb2);
+  box-shadow: inset 0 0 0 4px #ffe7b2, inset 0 0 0 5px #bf883f,
+    0 4px 0 #563626, 0 20px 45px #29170859;
+  padding: clamp(18px, 3vw, 27px);
+  scrollbar-color: #bf883f #fff5dc;
+}
+.welcome-card > *, .modal-card > * { flex-shrink: 0; }
+.welcome-head, .modal-card h2 {
+  padding-bottom: 13px;
+  border-bottom: 1px solid #d9b782;
+}
+.welcome-title, .modal-card h2 {
+  font: bold 24px/1.2 Georgia, serif;
+  color: #246055;
+}
+#welcome-emblem { flex: none; }
+.welcome-sub, .modal-card .card-meta, .welcome-card .diff-desc {
+  color: #70513f;
+  line-height: 1.45;
+}
+.welcome-error, .chat-box .admin-tag { color: #923c3a; }
+.welcome-field, .mp-row input { min-width: 0; }
+.mp-row .btn { flex-shrink: 0; }
+.welcome-card .welcome-input, .modal-card .modal-textarea, .mp-row input, .chat-box {
+  color: #412d27;
+  background: #fffdf3;
+  border: 1px solid #caa577;
+  box-shadow: inset 0 2px 4px #814a2217;
+  border-radius: 9px;
+}
+.welcome-input::placeholder, .mp-row input::placeholder, .modal-textarea::placeholder {
+  color: #856652;
+}
+:is(.welcome-card, .modal-card, .mp-row) :focus-visible {
+  outline: 2px solid #246055;
+  outline-offset: 2px;
+}
+.welcome-card :is(.subtab, .diff-card), .modal-card :is(.style-pill, .btn), .mp-row .btn {
+  color: #563625;
+  background: #f9e8c6;
+  border: 1px solid #cba06c;
+  box-shadow: 0 2px 0 #be8e58;
+}
+.welcome-card .diff-card:hover { background: #fffbef; }
+.welcome-card .diff-card.selected {
+  color: #164f43;
+  border-color: #246055;
+  background: #e4eed7;
+  box-shadow: inset 0 0 0 1px #246055, 0 2px 0 #246055;
+}
+.welcome-card .diff-badge { color: #fff5dc; background: #246055; }
+.welcome-card .diff-medium .diff-badge { background: #86551f; }
+.welcome-card .diff-hard .diff-badge { background: #923c3a; }
+.welcome-card .subtab.active, .welcome-card .welcome-start-btn,
+.modal-card :is(.style-pill.active, .btn-primary), .mp-row :is(.btn-primary, .btn-emerald) {
+  color: #fff5dc;
+  background: linear-gradient(#33776a, #246055);
+  border: 1px solid #18483d;
+  box-shadow: inset 0 1px #ffffff38, 0 2px 0 #123c34;
+}
+.modal-card .btn.btn-reset-account {
+  background: #923c3a;
+  border-color: #692622;
+  color: #fff5dc;
+  box-shadow: 0 2px 0 #692622;
+}
+.modal-card .stat-summary {
+  background: #f5e6c5;
+  border: 1px solid #d9b782;
+  border-radius: 10px;
+  padding: 12px;
+}
+.modal-card .stat-row { color: #62412e; }
+.modal-card .stat-row strong, .chat-author.peer { color: #246055; }
+.chat-author.self { color: #923c3a; }
+.chat-box { scrollbar-color: #bf883f #fff5dc; }
+.toast-container .toast, #world-tooltip {
+  background: #fff5dc;
+  border: 1px solid #bf883f;
+  color: #412d27;
+  border-radius: 11px;
+  box-shadow: 0 2px 0 #75472b, 0 6px 14px #301f1838;
+}
+.toast-container .toast { border-left: 5px solid #246055; }
+.toast-container .toast.levelup {
+  color: #fff5dc;
+  background: #246055;
+  border-color: #f2c67f;
+}
+@media (max-width: 460px) {
+  .welcome-card .auth-pwd-row, .welcome-card .diff-grid { grid-template-columns: 1fr; }
+  .welcome-card .diff-card {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 8px;
+    padding: 8px;
+  }
+  .welcome-card .diff-desc { grid-column: 1 / -1; }
+  .welcome-card .welcome-title { font-size: 20px; }
+}
+.modal-card .trade-col {background:#f5e6c5;min-width:0}
+.modal-card :is(.trade-gp-display,.trade-offer-box,.trade-bank-list) {background:#fffbef}
+.modal-card .trade-item-row {background:#fff1d3;flex:none}
+.modal-card .trade-gp-display strong {color:#805016}
+.modal-card .trade-status-badge {background:#e5cfac;color:#69462e}
+.modal-card .trade-status-badge.confirmed {background:#d4eacc;color:#174a42}
+.modal-card :is(.trade-col-head,.trade-item-row) {flex-wrap:wrap}
+.modal-card .trade-col-head {gap:6px}
+#panel-body .mp-peer-actions {flex-wrap:wrap;flex-shrink:1}
+@media(max-width:480px){
+  .modal-card .player-action-grid {grid-template-columns:1fr}
+  .modal-card .trade-offer-box-tall {min-height:80px}
+}
+.modal-card .search-input {background:#fffbef;color:#412d27;border-color:#bd9459}
+.modal-card .search-input::placeholder {color:#795c44}
+.modal-card .badge {color:#714208;background:#f9df9d}
+.modal-card .panel-title-row,.trade-gp-box .mp-row {flex-wrap:wrap}
+.modal-card h2 {overflow-wrap:anywhere}
+.modal-card .btn-danger {background:#923c3a;color:#fff5dc}
+.modal-card .btn-emerald {background:#246055;color:#fff5dc}
