@@ -1013,14 +1013,17 @@ body.osrs-chat-collapsed .toast-container {
   color: #ffff00;
   cursor: pointer;
   overflow: hidden;
-  transition: filter 0.12s ease, transform 0.08s ease;
+  transition: none;
 }
 .osrs-skill-tile[hidden] {
   display: none;
 }
-.osrs-skill-tile:hover {
-  background: linear-gradient(180deg, #6a6051, #524a3d);
-  transform: translateY(-1px);
+.osrs-skill-tile:hover,
+.osrs-skill-tile:focus-visible {
+  background: linear-gradient(180deg, #756957, #5b5142);
+  border-color: #ffff00;
+  box-shadow: inset 0 0 0 1px #ffff00, 0 0 8px rgba(255, 255, 0, 0.35);
+  outline: none;
 }
 .osrs-skill-tile.selected {
   border-color: #ffdc89;
@@ -1041,6 +1044,8 @@ body.osrs-chat-collapsed .toast-container {
   box-shadow: 0 0 6px #4ade80;
 }
 .osrs-skill-ico {
+  width: 19px;
+  height: 19px;
   display: grid;
   place-items: center;
   flex: none;
@@ -1048,7 +1053,7 @@ body.osrs-chat-collapsed .toast-container {
 }
 .osrs-lvls {
   position: relative;
-  width: 30px;
+  width: 28px;
   height: 22px;
   flex: none;
 }
@@ -1114,6 +1119,65 @@ body.osrs-chat-collapsed .toast-container {
 
 @media (max-width: 1100px) and (min-width: 921px) {
   .osrs-skill-tile { padding: 3px 3px 5px 4px; }
-  .osrs-lvls { width: 30px; height: 22px; }
+  .osrs-lvls { width: 28px; height: 22px; }
   .osrs-lvl-top, .osrs-lvl-bot { font-size: 9.5px; }
+}
+
+.skill-hover-tip {
+  position: fixed;
+  z-index: 65;
+  pointer-events: none;
+  min-width: 196px;
+  max-width: 245px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, #fef3c0, #f3dc93);
+  border: 2px solid #2b2114;
+  box-shadow: inset 0 0 0 1px #fffbe0, 0 6px 18px rgba(0, 0, 0, 0.45);
+  border-radius: 5px;
+  color: #1a140d;
+  font: 600 12px/1.35 'Trebuchet MS', 'Segoe UI', sans-serif;
+}
+.skill-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid rgba(43, 33, 20, 0.25);
+}
+.skill-tip-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #1a140d;
+}
+.skill-tip-lvl {
+  margin-left: auto;
+  font-weight: 800;
+  color: #78350f;
+}
+.skill-tip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+}
+.skill-tip-row small {
+  font-weight: 600;
+  color: #5c462e;
+}
+.skill-tip-bar {
+  height: 5px;
+  background: #3d362c;
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 6px 0 4px;
+}
+.skill-tip-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #16a34a, #4ade80);
+}
+.skill-tip-hint {
+  font-size: 10.5px;
+  color: #5c462e;
+  font-weight: 700;
 }

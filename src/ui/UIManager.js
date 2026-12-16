@@ -33,7 +33,7 @@ import {
   TREES,
 } from '../data/gameData.js';
 import { openGallery } from './Gallery.js';
-import { itemIconHtml, monsterIcon, svgIcon, tradeIcon } from './IconRenderer.js';
+import { itemIconHtml, monsterIcon, osrsSkillIcon, svgIcon, tradeIcon } from './IconRenderer.js';
 
 export class UIManager {
   constructor(game, sceneCtrl, sound, mp = null, auth = null, hooks = {}) {
@@ -102,6 +102,12 @@ export class UIManager {
     this.osrsInputEl = document.getElementById('osrs-chat-input');
     this.osrsTabsEl = document.getElementById('osrs-chat-tabs');
     this.osrsToggleEl = document.getElementById('osrs-chat-toggle');
+    this.hoveredSkillId = null;
+    this.skillTipEl = document.createElement('div');
+    this.skillTipEl.id = 'skill-hover-tip';
+    this.skillTipEl.className = 'skill-hover-tip hidden';
+    this.skillTipEl.setAttribute('role', 'tooltip');
+    (document.getElementById('app') || document.body).appendChild(this.skillTipEl);
 
     this.navFilter = document.getElementById('nav-filter');
     celebrateFinds(this);
@@ -324,6 +330,21 @@ export class UIManager {
       }
       this.setView(navId);
     });
+
+    this.navEl.addEventListener('pointerover', (e) => {
+      const tile = e.target.closest('.osrs-skill-tile[data-nav]');
+      if (!tile) return;
+      this.hoveredSkillId = tile.dataset.nav;
+      this.showSkillTooltip(tile);
+    });
+    this.navEl.addEventListener('pointerout', (e) => {
+      if (!e.target.closest('.osrs-skill-tile')) return;
+      if (!e.relatedTarget?.closest?.('.osrs-skill-tile')) {
+        this.hideSkillTooltip();
+      }
+    });
+    this.navEl.addEventListener('pointerleave', () => this.hideSkillTooltip());
+    this.navEl.addEventListener('scroll', () => this.hideSkillTooltip(), { passive: true });
 
     this.panelBodyEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-action]');
@@ -645,13 +666,11 @@ export class UIManager {
         this.game.state.combatStyle === skillId;
       const sel = this.currentView === skillId || isStyleSel ? 'selected' : '';
       const activeCls = isActive(skillId) ? 'training' : '';
-      const nextMsg = p.level < 120 ? ` • Next: ${p.nextXp.toLocaleString()} XP (${p.pct.toFixed(1)}%)` : ' • Maxed';
-      const title = `${meta.name} — Lv ${p.level}/120 • ${p.xp.toLocaleString()} XP${nextMsg}`;
       return `
-        <button class="osrs-skill-tile ${sel} ${activeCls}" data-nav="${skillId}" title="${this.esc(title)}" ${sel ? 'aria-current="page"' : ''}>
+        <button class="osrs-skill-tile ${sel} ${activeCls}" data-nav="${skillId}" aria-label="${meta.name} Lv ${p.level}" ${sel ? 'aria-current="page"' : ''}>
           <span class="nav-label sr-only">${meta.name}</span>
           ${isActive(skillId) ? '<span class="osrs-active-dot" aria-hidden="true"></span>' : ''}
-          <span class="osrs-skill-ico">${svgIcon(meta.iconKey, meta.color, 16)}</span>
+          <span class="osrs-skill-ico">${osrsSkillIcon(skillId, 19)}</span>
           <span class="osrs-lvls" aria-hidden="true">
             <span class="osrs-lvl-top">${curLvl}</span>
             <span class="osrs-lvl-bot">${p.level}</span>
@@ -687,6 +706,57 @@ export class UIManager {
       </div>
     `;
     if (this.navFilter.value) this.filterNav();
+    if (this.hoveredSkillId) {
+      const hoveredTile = this.navEl.querySelector(`.osrs-skill-tile[data-nav="${this.hoveredSkillId}"]`);
+      if (hoveredTile && !hoveredTile.hidden) this.showSkillTooltip(hoveredTile);
+      else this.hideSkillTooltip();
+    }
+  }
+
+  showSkillTooltip(tile) {
+    if (!this.skillTipEl || !tile) return;
+    const skillId = tile.dataset.nav;
+    const meta = SKILLS_META[skillId];
+    if (!meta) return;
+    const p = this.game.getSkillProgress(skillId);
+    const remXp = p.level < 120 ? Math.max(0, p.nextXp - p.xp) : 0;
+    const hint = ['attack', 'strength', 'defence', 'ranged', 'magic'].includes(skillId)
+      ? `Click to train ${meta.name} in Combat Arena`
+      : skillId === 'hitpoints'
+        ? 'Click to open Combat Arena'
+        : skillId === 'slayer'
+          ? 'Click to open Slayer tasks & areas'
+          : `Click to open ${meta.name}`;
+
+    this.skillTipEl.innerHTML = `
+      <div class="skill-tip-head">
+        ${osrsSkillIcon(skillId, 20)}
+        <strong class="skill-tip-name">${this.esc(meta.name)}</strong>
+        <span class="skill-tip-lvl">Lv ${p.level} / 120</span>
+      </div>
+      <div class="skill-tip-row"><span>Current XP</span><strong>${p.xp.toLocaleString()}</strong></div>
+      ${p.level < 120
+        ? `<div class="skill-tip-row"><span>Next level</span><strong>${p.nextXp.toLocaleString()} <small>(${remXp.toLocaleString()} left)</small></strong></div>`
+        : `<div class="skill-tip-row"><span>Status</span><strong>Max Level (120)</strong></div>`
+      }
+      <div class="skill-tip-bar"><div class="skill-tip-fill" style="width:${p.pct.toFixed(1)}%"></div></div>
+      <div class="skill-tip-hint">${this.esc(hint)}</div>
+    `;
+    this.skillTipEl.classList.remove('hidden');
+
+    const tileRect = tile.getBoundingClientRect();
+    const sidebarRect = document.getElementById('sidebar')?.getBoundingClientRect() || tileRect;
+    const tipRect = this.skillTipEl.getBoundingClientRect();
+    const left = Math.max(8, Math.min(sidebarRect.right + 8, window.innerWidth - tipRect.width - 8));
+    const desiredTop = tileRect.top + tileRect.height / 2 - tipRect.height / 2;
+    const top = Math.max(8, Math.min(desiredTop, window.innerHeight - tipRect.height - 8));
+    this.skillTipEl.style.left = `${left}px`;
+    this.skillTipEl.style.top = `${top}px`;
+  }
+
+  hideSkillTooltip() {
+    this.hoveredSkillId = null;
+    if (this.skillTipEl) this.skillTipEl.classList.add('hidden');
   }
 
   renderSkillHeader(skillId, subtitle, hasPool = true) {
