@@ -72,7 +72,7 @@ export class EnemyBuilder {
     this.scene.add(this.root);
 
     this.currentMonsterId = null;
-    this.lunge = 0;
+    this.attackAge = -1;
     this.flash = 0;
     this.dead = false;
     this.meshParts = [];
@@ -87,6 +87,11 @@ export class EnemyBuilder {
       mesh.material.dispose();
     }
     this.rig = null;
+    this.monster = null;
+    this.attackAge = -1;
+    this.flash = 0;
+    this.fall = 0;
+    this.root.rotation.z = 0;
     this.root.clear();
     this.meshParts = [];
     this.dead = false;
@@ -97,12 +102,16 @@ export class EnemyBuilder {
     if (!monster) return;
 
     const model = this.buildModel(monster);
-    this.rig.finish();
+    this.monster = monster;
+    this.attackDuration = Math.min(1.42, Math.max(.84, monster.attackSpeed*.42));
+    this.rig.finish(monster);
     const scaleBoost = Math.min(1.85, 0.92 + monster.level / 220);
     model.scale.setScalar(scaleBoost);
+    this.height = new THREE.Box3().setFromObject(model,true).max.y;
     model.traverse((c) => {
       if (c.isMesh) {
         c.castShadow = true;
+        c.userData.baseIntensity = c.material.emissiveIntensity;
         c.userData.origEmissive = c.material.emissive ? c.material.emissive.getHex() : 0;
         this.meshParts.push(c);
       }
@@ -228,42 +237,48 @@ export class EnemyBuilder {
     return g;
   }
 
-  triggerLunge() {
-    this.lunge = 1.0;
+  triggerLunge(preview = false) {
+    this.attackAge = preview ? 0 : .38 * this.attackDuration;
   }
 
   triggerHit() {
-    this.flash = 1.0;
+    this.flash = 1;
   }
 
-  setRespawning(isRespawning) {
-    this.dead = isRespawning;
+  setRespawning(dead) {
+    if (dead && !this.dead) this.fall = .42;
+    if (dead) this.attackAge = -1;
+    this.dead = dead;
   }
 
-  update(t, dt) {
-    if (!this.currentMonsterId) {
-      this.root.visible = false;
-      return;
+  update(t, dt, untilHit = Infinity) {
+    this.root.visible = !!this.monster && (!this.dead || this.fall > 0);
+    if (!this.root.visible) return;
+
+    // The game clock owns impact. Wind up before it and recover after it.
+    const duration = this.attackDuration;
+    let phase = -1;
+    if (this.attackAge >= 0) {
+      phase = this.attackAge / duration;
+      this.attackAge += dt;
+      if (this.attackAge >= duration) this.attackAge = -1;
+    } else if (!this.dead && untilHit < duration * .38) {
+      phase = Math.min(.38, .38 - untilHit / duration);
     }
-    this.root.visible = !this.dead;
-    if (this.dead) return;
-
-    if (this.lunge > 0) this.lunge = Math.max(0, this.lunge - dt * 4.5);
-    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 6.0);
-
-    const lungeOffset = Math.sin(this.lunge * Math.PI) * 0.9;
-    this.root.position.x = ENEMY_SPAWN_POS.x - lungeOffset;
+    this.flash = Math.max(0,this.flash - dt*4.6);
+    const reach = this.monster.attackStyle === 'melee' ? Math.max(.92,2.2-this.height*.23) : .22;
+    const advance = Math.exp(-(((phase-.38)/.155)**2));
+    this.root.position.x = ENEMY_SPAWN_POS.x - advance*reach + this.flash*.17;
     this.root.position.y = .18;
-    this.rig?.pose(t, lungeOffset, this.flash);
-
-    for (const m of this.meshParts) {
-      if (this.flash > 0) {
-        m.material.emissive.setHex(0xffffff);
-        m.material.emissiveIntensity = this.flash * 0.75;
-      } else {
-        m.material.emissive.setHex(m.userData.origEmissive || 0);
-        m.material.emissiveIntensity = m.userData.origEmissive ? 0.8 : 0;
-      }
+    if (this.dead) this.fall = Math.max(0,this.fall-dt);
+    const fade = this.dead ? this.fall/.42 : 1;
+    this.root.scale.setScalar(fade);
+    this.root.rotation.z = (1-fade)*.86;
+    this.rig.pose(t,phase,this.flash);
+    for(const mesh of this.meshParts){
+      const mat = mesh.material;
+      mat.emissive.setHex(this.flash ? 0xffc295 : mesh.userData.origEmissive);
+      mat.emissiveIntensity = this.flash ? this.flash*.51 : mesh.userData.baseIntensity;
     }
   }
 }

@@ -32,6 +32,10 @@ export class CharacterBuilder {
     this.buildBody();
     adventurer(this);
     this.buildGearSlots();
+    // Keep footwork local to the rig, without moving the network position.
+    this.step = new THREE.Group();
+    this.step.add(this.leftLeg,this.rightLeg,this.torsoGroup);
+    this.root.add(this.step);
     this.buildNameplate();
 
     if (this.isRemote) {
@@ -137,6 +141,7 @@ export class CharacterBuilder {
   }
 
   update(t, dt) {
+    this.step.position.set(0,0,0);
     const dx = this.targetPos.x - this.root.position.x;
     const dz = this.targetPos.z - this.root.position.z;
     const dist = Math.hypot(dx, dz);
@@ -214,14 +219,23 @@ export class CharacterBuilder {
       this.rightWrist.rotation.x = .93;
       this.headGroup.rotation.x = .17;
     } else if (this.mode === 'combat') {
-      const slash = Math.sin(this.swingImpulse * Math.PI);
-      this.rightArmPivot.rotation.x = -.42 - slash * .84;
-      this.rightElbow.rotation.x = -.86 + slash * .72;
-      this.leftElbow.rotation.x = -.61;
-      this.rightWrist.rotation.x = .51 + slash * .78;
-      this.rightArmPivot.rotation.z = -slash * 0.35;
-      this.leftArmPivot.rotation.x = -0.65;
-      this.torsoGroup.rotation.y = slash * 0.35;
+      const draw = this.windup || 0;
+      const follow = this.swingImpulse;
+      const magic = this.attackStyle === 'magic';
+      const ranged = this.attackStyle === 'ranged';
+      const stride = follow || draw ** 3;
+      this.step.position.z = (magic || ranged ? .17 : 1.19)*stride;
+      this.step.position.y = .18 + Math.sin(stride*Math.PI)*.083;
+      this.leftLeg.rotation.x = -.28*stride;
+      this.rightLeg.rotation.x = .26*stride;
+      this.torsoGroup.rotation.x += .19*follow - .11*draw;
+      this.rightArmPivot.rotation.x = magic ? -.52-1.6*draw-.92*follow : -.46-1.31*draw-.71*follow;
+      this.rightElbow.rotation.x = -.68-.59*draw+.55*follow;
+      this.leftElbow.rotation.x = ranged ? -.34 : -.65;
+      this.rightWrist.rotation.x = .55 + .88*follow;
+      this.rightArmPivot.rotation.z = -.39*draw + .17*follow;
+      this.leftArmPivot.rotation.x = -.67 - (magic||ranged ? .81*(draw+follow) : 0);
+      this.torsoGroup.rotation.y = -.46*draw+.47*follow;
     } else if (this.mode === 'astrology' || this.mode === 'runecrafting' || this.mode === 'summoning') {
       this.rightWrist.rotation.x = .77;
       this.rightArmPivot.rotation.x = -1.35 + Math.sin(t * 3.5) * 0.2;
@@ -263,7 +277,7 @@ export class CharacterBuilder {
     this.nameSprite.position.set(0, 2.75, 0);
     this.nameSprite.scale.set(4.0, 1.17, 1);
     this.nameSprite.renderOrder = 12;
-    this.root.add(this.nameSprite);
+    this.step.add(this.nameSprite);
   }
 
   updateNameplate({ name = 'Hero', hp = 100, maxHp = 100, combatLvl = 3, activity = 'Idle', isLocal = true, isAdmin = false }) {

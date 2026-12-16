@@ -11,6 +11,7 @@ export class EffectsManager {
 
   spawnBurst(pos, colorHex, count = 10, speed = 3.6) {
     const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    mat.userData.remaining = count;
     for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(this.boxGeo, mat);
       mesh.position.set(
@@ -78,6 +79,7 @@ export class EffectsManager {
       p.life -= dt;
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
+        if (--p.mesh.material.userData.remaining === 0) p.mesh.material.dispose();
         this.particles.splice(i, 1);
         continue;
       }

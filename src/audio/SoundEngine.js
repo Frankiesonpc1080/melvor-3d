@@ -63,8 +63,21 @@ export class SoundEngine {
     this.playTone(880, 560, 0.14, 'triangle', 0.07);
   }
 
-  playHit() {
-    this.playTone(210, 90, 0.1, 'sawtooth', 0.06);
+  playHit(style = 'melee', landed = true) {
+    if (!landed) {
+      this.playTone(880, 635, .14, 'sine', .045);
+      this.playTone(1318, 1245, .18, 'sine', .023);
+      return;
+    }
+    this.playTone(168, 59, .13, 'triangle', .08);
+    if (style === 'magic') {
+      this.playTone(523, 1046, .27, 'sine', .052);
+      this.playTone(784, 1568, .22, 'sine', .035);
+    } else if (style === 'ranged') {
+      this.playTone(650, 170, .09, 'triangle', .06);
+    } else {
+      this.playTone(211, 85, .09, 'sawtooth', .034);
+    }
   }
 
   playCoin() {

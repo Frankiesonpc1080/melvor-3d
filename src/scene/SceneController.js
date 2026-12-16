@@ -1,3 +1,4 @@
+import { CombatEffects } from './CombatEffects.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
@@ -55,6 +56,7 @@ export class SceneController {
     this.hero = new CharacterBuilder(this.scene, false);
     this.enemy = new EnemyBuilder(this.scene);
     this.effects = new EffectsManager(this.scene);
+    this.combatFx = new CombatEffects(this.scene);
     this.remotePlayers = new Map();
 
     this.raycaster = new THREE.Raycaster();
@@ -242,6 +244,8 @@ export class SceneController {
   syncState(game) {
     const s = game.state;
     const act = s.activeActivity;
+    this.combat = act?.type === 'combat' ? s.combat : null;
+    this.combatStats = this.combat ? game.getCombatStats() : null;
 
     this.hero.syncAppearance(
       s.equipment,
@@ -291,7 +295,7 @@ export class SceneController {
       this.hero.setTarget(HERO_COMBAT_POS, ENEMY_SPAWN_POS, 'combat');
       this.enemy.setEnemy(s.combat.monsterId);
       this.enemy.setRespawning(s.combat.respawning);
-      this.world.setSelectionTarget(ENEMY_SPAWN_POS);
+      this.world.setSelectionTarget(null);
     } else {
       const spot = ZONE_SPOTS[act.type] || ZONE_SPOTS.overview;
       const look = spot.clone().add(new THREE.Vector3(0, 0, -2.5));
@@ -325,27 +329,26 @@ export class SceneController {
     }
   }
 
-  onCombatHit(payload) {
-    if (payload.attacker === 'player') {
+  onCombatHit({attacker,damage,combatType}) {
+    const player = attacker === 'player';
+    const mode = player ? combatType : this.enemy.monster?.attackStyle || 'melee';
+    const target = player ? ENEMY_SPAWN_POS : HERO_COMBAT_POS;
+    const height = player ? this.enemy.height || 2 : 2;
+    if(player) {
       this.hero.triggerSwing();
-      const burstCol = payload.combatType === 'magic' ? 0xa855f7 : (payload.combatType === 'ranged' ? 0x22c55e : 0xef4444);
-      if (payload.damage > 0) {
-        this.enemy.triggerHit();
-        this.effects.spawnBurst(ENEMY_SPAWN_POS, burstCol, 8, 3.6);
-        this.effects.spawnText(ENEMY_SPAWN_POS, `-${payload.damage}`, '#fca5a5', 1.15);
-      } else {
-        this.effects.spawnText(ENEMY_SPAWN_POS, 'Miss', '#94a3b8', 0.9);
-      }
+      if(damage) this.enemy.triggerHit();
     } else {
       this.enemy.triggerLunge();
-      if (payload.damage > 0) {
-        this.hero.triggerHitRecoil();
-        this.effects.spawnBurst(HERO_COMBAT_POS, 0xf97316, 6, 3.0);
-        this.effects.spawnText(HERO_COMBAT_POS, `-${payload.damage}`, '#f87171', 1.05);
-      } else {
-        this.effects.spawnText(HERO_COMBAT_POS, 'Blocked', '#93c5fd', 0.9);
-      }
+      if(damage) this.hero.triggerHitRecoil();
     }
+    const fx = player ? this.combatFx.hero : this.combatFx.enemy;
+    fx.strike(mode, !damage, target.x, Math.min(2.6,Math.max(.68,height*.51)));
+    const label = damage ? '−'+damage : player ? 'Miss' : 'Blocked';
+    const color = damage ? player ? '#fff3b6' : '#ff9077' : '#a9ebff';
+    const at = target.clone();
+    at.x += player ? .55 : -.55;
+    at.y = Math.max(1.38,height-.61);
+    this.effects.spawnText(at,label,color,damage?1.35:1.05);
   }
 
   onEnemyDefeated(payload) {
@@ -465,11 +468,15 @@ export class SceneController {
 
     this.controls.update();
     this.world.update(this.elapsedTime, dt);
+    const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
+    this.hero.windup = active ? Math.max(0,1-(this.combatStats.attackSpeed-this.combat.playerTimer)/.36) : 0;
+    this.hero.attackStyle = this.combatStats?.combatType;
     this.hero.update(this.elapsedTime, dt);
     for (const entry of this.remotePlayers.values()) {
       entry.char.update(this.elapsedTime, dt);
     }
-    this.enemy.update(this.elapsedTime, dt);
+    this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed-this.combat.enemyTimer : Infinity);
+    this.combatFx.update(dt,this.elapsedTime,this.enemy,this.combat,this.combatStats);
     this.effects.update(dt);
     this.renderer.render(this.scene, this.camera);
   }

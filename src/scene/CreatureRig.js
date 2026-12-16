@@ -1,8 +1,12 @@
+import { animalMotion } from './AnimalMotion.js';
+import { humanoidMotion } from './HumanoidMotion.js';
 import * as T from 'three';
 
 // Rigid attachments keep the hard edges of the painted, faceted meshes.
 export function rigCreature(model, kind) {
   const bones = new Map();
+  const rest = [];
+  let animate;
   const dragon = kind === 'dragon';
   function joint(name, x, y, z, parent = model) {
     if (bones.has(name)) return bones.get(name);
@@ -87,7 +91,7 @@ export function rigCreature(model, kind) {
   }
   model.userData.bindPart = bind;
   return {
-    finish() {
+    finish(monster) {
       delete model.userData.bindPart;
       for (const mesh of [...model.children]) {
         if (!mesh.isMesh) continue;
@@ -96,28 +100,18 @@ export function rigCreature(model, kind) {
         mesh.position.sub(parent.userData.origin);
         parent.add(mesh);
       }
+      for (const bone of bones.values()) rest.push([bone,bone.position.clone()]);
+      const humanoid = ['humanoid','knight','demon','undead','wizard','goblin','golem'].includes(kind);
+      animate = (humanoid ? humanoidMotion : animalMotion)(monster, kind, bones);
     },
-    pose(t, attack, hit) {
-      const bat = kind === 'bat';
-      const breath = Math.sin(t * 2.7);
-      body.rotation.x = attack * 0.15 - hit * 0.13 + breath * 0.022;
-      body.scale.y = 1 + breath * (kind === 'slime' ? 0.14 : 0.023);
-      if (kind === 'slime') body.position.y = 0.54 * body.scale.y;
-      for (const [name, bone] of bones) {
-        const side = name.endsWith('-1') ? -1 : 1;
-        if (name === 'head') bone.rotation.set(breath * 0.055 + attack * 0.14, Math.sin(t * 1.4) * 0.14, 0);
-        if (name === 'gaze') bone.rotation.y = Math.sin(t * 1.67) * 0.25;
-        if (name === 'neck') bone.rotation.z = Math.sin(t * 2) * 0.09;
-        if (name === 'tail' || name === 'tip')
-          bone.rotation.y = Math.sin(t * 2.8 - (name === 'tip' ? 1 : 0)) * 0.22;
-        if (name.startsWith('hip')) bone.rotation.x = attack * side * (name.includes('back') ? 0.36 : -0.46);
-        if (name.startsWith('arm'))
-          bone.rotation.x = -0.13 + side * breath * 0.09 - attack * (side > 0 ? 1.1 : 0.38);
-        if (name.startsWith('wing'))
-          bone.rotation.z = side * Math.sin(t * (bat ? 11 : 4)) * (bat ? 0.66 : 0.24);
-        if (name.startsWith('leg')) bone.rotation.y = Math.sin(t * 5 + bone.position.z * 6) * 0.105;
-        if (name.startsWith('tendril')) bone.rotation.x = Math.sin(t * 3 + Number(name.at(-1))) * 0.19;
+    pose(t, phase, hit) {
+      for (const [joint,origin] of rest) {
+        joint.position.copy(origin);
+        joint.rotation.set(0,0,0);
+        joint.scale.setScalar(1);
       }
+      animate(t,phase);
+      body.rotation.x -= hit * .18;
     },
   };
 }

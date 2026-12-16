@@ -1,3 +1,4 @@
+import { arenaArt } from './ArenaArt.js';
 import { stock } from './Workshops.js';
 import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
@@ -74,7 +75,7 @@ export const CAMERA_PRESETS = {
   agility:      { pos: new THREE.Vector3(-36, 12, 6),      target: new THREE.Vector3(-26, 1.5, -3) },
   township:     { pos: new THREE.Vector3(-14, 14, 34),     target: new THREE.Vector3(-10, 1.5, 22) },
   equipment:    { pos: new THREE.Vector3(0, 28, 38),       target: new THREE.Vector3(0, 1.2, 3) },
-  combat:       { pos: new THREE.Vector3(18, 11.5, 29.5),  target: new THREE.Vector3(18, 1.8, 16.0) },
+  combat:       { pos: new THREE.Vector3(18, 7.85, 27.4),  target: new THREE.Vector3(18, 1.8, 16.0) },
 };
 
 export class WorldBuilder {
@@ -727,6 +728,7 @@ export class WorldBuilder {
     arena.add(spawnPad);
 
     dress(arena, 'combat');
+    this.animateArena = arenaArt(arena);
     tagInteractable(arena, { kind: 'zone', skill: 'combat', label: 'Combat Colosseum', sub: 'Open Combat & Dungeons' });
     this.interactables.push(arena);
     this.scene.add(arena);
@@ -833,6 +835,7 @@ export class WorldBuilder {
     this.animateVillagers(t);
     this.animateMeadow(t);
     this.animateSnow(t);
+    this.animateArena(t);
     if (this.oceanGeo) {
       const pos = this.oceanGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {

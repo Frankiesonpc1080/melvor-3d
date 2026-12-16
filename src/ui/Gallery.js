@@ -21,7 +21,7 @@ export function openGallery() {
   dialog.setAttribute('aria-label', 'Island collection');
   dialog.innerHTML = `<header><h2>Island collection</h2><button aria-label="Close gallery">×</button></header>
  <div class="gallery-view"><canvas width="300" height="240"></canvas>
- <strong></strong><small>Drag to rotate · Scroll to zoom</small></div>
+ <strong></strong><button class="preview-attack" hidden>Preview attack</button><small>Drag to rotate · Scroll to zoom</small></div>
  <div class="gallery-filter"><select aria-label="Collection"><option>Items</option><option>Creatures</option></select>
  <input type="search" placeholder="Search by name…" aria-label="Search collection"></div>
  <div class="gallery-grid"></div>`;
@@ -61,9 +61,12 @@ export function openGallery() {
     prop = null;
     enemy.setEnemy(null);
   }
+  const preview = $('.preview-attack');
+  preview.onclick = () => enemy.triggerLunge(true);
   function display(entry) {
     clear();
     const mob = type.selectedIndex === 1;
+    preview.hidden = !mob;
     let model;
     if (mob) {
       enemy.setEnemy(entry.id, entry);
@@ -86,14 +89,16 @@ export function openGallery() {
         radius = Math.max(radius, vertex.distanceTo(center));
       }
     });
-    const scale = .83 / radius;
+    const scale = (mob ? .73 : .83) / radius;
     mount.scale.setScalar(scale);
     mount.position.copy(center).multiplyScalar(-scale);
     camera.position.set(-1.04, 0.94, 2.85);
     controls.update();
     $('strong').textContent = label(entry);
+    let last = performance.now();
     const animate = (t) => {
-      if (mob) enemy.update(t * 0.001, 0.016);
+      if (mob) enemy.update(t * .001, Math.min(.08,(t-last)*.001));
+      last = t;
       renderer.render(stage, camera);
       if (mob) frame = requestAnimationFrame(animate);
     };
@@ -119,7 +124,13 @@ export function openGallery() {
       grid.append(button);
     }
     if (matches.length) grid.firstChild.click();
-    else grid.textContent = 'No matches';
+    else {
+      clear();
+      renderer.clear();
+      preview.hidden = true;
+      $('strong').textContent = '';
+      grid.textContent = 'No matches';
+    }
   }
   type.onchange = () => {
     search.value = '';

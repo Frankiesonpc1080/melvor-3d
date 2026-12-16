@@ -134,7 +134,7 @@ game.on('rock_respawned', () => sceneCtrl.world.syncMiningRocks(game.state.minin
 
 game.on('combat_hit', (payload) => {
   sceneCtrl.onCombatHit(payload);
-  sound.playHit();
+  sound.playHit(payload.combatType ?? sceneCtrl.enemy.monster?.attackStyle, payload.damage > 0);
   syncNameplateAndBroadcast(true);
 });
 
