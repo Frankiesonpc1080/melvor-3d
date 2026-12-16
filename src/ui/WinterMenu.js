@@ -33,7 +33,7 @@ export function winterMenu(sc, game, ui, sound, mp) {
     timers = [],
     weatherUntil = 0,
     forced = null;
-  sc.snowDay.send = (peer) => mp.sendDirect(peer, { type: 'winter_snowball' });
+
   sc.snowDay.onLand = () => {
     if (sc.controls.target.distanceTo(sc.snowDay.field.position) < 14) sound.play('splash');
   };
@@ -201,6 +201,7 @@ export function winterMenu(sc, game, ui, sound, mp) {
     const peer = id === 'throw' ? dialog.querySelector('select')?.value : null;
     dialog.close();
     if (sc.combat || sc.cue) return ui.showToast('Finish your current action first.', 'info');
+    if(peer)return sc.social.invite(peer,'snowball');
     if (Object.hasOwn(snowyPlay, id) && !(sc.environment.snow > 0.16)) forecast('Snow', false);
     if (Object.hasOwn(rides, id) && sc.environment.storm > 0.2)
       return ui.showToast('The children are sheltering. Choose Clear in Winter fun to play now.', 'info');

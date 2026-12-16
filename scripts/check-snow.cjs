@@ -51,7 +51,7 @@ const assert = require('node:assert/strict');
         check(btn && !btn.disabled, 'button ' + selector);
         btn.click();
       }
-      function play(id, peer = false) {
+      async function play(id, peer = false) {
         click('#btn-fun');
         if (peer) {
           const list = document.querySelector('#snow-partner');
@@ -59,6 +59,12 @@ const assert = require('node:assert/strict');
           list.value = other.mp.peerId;
         }
         click('[data-pick="' + id + '"]');
+        if(peer){
+          await new Promise(r=>setTimeout(r,100));
+          check(!sc.cue,'unaccepted throw');
+          other.document.querySelector('[data-social=accept]').click();
+          await new Promise(r=>setTimeout(r,100));
+        }
         const cue = sc.cue;
         check(cue?.play === id, id + ' launch');
         let frames = 0,
@@ -87,26 +93,27 @@ const assert = require('node:assert/strict');
       check(sc.snowDay.people[1].root.visible && sc.snowDay.marks[1].visible, 'NPC snow art');
       check(sc.snowDay.turn >= 2, 'NPC snowballs');
       const hp = game.state.playerHp;
-      play('snowman');
+      await play('snowman');
       check(
         sc.snowDay.people[0].root.children.every((p) => p.visible),
         'missing decorations',
       );
-      play('angel');
+      await play('angel');
       check(sc.snowDay.marks[0].visible, 'angel imprint');
-      play('throw');
+      await play('throw');
       sc.updateClimate.force('Clear');
       step(4);
       check(!sc.snowDay.field.visible, 'thaw');
-      for (const id of ['slide', 'swing', 'seesaw', 'hopscotch']) play(id);
+      for (const id of ['slide', 'swing', 'seesaw', 'hopscotch']) await play(id);
       check(game.state.playerHp === hp, 'harmful weather');
       game.startFishing(d.FISH_LIST[0].id);
       step(160);
       const work = game.state.activeActivity;
-      play('snowman');
+      await play('snowman');
       step(165);
       check(game.state.activeActivity === work && sc.readyFor(work), 'training did not resume');
-      play('throw', true);
+      sc.updateClimate.force('Snow');step(3);
+      await play('throw', true);
       await new Promise((r) => setTimeout(r, 180));
       check(other.sc.snowDay.active.length === 1, 'online throw');
       for (let i = 0; i < 16; i++) other.sc.update(0.05);
