@@ -177,12 +177,15 @@
         "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216ar",
         "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216ar",
         "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216ah",
-        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216ah",
+        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216as",
         "./src/state/gameState.js": "./src/state/gameState.js?v=20261216ah",
         "./src/state/authManager.js": "./src/state/authManager.js?v=20261216ao"
       }
     }
   </script>
+  <link rel="modulepreload" href="./vendor/three/three.module.js">
+  <link rel="modulepreload" href="./src/data/gameData.js?v=20261216aa">
+  <link rel="modulepreload" href="./src/scene/SceneController.js?v=20261216ar">
   <link rel="stylesheet" href="./winter-play.css?v=20261216aa" />
   <link rel="stylesheet" href="./cottage.css?v=20261216ah" />
   <link rel="stylesheet" href="./frostfair.css?v=20261216aa" />
@@ -482,6 +485,42 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261216ao"></script>
+  <script>
+    (() => {
+      const screen=document.getElementById('boot-screen');
+      const label=screen.querySelector('span');
+      const retry=screen.querySelector('a');
+      retry.onclick=e=>{e.preventDefault();location.reload()};
+      const waiting=()=>document.body.classList.contains('booting');
+      function failed(message) {
+        if(!waiting())return;
+        label.textContent=message;
+        retry.style.cssText='animation:none;visibility:visible';
+        retry.textContent='Reload game';
+      }
+      const key='isle-start-retry';
+      function retryOnce(){
+        if(!waiting() || document.hidden)return;
+        try {
+          if(navigator.onLine && Date.now()-Number(sessionStorage.getItem(key))>90000){
+            sessionStorage.setItem(key,String(Date.now()));
+            location.reload();
+            return;
+          }
+        } catch {}
+        failed(navigator.onLine?'Loading interrupted. Please retry.':'Offline. Reconnect and retry.');
+      }
+      const watchdog=setTimeout(()=>{if(!window.isleModulesReady)retryOnce()},25000);
+      window.addEventListener('error',e=>{
+        if(e.target?.id==='game-entry')retryOnce();
+        else if(e.error && waiting()){
+          clearTimeout(watchdog);
+          failed(/webgl/i.test(e.message)?'WebGL unavailable. Check hardware acceleration.':'Startup failed. Please retry.');
+        }
+      },true);
+      window.addEventListener('load',()=>clearTimeout(watchdog),{once:true});
+    })();
+  </script>
+  <script id="game-entry" type="module" src="./src/main.js?v=20261216as"></script>
 </body>
 </html>

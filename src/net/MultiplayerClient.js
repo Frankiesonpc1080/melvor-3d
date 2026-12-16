@@ -82,8 +82,9 @@ class WssMqttClient {
       return;
     }
 
-    const timeout = setTimeout(() => {
-      if (!this.connected && this.ws) {
+    const socket=this.ws;
+    const timeout = this.connectTimer = setTimeout(() => {
+      if (!this.connected && this.ws===socket) {
         try { this.ws.close(); } catch {}
       }
     }, 6000);
@@ -108,11 +109,12 @@ class WssMqttClient {
 
     this.ws.onclose = () => {
       clearTimeout(timeout);
+      const wasLive=this.connected;
       this.connected = false;
       clearInterval(this.pingTimer);
       if (!this.disposed) {
         this.onStatus('reconnecting');
-        this.scheduleReconnect();
+        this.scheduleReconnect(wasLive);
       }
     };
   }
@@ -152,7 +154,7 @@ class WssMqttClient {
           this.pingTimer = setInterval(() => {
             if (this.connected) this.sendRaw(new Uint8Array([0xc0, 0x00]));
           }, 25000);
-        }
+        } else this.ws.close();
       } else if (pktType === 3 && pktBody.length >= 2) {
         // PUBLISH
         const qos = (headerByte >> 1) & 3;
@@ -180,7 +182,7 @@ class WssMqttClient {
   }
 
   publish(topic, payloadStr) {
-    if (!this.connected) return false;
+    if (!this.connected || this.ws?.readyState!==WebSocket.OPEN) return false;
     const tBytes = utf8Str(topic);
     const pBytes = enc.encode(payloadStr);
     this.sendRaw(buildPacket(0x30, [tBytes, pBytes]));
@@ -193,13 +195,15 @@ class WssMqttClient {
     }
   }
 
-  scheduleReconnect() {
+  scheduleReconnect(wasLive=false) {
     clearTimeout(this.reconnectTimer);
-    this.brokerIdx += 1;
-    this.reconnectTimer = setTimeout(() => this.openSocket(), 2500);
+    // Brokers have independent rooms. Retry a working route before switching.
+    if (!wasLive) this.brokerIdx = (this.brokerIdx + 1) % BROKERS.length;
+    this.reconnectTimer = setTimeout(() => this.openSocket(), wasLive ? 500 : 2500);
   }
 
   cleanupSocket() {
+    clearTimeout(this.connectTimer);
     clearInterval(this.pingTimer);
     clearTimeout(this.reconnectTimer);
     this.rxBuf = new Uint8Array(0);
@@ -208,7 +212,7 @@ class WssMqttClient {
         if (this.ws.readyState === WebSocket.OPEN) {
           this.ws.send(new Uint8Array([0xe0, 0x00]));
         }
-        this.ws.onclose = null;
+        this.ws.onopen = this.ws.onmessage = this.ws.onclose = null;
         this.ws.close();
       } catch {}
       this.ws = null;
@@ -229,6 +233,7 @@ export class MultiplayerClient {
     this.room = this.parseRoomFromUrl();
     this.name = this.loadPlayerName();
     this.peers = new Map(); // peerId -> { ...data, lastSeen }
+    this.pendingChat = [];
     this.chatLog = [];
     this.seenChatKeys = new Set();
     this.seenDirectIds = new Set();
@@ -311,7 +316,14 @@ export class MultiplayerClient {
     }
   }
 
+  clearPending() {
+    for (const queue of this.outbox.values()) clearTimeout(queue.timer);
+    this.outbox.clear();
+    this.pendingChat.length=0;
+  }
+
   disconnect() {
+    this.clearPending();
     this.leave();
     this.bc?.close();
     this.mqtt?.dispose();
@@ -322,6 +334,7 @@ export class MultiplayerClient {
   }
 
   connectRoom(room) {
+    this.clearPending();
     if (this.bc) {
       try { this.bc.close(); } catch {}
     }
@@ -349,8 +362,11 @@ export class MultiplayerClient {
       (st) => {
         this.status = st;
         this.emit('status_changed');
-        if (st === 'connected' && this.lastPayload) {
-          this.broadcastState(this.lastPayload);
+        if (st === 'connected') {
+          if (this.lastPayload) this.broadcastState(this.lastPayload);
+          for (const packet of this.pendingChat.splice(0)) {
+            if (Date.now()-packet.ts < 12000) this.mqtt.publish(baseTopic+'/chat', JSON.stringify(packet));
+          }
         }
       }
     );
@@ -474,7 +490,11 @@ export class MultiplayerClient {
       try { this.bc.postMessage({ kind: 'chat', data: packet }); } catch {}
     }
     if (this.mqtt) {
-      this.mqtt.publish(`melvor3d/v1/${this.room}/chat`, JSON.stringify(packet));
+      if (!this.mqtt.publish(`melvor3d/v1/${this.room}/chat`, JSON.stringify(packet))) {
+        this.pendingChat.push(packet);
+        if(this.pendingChat.length>10)this.pendingChat.shift();
+        this.emit('chat_pending');
+      }
     }
   }
 

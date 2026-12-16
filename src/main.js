@@ -22,6 +22,7 @@ import { SceneController } from './scene/SceneController.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { UIManager } from './ui/UIManager.js';
 import { MultiplayerClient } from './net/MultiplayerClient.js';
+window.isleModulesReady=true;
 
 const game = new GameState();
 const auth = new AuthManager();
@@ -411,6 +412,7 @@ mp.on('status_changed', () => {
   }
 });
 
+mp.on('chat_pending',()=>ui.showToast('Chat offline. Retrying delivery for 12 seconds.', 'info'));
 mp.on('chat_message', (msg) => {
   sceneCtrl.showPeerChat(msg.id, msg.text, msg.isSelf);
   ui.pushOsrsMessage({
