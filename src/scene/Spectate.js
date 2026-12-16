@@ -1,6 +1,3 @@
-import { prop } from './Handwork.js';
-import { EnemyBuilder } from './EnemyBuilder.js';
-import { ITEMS, TOWNSHIP_BUILDINGS } from '../data/gameData.js';
 import { Spherical, Vector3 } from 'three';
 
 // Keep watching through local job changes. Only the camera and the watch
@@ -43,82 +40,8 @@ export function spectate(sc) {
   });
   bar.querySelector('button').addEventListener('click', stop);
 
-  // The watched player can be working on a completely different lot or
-  // fighting another monster. Never repurpose the local enemy or inventory.
-  let model, enemy, nextStrike, key;
-  function clearModels() {
-    if (enemy) {
-      enemy.setEnemy(null);
-      enemy.root.removeFromParent();
-    }
-    if (model) {
-      model.removeFromParent();
-      model.traverse((o) => {
-        if (o.isMesh) {
-          o.geometry.dispose();
-          o.material.dispose();
-        }
-      });
-    }
-    key = model = enemy = null;
-  }
-  function showAction(char, data, dt) {
-    const building = data.buildingId && TOWNSHIP_BUILDINGS.some((b) => b.id === data.buildingId);
-    const combat = data.mode === 'combat' && typeof data.monsterId === 'string';
-    const item = typeof data.productId === 'string' && Object.hasOwn(ITEMS, data.productId);
-    const target =
-      data.moving || data.play
-        ? null
-        : combat
-          ? 'enemy:' + data.monsterId
-          : building
-            ? 'lot:' + data.buildingId
-            : item && data.mode !== 'idle'
-              ? 'item:' + data.productId
-              : null;
-    if (target !== key) {
-      clearModels();
-      key = target;
-      if (target && combat) {
-        enemy = new EnemyBuilder(sc.scene);
-        enemy.setEnemy(data.monsterId);
-        nextStrike = sc.elapsedTime + 0.72;
-      } else if (target) {
-        model = prop(building ? data.buildingId : data.productId, building);
-        sc.scene.add(model);
-      }
-    }
-    if (enemy) {
-      if (enemy.monster && sc.elapsedTime >= nextStrike) {
-        enemy.triggerLunge(true);
-        nextStrike = sc.elapsedTime + enemy.monster.attackSpeed;
-      }
-      enemy.update(sc.elapsedTime, dt, nextStrike - sc.elapsedTime);
-      enemy.root.position.z = char.root.position.z + (sc.combat ? 2.2 : 0);
-    }
-    if (!model) return;
-    const phase = Number.isFinite(data.phase) ? Math.max(0, Math.min(1, data.phase)) : 0;
-    const yaw = char.root.rotation.y;
-    if (building) {
-      const size = 1.65 * model.userData.unit;
-      model.scale.set(size, size * (0.16 + 0.84 * phase), size);
-      model.position.copy(char.root.position);
-      model.position.x += 1.58 * Math.sin(yaw);
-      model.position.z += 1.58 * Math.cos(yaw);
-      model.position.y += 0.825 * model.userData.extent.y * (0.16 + 0.84 * phase);
-      model.rotation.y = yaw + Math.PI;
-    } else {
-      const gathering = ['woodcutting', 'mining', 'fishing'].includes(data.mode);
-      model.visible = !gathering || phase > 0.78;
-      char.leftWrist.getWorldPosition(model.position);
-      model.position.y += 0.14;
-      model.rotation.set(0.22, yaw + phase * 0.8, 0);
-      model.scale.setScalar((0.29 + 0.14 * phase) * model.userData.unit);
-    }
-  }
   function stop() {
     if (!peerId) return;
-    clearModels();
     peerId = null;
     bar.hidden = true;
     if (!sc.login) sc.setFollow(true);
@@ -141,7 +64,6 @@ export function spectate(sc) {
     const { char, data } = peer;
     const p = char.root.position;
     if (![p.x, p.y, p.z].every(Number.isFinite)) return stop();
-    showAction(char, data, dt);
     const combat = data.mode === 'combat' && !data.moving;
     const yaw = char.root.rotation.y;
     const reach = combat ? 2.35 : 0;

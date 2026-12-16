@@ -236,6 +236,7 @@ export class MultiplayerClient {
     this.bc = null;
     this.mqtt = null;
     this.lastPayload = null;
+    this.stateSeq = 0;
 
     setInterval(() => this.pruneStalePeers(), 3000);
     window.addEventListener('beforeunload', () => this.leave());
@@ -366,7 +367,10 @@ export class MultiplayerClient {
         }
         return;
       }
-      const isNew = !this.peers.has(data.id);
+      // Local tabs also hear MQTT echoes. Never rewind a pose on a late copy.
+      const previous = this.peers.get(data.id);
+      if (Number.isSafeInteger(data.stateSeq) && previous?.stateSeq >= data.stateSeq) return;
+      const isNew = !previous;
       const entry = { ...data, lastSeen: Date.now() };
       this.peers.set(data.id, entry);
       this.emit('peer_update', entry);
@@ -418,7 +422,7 @@ export class MultiplayerClient {
   }
 
   broadcastState(payload) {
-    const packet = { id: this.peerId, name: this.name, ...payload };
+    const packet = { id: this.peerId, name: this.name, ...payload, stateSeq: ++this.stateSeq };
     this.lastPayload = payload;
     const json = JSON.stringify(packet);
     if (this.bc) {

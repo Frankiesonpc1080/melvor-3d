@@ -1,3 +1,4 @@
+import { professions, workTier } from './data/workLevels.js';
 import { peerDetail } from './ui/PeerDetails.js';
 import { social } from './ui/Social.js';
 import { spectate } from './scene/Spectate.js';
@@ -80,6 +81,8 @@ function enterAccount(account, isNew = false) {
 ui = new UIManager(game, sceneCtrl, sound, mp, auth, {
   onAccountReady: (account, isNew) => enterAccount(account, isNew),
   onLogout: () => {
+    recentEvents.length = 0;
+    eventPending = false;
     sceneCtrl.photography?.exit();
     game.unloadForLogout();
     mp.disconnect();
@@ -102,6 +105,28 @@ sceneCtrl.onWalk = () => {
   }
 };
 
+// Repeat a small event window so a dropped state packet doesn't lose an impact.
+let eventSeq = 0, eventPending = false;
+const recentEvents = [];
+function recordEvent(kind, payload) {
+  recentEvents.push({kind, seq: ++eventSeq, at: performance.now(), ...payload});
+  if (recentEvents.length > 24) recentEvents.shift();
+  eventPending = true;
+}
+
+// Cues also contain references to the account, scene objects and game.
+function publicCue(cue) {
+  if (!cue) return;
+  const result = {};
+  for (const key of ['type','instant','elapsed','duration','impact','buildingId','lot',
+    'logId','bonfire','constId','obsId','building','plotIdx','cropId','plant','propId',
+    'qty','play','seat','started','fair','flourish','ride','applied','npcId','recipeId',
+    'fishId','oreId']) {
+    if (['string','boolean','number'].includes(typeof cue[key])) result[key] = cue[key];
+  }
+  return result;
+}
+
 function buildLocalMpSnapshot() {
   const act = game.state.activeActivity;
   const cStats = game.getCombatStats();
@@ -109,6 +134,11 @@ function buildLocalMpSnapshot() {
   const actName = act ? (SKILLS_META[act.type]?.name || act.type) : 'Idle';
   const pos = sceneCtrl.hero.root.position;
   const { cue, fair } = sceneCtrl;
+  const now = performance.now();
+  while (recentEvents.length && now - recentEvents[0].at > 2000) recentEvents.shift();
+  const pose = publicCue(cue);
+  const mode = sceneCtrl.hero.mode;
+  const duration = cue?.duration ?? act?.trees?.[0]?.duration ?? act?.duration ?? 2;
 
   return {
     name: mp.name,
@@ -130,12 +160,25 @@ function buildLocalMpSnapshot() {
     productId: (act || cue) && !sceneCtrl.hero.isMoving ? sceneCtrl.handwork.product?.userData.itemId : undefined,
     moving: sceneCtrl.hero.isMoving,
     phase: sceneCtrl.hero.skillPhase,
+    skillImpact: sceneCtrl.hero.skillImpact,
+    heroMode: sceneCtrl.hero.mode,
+    look: sceneCtrl.hero.lookTarget.toArray(),
+    clock: sceneCtrl.elapsedTime,
+    duration: mode === 'woodcutting' ? duration / Math.max(2, Math.round(duration / 1.1)) : duration,
+    act: pose || act,
+    cue: pose,
+    combat: !cue ? game.state.combat : null,
+    attackSpeed: cStats.attackSpeed,
+    combatType: cStats.combatType,
+    spell: game.state.activeSpell,
+    events: recentEvents.map(({at, ...event}) => ({...event, age:(now-at)/1000})),
     play: cue?.play && !sceneCtrl.hero.isMoving && (!cue.fair||cue.started)
       ? {id:cue.play, p:cue.elapsed/cue.duration, seat:cue.seat, jump:cue.flourish,season:fair.season} : null,
     derby: fair.race?.end ? {end:fair.race.end,best:fair.race.best} : null,
     combatStyle: game.state.combatStyle,
     equipment: game.state.equipment,
     toolColors: {
+      workTier: professions[mode] ? workTier(game.getSkillLevel(mode)) : 0,
       axe: game.getToolColor('axe'),
       pickaxe: game.getToolColor('pickaxe'),
     },
@@ -145,7 +188,10 @@ function buildLocalMpSnapshot() {
 function syncNameplateAndBroadcast(pushNetwork = false) {
   const snap = buildLocalMpSnapshot();
   sceneCtrl.syncLocalNameplate(snap);
-  if (pushNetwork && !sceneCtrl.login) mp.broadcastState(snap);
+  if (pushNetwork && !sceneCtrl.login) {
+    mp.broadcastState(snap);
+    eventPending = false;
+  }
 }
 
 const sessionAccount = auth.restoreSession();
@@ -159,6 +205,17 @@ if (sessionAccount) {
 }
 
 // Game events
+for (const kind of ['action_complete', 'level_up', 'theft_failed', 'combat_hit',
+  'enemy_defeated', 'skill_cue', 'mark_found']) {
+  game.on(kind, payload => {
+    if (kind === 'combat_hit') recordEvent(kind, {...payload, monsterId: game.state.combat?.monsterId});
+    else if (kind === 'enemy_defeated') recordEvent(kind, {monsterId: payload.monster.id, gpEarned: payload.gpEarned});
+    else if (kind === 'skill_cue') recordEvent(kind, {skill: payload});
+    else if (kind === 'mark_found') recordEvent(kind, {id: payload});
+    else if (kind === 'theft_failed') recordEvent(kind, {npcId: payload});
+    else recordEvent(kind, payload);
+  });
+}
 game.on('quest_progress', skill => {
   if (ui.activeModalKind === 'village') ui.refreshVillage?.(skill);
 });
@@ -321,7 +378,7 @@ function animate(now) {
   sound.update(sceneCtrl, ui.currentView);
 
   mpBroadcastAccum += dt;
-  if (mpBroadcastAccum >= 0.18) {
+  if (eventPending || mpBroadcastAccum >= (sceneCtrl.hero.isMoving ? 0.08 : 0.18)) {
     mpBroadcastAccum = 0;
     syncNameplateAndBroadcast(true);
   }
