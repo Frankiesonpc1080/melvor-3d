@@ -1,3 +1,4 @@
+import { WorldGames } from './WorldGames.js';
 import { updatePeerCombat, clearPeerCombat } from './PeerCombat.js';
 import { PeerSkills } from './PeerSkills.js';
 import { fairRoute, fairHeight, onFairground } from './Fairground.js';
@@ -108,6 +109,7 @@ export class SceneController {
     this.skillFx = new SkillEffects(this.scene, this.world);
     this.combatFx = new CombatEffects(this.scene);
     this.remotePlayers = new Map();
+    this.worldGames = new WorldGames(this);
     this.world.playground.peers = this.remotePlayers;
 
     this.raycaster = new THREE.Raycaster();
@@ -233,6 +235,8 @@ export class SceneController {
     this.pointer.y = -(my / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
 
+    const player = this.worldGames.pick(this.raycaster);
+    if (this.remotePlayers.has(player)) return this.buildPeerInteractMeta(player, this.remotePlayers.get(player));
     let closestPeerId = null;
     let closestEntry = null;
     let closestDist = Infinity;
@@ -1253,7 +1257,7 @@ export class SceneController {
   // Fade only the foreground tree and restore it as the sightline clears.
   clearCanopy(dt) {
     const watched = this.spectate?.character;
-    const p = (watched || this.hero).root.position;
+    const p = this.spectate?.matchTarget || (watched || this.hero).root.position;
     const lens = this.camera.position;
     const dx = lens.x - p.x,
       dz = lens.z - p.z;
@@ -1487,8 +1491,9 @@ export class SceneController {
       }
     }
     this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed - this.combat.enemyTimer : Infinity);
-    this.spectate?.update(dt);
     this.social?.update(dt);
+    this.worldGames.update(dt);
+    this.spectate?.update(dt);
     this.clearCanopy(dt);
     this.combatFx.update(dt, this.elapsedTime, this.enemy, this.combat, this.combatStats);
     this.effects.update(dt);
@@ -1507,7 +1512,8 @@ export class SceneController {
     this.festival.update(dt);
     if (this.lens) this.renderLandscape();
     else {
-      this.renderer.render(this.scene, this.camera);
+      if (this.spectate?.matchTarget) this.worldGames.renderMatch(this.spectate.matchTarget);
+      else this.renderer.render(this.scene, this.camera);
       this.festival.render(this.renderer, this.chatBounds);
     }
     if (!this.rendered) {

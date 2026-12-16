@@ -944,7 +944,7 @@ export class UIManager {
               </div>
               <div class="mp-peer-actions">
                 <button class="btn btn-emerald btn-sm" data-action="mp-interact" data-id="${this.esc(p.id)}">Trade / Actions</button>
-                <button class="btn btn-primary btn-sm" data-action="mp-locate" data-id="${this.esc(p.id)}">Locate</button>
+                <button class="btn btn-primary btn-sm" data-action="mp-locate" data-id="${this.esc(p.id)}">${p.match ? 'Spectate' : 'Locate'}</button>
               </div>
             </div>
           </div>
@@ -2469,12 +2469,12 @@ export class UIManager {
         <div class="card-icon">${svgIcon('users', '#38bdf8', 22)}</div>
         <div class="card-title-col">
           <h2 style="margin:0;font-size:18px">${this.esc(peer.name || 'Friend')}${isPeerAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}</h2>
-          <div class="card-meta">Combat Lv ${Number(peer.combatLvl) || 3} • HP ${Number(peer.hp ?? 100)}/${Number(peer.maxHp ?? 100)} • ${this.esc(String(peer.detail || peer.activity || 'Idle').slice(0, 150))}</div>
+          <div class="card-meta">Combat Lv ${Number(peer.combatLvl) || 3} • HP ${Number(peer.hp ?? 100)}/${Number(peer.maxHp ?? 100)} • ${this.esc(String((peer.match && peer.activity) || peer.detail || peer.activity || 'Idle').slice(0, 150))}</div>
         </div>
       </div>
       <div class="player-action-grid">
         <button id="pa-trade-btn" class="btn btn-emerald">Trade Items / GP</button>
-        <button id="pa-locate-btn" class="btn btn-primary">Locate &amp; follow</button>
+        <button id="pa-locate-btn" class="btn btn-primary">${peer.match ? 'Spectate match' : 'Locate &amp; follow'}</button>
         <button class="btn btn-primary" data-invite="grid">Noughts &amp; crosses</button>
         <button class="btn btn-primary" data-invite="rps">Rock paper scissors</button>
         <button id="pa-dance-btn" class="btn btn-primary" data-invite="dance">Invite to dance-off</button>

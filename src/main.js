@@ -97,6 +97,7 @@ sceneCtrl.photography = photography(sceneCtrl);
 const winter = winterMenu(sceneCtrl,game,ui,sound,mp);
 
 sceneCtrl.spectate = spectate(sceneCtrl);
+sceneCtrl.localPeerId = mp.peerId;
 sceneCtrl.social = social(sceneCtrl,game,ui,mp);
 sceneCtrl.onWalk = () => {
   if (game.state.activeActivity || game.state.combat) {
@@ -137,6 +138,8 @@ function buildLocalMpSnapshot() {
   const now = performance.now();
   while (recentEvents.length && now - recentEvents[0].at > 2000) recentEvents.shift();
   const pose = publicCue(cue);
+  const match = sceneCtrl.social?.snapshot();
+  const playing = match && { dance:'Dance-off', grid:'Noughts and crosses', rps:'Rock paper scissors' }[match.kind];
   const mode = sceneCtrl.hero.mode;
   const duration = cue?.duration ?? act?.trees?.[0]?.duration ?? act?.duration ?? 2;
 
@@ -148,7 +151,8 @@ function buildLocalMpSnapshot() {
     hp: game.state.playerHp,
     maxHp,
     combatLvl: cStats.combatLevel,
-    activity: cue?.fair ? "Frostfair" : actName,
+    match,
+    activity: playing || (cue?.fair ? "Frostfair" : actName),
     x: Number(pos.x.toFixed(2)),
     y: Number(pos.y.toFixed(2)),
     z: Number(pos.z.toFixed(2)),

@@ -31,7 +31,10 @@ const assert = require('node:assert/strict');
         document.body.appendChild(frame);
       });
       const other = frame.contentWindow;
-      for (const w of [window, other]) {
+      const spectator=frame.cloneNode();
+      await new Promise(resolve=>{spectator.onload=resolve; document.body.append(spectator)});
+      const viewer=spectator.contentWindow;
+      for (const w of [window, other, viewer]) {
         w.document.getElementById('auth-overlay').classList.add('hidden');
         w.sc.renderer.render = () => {};
         w.game.save = () => {};
@@ -111,6 +114,36 @@ const assert = require('node:assert/strict');
         ui.openPlayerActionModal(id);click('#pa-dance-btn');await wait();
         check(!card(other).hidden && !card(other).querySelector('canvas'),'invitation');
       }
+      async function broadcast() {
+        syncNameplateAndBroadcast(true);
+        other.syncNameplateAndBroadcast(true);
+        await wait();
+        for(const w of [window,other,viewer]) w.sc.update(.05);
+        return viewer.sc.worldGames.byPeer.get(id);
+      }
+      async function spectate(kind) {
+        const stage=await broadcast();
+        check(stage?.kind===kind && stage.people.length===2 && sc.worldGames.target(id) &&
+          other.sc.worldGames.target(mp.peerId),'public stage '+kind);
+        check(!viewer.sc.spectate.peerId && card(viewer).hidden,'passive viewer');
+        viewer.ui.openPlayerActionModal(id);
+        const btn=viewer.document.querySelector('#pa-locate-btn');
+        check(btn.textContent.includes('Spectate'),'spectate button');
+        btn.click();
+        for(let i=0;i<35;i++)viewer.sc.update(.05);
+        check(viewer.sc.controls.target.distanceTo(stage.center)<.15,'spectator camera');
+      }
+      async function again(kind) {
+        click('[data-social=rematch]');
+        await wait();
+        check(sc.social.snapshot().round===1,'one-sided rematch');
+        answer('rematch');
+        await wait(250);
+        const stage=await broadcast();
+        check(stage?.kind===kind && [window,other].every(w=>w.sc.social.snapshot().round===2),'rematch '+kind);
+        check(viewer.document.querySelector('#watch-player').textContent.includes('Round 2'),'watch round two');
+        if(kind==='grid')check(!stage.tokens.size && !card(other).querySelector('.squares button').disabled,'alternating opener');
+      }
       async function table(kind){
         ui.openPlayerActionModal(id);
         click('[data-invite='+kind+']');
@@ -118,9 +151,13 @@ const assert = require('node:assert/strict');
         check([window,other].every(w=>card(w).querySelector('.table')),kind);
       }
       const title=w=>card(w).querySelector('strong').textContent;
-      const closeTable=async()=>{click('[data-social=leave]');await wait();check(card(other).hidden,'leave')};
+      const closeTable=async()=>{
+        click('[data-social=leave]');await wait();check(card(other).hidden,'leave');
+        check(!await broadcast(),'stage cleanup');
+        viewer.document.querySelector('#watch-player button').click();
+      };
       for(const cells of [[0,3,1,4,2],[0,1,2,4,3,5,7,6,8]]){
-        await table('grid');
+        await table('grid');await spectate('grid');
         for(const [turn,i] of cells.entries()){
           const w=turn%2?other:window;
           check(!card(w).querySelectorAll('.squares button')[i].disabled,'turn '+turn);
@@ -128,16 +165,21 @@ const assert = require('node:assert/strict');
           await wait(); step();
         }
         check(title(window)===(cells.length===5?'You win!':'A draw!') && title(other)===(cells.length===5?'They win!':'A draw!'),'grid outcome');
+        check((await broadcast()).tokens.size===cells.length,'public board');
+        await again('grid');
         await closeTable();
       }
       for(const choice of [0,1]){
-        await table('rps');
+        await table('rps');await spectate('rps');
         card(window).querySelectorAll('.picks button')[0].click();
         await wait();
+        check(!(await broadcast()).tokens.size && !viewer.mp.peers.get(mp.peerId).match.choices,'private choice');
         check(title(other).includes('Pick one'),'hidden choice');
         card(other).querySelectorAll('.picks button')[choice].click();
         await wait(300); step();
         check(title(window)===(choice?'They win!':'A draw!') && title(other)===(choice?'You win!':'A draw!'),'rps outcome '+title(window));
+        check((await broadcast()).tokens.size===2,'public reveal');
+        await again('rps');
         await closeTable();
       }
       await ask();answer('decline');await wait();
@@ -145,6 +187,7 @@ const assert = require('node:assert/strict');
       await ask();await wait(5080);
       check(card(window).hidden&&card(other).hidden,'expire');
       await ask();answer('accept');await wait(500);
+      await spectate('dance');
       click('[data-social=spin]');answer('wave');await wait();
       for(const w of [window,other]){
         check(!card(w).hidden && card(w).querySelector('canvas').clientHeight>0,'dance');
@@ -155,6 +198,7 @@ const assert = require('node:assert/strict');
       }
       const winners=[window,other].map(w=>card(w).querySelector('strong').textContent);
       check(winners.filter(s=>s==='You win!').length===1,'winner '+winners);
+      await again('dance'); await closeTable();
       check(other.game.state.activeActivity.type==='fishing','training changed');
       // Drive each renderer through the actual state transport without modifying a save.
       const activities = {
@@ -182,8 +226,8 @@ const assert = require('node:assert/strict');
       }
       sc.removeRemotePeer(id);
       check(!sc.remotePlayers.has(id),'remove');
-      frame.remove();
-      return 'Grid, RPS, remote hits, 17 skill renderers, follow, WASD, decline, expiry, consent, shared winner OK';
+      spectator.remove();frame.remove();
+      return 'Three-client stages, spectating, rematches, grid, RPS, remote hits, 17 skill renderers, follow, WASD, decline, expiry, consent, shared winner OK';
     });
     assert.deepEqual(errors,[]);
     console.log(result);

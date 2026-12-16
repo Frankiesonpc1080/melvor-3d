@@ -27,7 +27,7 @@ function carve(root, points, color, depth = 0.1, radius = 0.024) {
     color,
   );
 }
-function piece(id) {
+export function piece(id) {
   const g = new T.Group();
   if (id === 'X') {
     carve(
@@ -106,7 +106,7 @@ async function digest(token, choice, salt) {
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))));
 }
 
-export function tabletop(card, match, host, send, until, leave) {
+export function tabletop(card, match, host, send, until, leave, onFinish) {
   const grid = match.kind === 'grid';
   const scene = new T.Scene();
   displayLight(scene);
@@ -123,9 +123,10 @@ export function tabletop(card, match, host, send, until, leave) {
   table.append(renderer.domElement);
   card.querySelector('[data-social=leave]').onclick = leave;
   const tokens = [],
-    cells = [],
+    cells = Array(9).fill(null),
     buttons = [];
-  let done = false,
+  let done = null,
+    verifiedChoices,
     disposed = false,
     win,
     mine,
@@ -141,13 +142,14 @@ export function tabletop(card, match, host, send, until, leave) {
     tokens.push({ model, born: performance.now(), y });
     return model;
   }
-  function finish(text) {
-    done = true;
+  function finish(result) {
+    done = result;
     end = performance.now();
     until(Date.now() + 5500);
-    title.textContent = text;
+    title.textContent = { win: 'You win!', loss: 'They win!', draw: 'A draw!' }[result];
     buttons.forEach((b) => (b.disabled = true));
     card.querySelector('[data-social=leave]').textContent = 'Close';
+    onFinish?.();
   }
   function button(parent, label, fn) {
     const b = document.createElement('button');
@@ -170,8 +172,8 @@ export function tabletop(card, match, host, send, until, leave) {
     buttons[i].setAttribute('aria-label', 'Square ' + (i + 1) + ' · ' + cells[i]);
     add(cells[i], (i % 3) - 1, 1 - Math.floor(i / 3)).userData.cell = i;
     win = lines.find((row) => row.every((k) => cells[k] === cells[i]));
-    if (win) finish(local ? 'You win!' : 'They win!');
-    else if (tokens.length === 9) finish('A draw!');
+    if (win) finish(local ? 'win' : 'loss');
+    else if (tokens.length === 9) finish('draw');
     else prompt();
   }
   function reveal() {
@@ -212,6 +214,14 @@ export function tabletop(card, match, host, send, until, leave) {
     });
   }
   return {
+    snapshot() {
+      const state = { host, result: done };
+      if (grid) {
+        state.cells = cells.slice();
+        if (!done) state.turn = tokens.length % 2 ? 'O' : 'X';
+      } else if (verifiedChoices) state.choices = verifiedChoices.slice();
+      return state;
+    },
     async receive(msg) {
       if (done || disposed) return;
       if (grid) {
@@ -229,13 +239,14 @@ export function tabletop(card, match, host, send, until, leave) {
       ) {
         const valid = await digest(match.token, msg.choice, msg.salt);
         if (disposed || done || valid !== theirs) return;
+        verifiedChoices = [mine, msg.choice];
         tokens.forEach(({ model }) => (model.visible = false));
         const result = (mine - msg.choice + 3) % 3;
         add(mine, -0.77, 0);
         add(msg.choice, 0.77, 0);
         win = result === 0 ? [] : [result === 1 ? 3 : 4];
         picks.textContent = 'You · ' + choices[mine] + '   /   Them · ' + choices[msg.choice];
-        finish(['A draw!', 'You win!', 'They win!'][result]);
+        finish(['draw', 'win', 'loss'][result]);
       }
     },
     draw(t) {

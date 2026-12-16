@@ -9,10 +9,10 @@ import * as T from 'three';
 import { CharacterBuilder } from '../scene/CharacterBuilder.js';
 import { displayLight, disposeArt } from './Turntable.js';
 
-const moves = ['step', 'spin', 'hop', 'wave', 'disco', 'shuffle'];
+export const moves = ['step', 'spin', 'hop', 'wave', 'disco', 'shuffle'];
 const { sin, cos, PI } = Math;
 
-function pose(h, t, move, winner) {
+export function pose(h, t, move, winner) {
   const dt = Math.min(0.1, Math.max(0, t - (h.lastDance ?? t)));
   h.lastDance = t;
   const joints = (h.danceJoints ??= [h.root, ...h.joints]);
@@ -173,7 +173,13 @@ export function social(sc, game, ui, mp) {
   const ready = (peer) => !sc.login && sc.remotePlayers.has(peer);
   const canThrow = () => snowy() && !sc.cue && !sc.combat;
   function send(action, more = {}) {
-    mp.sendDirect(active.peer, { type: 'isle_social', token: active.token, action, ...more });
+    mp.sendDirect(active.peer, {
+      type: 'isle_social',
+      token: active.token,
+      round: active.round,
+      action,
+      ...more,
+    });
   }
   function reset() {
     clearTimeout(timer);
@@ -185,7 +191,7 @@ export function social(sc, game, ui, mp) {
   function until(deadline) {
     clearTimeout(timer);
     active.deadline = deadline;
-    timer = setTimeout(reset, Math.max(0, deadline - Date.now()));
+    timer = setTimeout(leave, Math.max(0, deadline - Date.now()));
   }
   function display(text) {
     card.hidden = false;
@@ -197,20 +203,89 @@ export function social(sc, game, ui, mp) {
       return ui.showToast('Finish your current invitation first.', 'info');
     if (kind === 'snowball' && !canThrow())
       return ui.showToast('Wait for snow and finish your current action.', 'info');
-    active = { peer, kind, token: crypto.getRandomValues(new Uint32Array(4)).join('-'), phase: 'sent' };
+    active = {
+      peer,
+      kind,
+      token: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+      phase: 'sent',
+      host: true,
+      round: 1,
+      id: crypto.randomUUID(),
+    };
     until(Date.now() + 5000);
-    send('invite', { kind, until: active.deadline });
+    send('invite', { kind, matchId: active.id, until: active.deadline });
     display('Waiting for ' + (sc.remotePlayers.get(peer).name || 'friend') + '…');
+  }
+  function leave() {
+    if (active?.stage) send('leave');
+    reset();
+  }
+  function snapshot() {
+    if (!active?.stage) return null;
+    const { peer, kind, id, round, host, start, winner, mine, theirs } = active;
+    const elapsed = Math.max(0, (Date.now() - start) / 1000);
+    const common = { peer, kind, id: id + '-' + round, round, host, elapsed };
+    if (kind === 'dance') {
+      const fallback = moves[Math.floor(elapsed / 2) % moves.length];
+      const done = elapsed >= 9;
+      return {
+        ...common,
+        done,
+        winner: done ? winner : null,
+        move: mine || fallback,
+        theirs: theirs || fallback,
+      };
+    }
+    const state = active.stage.snapshot();
+    return {
+      ...common,
+      ...state,
+      done: !!state.result,
+      winner: state.result === 'win' ? mp.peerId : state.result === 'loss' ? peer : null,
+    };
+  }
+  function restart(start, winner) {
+    const { peer, kind, id, round, host, token } = active;
+    active.stage.dispose();
+    active = { peer, kind, id, round: round + 1, host: !host, token };
+    if (kind === 'dance') startDance(start, winner);
+    else startTable(!host);
+  }
+  function votes() {
+    if (!active.again) return;
+    active.again.disabled = !!active.requested;
+    active.again.textContent = active.requested
+      ? 'Waiting for rematch…'
+      : active.offered
+        ? 'Accept rematch'
+        : 'Rematch';
+    if (active.host && active.requested && active.offered) {
+      const winner = Math.random() < 0.5 ? mp.peerId : active.peer;
+      const start = Date.now() + 450;
+      send('restart', { start, winner });
+      restart(start, winner);
+    }
+  }
+  function finish() {
+    if (active.again) return;
+    until(Date.now() + 12000);
+    const again = (active.again = document.createElement('button'));
+    again.dataset.social = 'rematch';
+    again.onclick = () => {
+      if (active?.again !== again || active.requested || Date.now() >= active.deadline) return;
+      active.requested = true;
+      send('rematch');
+      votes();
+    };
+    card.querySelector('[data-social=leave]').before(again);
+    votes();
   }
   function startTable(host) {
     active.phase = 'table';
     active.start = Date.now();
     until(active.start + 45000);
     card.hidden = false;
-    active.stage = tabletop(card, active, host, send, until, () => {
-      send('leave');
-      reset();
-    });
+    active.stage = tabletop(card, active, host, send, until, leave, finish);
   }
   function startDance(start, winner) {
     card.hidden = false;
@@ -219,6 +294,11 @@ export function social(sc, game, ui, mp) {
     active.winner = winner;
     until(start + 12000);
     active.stage = stage(card, active, game, sc.remotePlayers.get(active.peer), mp, send);
+    const close = document.createElement('button');
+    close.dataset.social = 'leave';
+    close.textContent = 'Leave';
+    close.onclick = leave;
+    card.append(close);
     active.stage.draw(0);
   }
   sc.snowDay.send = (peer) => {
@@ -239,7 +319,7 @@ export function social(sc, game, ui, mp) {
     if (msg.type !== 'isle_social' || !ready(msg.id)) return;
     const { id: peer, action, token, kind } = msg;
     const now = Date.now();
-    if (active && now >= active.deadline) reset();
+    if (active && now >= active.deadline) leave();
     if (action === 'invite') {
       if (
         active ||
@@ -250,7 +330,15 @@ export function social(sc, game, ui, mp) {
         msg.until <= now
       )
         return;
-      active = { peer, kind, token, phase: 'received' };
+      active = {
+        peer,
+        kind,
+        token,
+        phase: 'received',
+        host: false,
+        round: 1,
+        id: typeof msg.matchId === 'string' && msg.matchId.length <= 64 ? msg.matchId : crypto.randomUUID(),
+      };
       until(Math.min(now + 5000, msg.until));
       display((sc.remotePlayers.get(peer).name || 'A friend') + ' invites you to ' + invitations[kind] + '!');
       for (const choice of ['accept', 'decline']) {
@@ -271,6 +359,23 @@ export function social(sc, game, ui, mp) {
       return;
     }
     if (!active || active.peer !== peer || active.token !== token) return;
+    if ((msg.round ?? 1) !== active.round) return;
+    if (active.stage) {
+      if (action === 'leave') return reset();
+      if (action === 'rematch') {
+        active.offered = true;
+        return votes();
+      }
+      if (
+        action === 'restart' &&
+        !active.host &&
+        active.requested &&
+        [mp.peerId, peer].includes(msg.winner) &&
+        Number.isFinite(msg.start) &&
+        Math.abs(msg.start - now) < 2400
+      )
+        return restart(msg.start, msg.winner);
+    }
     if (active.phase === 'sent') {
       if (action === 'decline') return reset();
       if (action !== 'accept') return;
@@ -304,7 +409,6 @@ export function social(sc, game, ui, mp) {
       )
         startDance(msg.start, msg.winner);
     } else if (active.phase === 'table') {
-      if (action === 'leave') return reset();
       active.stage.receive(msg);
     } else if (active.phase === 'catch' && action === 'land') {
       sc.snowDay.incoming(peer);
@@ -320,9 +424,12 @@ export function social(sc, game, ui, mp) {
       now >= active.deadline ||
       (active.phase === 'throw' && sc.cue?.ticket !== active.token)
     )
-      return reset();
-    if (active.stage) active.stage.draw(Math.max(0, (now - active.start) / 1000));
-    else if (!card.hidden) card.querySelector('progress').value = active.deadline - now;
+      return leave();
+    if (active.stage) {
+      const t = Math.max(0, (now - active.start) / 1000);
+      active.stage.draw(t);
+      if (active.phase === 'dance' && t >= 9) finish();
+    } else if (!card.hidden) card.querySelector('progress').value = active.deadline - now;
   }
-  return { invite, update };
+  return { invite, update, snapshot };
 }

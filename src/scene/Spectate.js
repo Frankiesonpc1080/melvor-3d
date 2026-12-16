@@ -33,7 +33,8 @@ export function spectate(sc) {
     detail = bar.querySelector('span');
   const aim = new Vector3(),
     orbit = new Spherical();
-  let peerId = null,
+  let matchTarget = null,
+    peerId = null,
     manual = false;
   sc.controls.addEventListener('start', () => {
     if (peerId) manual = true;
@@ -42,6 +43,7 @@ export function spectate(sc) {
 
   function stop() {
     if (!peerId) return;
+    matchTarget = null;
     peerId = null;
     bar.hidden = true;
     if (!sc.login) sc.setFollow(true);
@@ -64,16 +66,33 @@ export function spectate(sc) {
     const { char, data } = peer;
     const p = char.root.position;
     if (![p.x, p.y, p.z].every(Number.isFinite)) return stop();
+    const m = data.match;
+    const target = m && sc.worldGames.target(peerId);
+    if (!!target !== !!matchTarget) manual = false;
+    matchTarget = target || null;
     const combat = data.mode === 'combat' && !data.moving;
     const yaw = char.root.rotation.y;
     const reach = combat ? 2.35 : 0;
-    aim.set(p.x + reach * Math.sin(yaw), p.y + 1.25, p.z + reach * Math.cos(yaw));
+    if (target) aim.copy(target);
+    else aim.set(p.x + reach * Math.sin(yaw), p.y + 1.25, p.z + reach * Math.cos(yaw));
     sc.controls.minDistance = 4.5;
     if (manual) {
       // Preserve drag and zoom relative to the moving character.
       aim.sub(sc.controls.target).multiplyScalar(1 - Math.exp(-12 * dt));
       sc.controls.target.add(aim);
       sc.camera.position.add(aim);
+    } else if (target) {
+      const table = m.kind !== 'dance';
+      orbit.set(
+        Math.max(
+          7.3,
+          (6.6 * sc.canvas.clientHeight * sc.camera.zoom) /
+            Math.max(180, sc.chatBounds.right - sc.chatBounds.left),
+        ),
+        table ? 0.68 : 1.12,
+        0,
+      );
+      sc.glide(aim, orbit, dt, false);
     } else {
       const angle = combat ? -0.25 : -0.57;
       const cover = sc.travelCover(p, angle);
@@ -81,8 +100,23 @@ export function spectate(sc) {
       sc.glide(aim, orbit, dt, false);
     }
     sc.controls.update();
-    const title = 'Following ' + String(peer.name || 'Friend').slice(0, 32);
-    const text = String(data.detail || data.activity || data.mode || 'Idle').slice(0, 110);
+    const name = String(peer.name || 'Friend').slice(0, 24);
+    let title = 'Following ' + name;
+    let text = String(data.detail || data.activity || data.mode || 'Idle').slice(0, 110);
+    if (target) {
+      const opponent =
+        m.peer === sc.localPeerId
+          ? 'You'
+          : String(sc.remotePlayers.get(m.peer)?.name || 'Friend').slice(0, 24);
+      title = name + ' vs ' + opponent;
+      const game = { dance: 'Dance-off', grid: 'Noughts and crosses', rps: 'Rock paper scissors' }[m.kind];
+      let status = 'Choosing…';
+      if (m.done) status = !m.winner ? 'Draw' : 'Winner · ' + (m.winner === peerId ? name : opponent);
+      else if (m.kind === 'grid')
+        status = m.turn + ' to play · ' + ((m.turn === 'X') === m.host ? name : opponent);
+      else if (m.kind === 'dance') status = Math.max(0, Math.ceil(9 - m.elapsed)) + 's';
+      text = game + ' · Round ' + m.round + ' · ' + status;
+    }
     if (label.textContent !== title) label.textContent = title;
     if (detail.textContent !== text) detail.textContent = text;
     const { left, right } = sc.chatBounds;
@@ -103,6 +137,9 @@ export function spectate(sc) {
     start,
     stop,
     update,
+    get matchTarget() {
+      return matchTarget;
+    },
     get peerId() {
       return peerId;
     },
