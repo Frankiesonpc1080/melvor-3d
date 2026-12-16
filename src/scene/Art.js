@@ -66,17 +66,36 @@ function bake(parent, draw) {
   return mesh;
 }
 
+export function treeWind(grove) {
+  const wind = { value: 0 };
+  // Bend the batched pine tops and their snow caps without moving the roots.
+  grove.material.onBeforeCompile = (shader) => {
+    shader.uniforms.windTime = wind;
+    shader.vertexShader =
+      'uniform float windTime;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      float phase = windTime * 1.4 + position.x * .26 + position.z * .18;
+      transformed.xz += vec2(sin(phase) + .34 * sin(phase * 2.2), .52 * cos(phase))
+                        * max(0.,position.y - .4) * .031;
+    `,
+      );
+  };
+  return (t) => {
+    wind.value = t;
+  };
+}
+
 export function landscape(scene) {
+  const pines = [];
   let seed = 319;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   detail(scene, (add) => {
     add = snowy(add);
     function pine(x, z, h) {
-      add('drum', oak, x, h * 0.23, z, h * 0.12, h * 0.46, h * 0.12);
-      [0x145454, 0x207360, 0x369568].forEach((c, i) => {
-        const w = h * (0.58 - i * 0.1);
-        add('cone', c, x, h * (0.48 + i * 0.19), z, w, h * 0.52, w);
-      });
+      pines.push([x, z, h]);
     }
     for (let i = 0; i < 155; i++) {
       const a = i * 2.4,
@@ -142,46 +161,36 @@ export function landscape(scene) {
     // Central wayfinder and garden.
     for (let i = 0; i < 3; i++)
       add('drum', [0x69768a, ivory, jade][i], 0, 0.16 + i * 0.18, 0, 4 - i * 0.49, 0.2, 4 - i * 0.49);
-    add('gem', 0x57ece6, 0, 1.92, 0, 1.5, 2.7, 1.5);
+
     for (let i = 0; i < 8; i++) {
       const a = (i * tau) / 8;
       add('cone', gold, 1.22 * Math.cos(a), 0.95, 1.22 * Math.sin(a), 0.32, 0.85, 0.32);
     }
   });
-}
-
-export function trail(scene, s) {
-  const path = new T.Group();
-  path.position.set(s.x, 0.062, s.z);
-  path.rotation.y = s.ry;
-  scene.add(path);
-  detail(path, (add) => {
-    for (let i = 0; i < s.d; i++) {
-      const z = i - s.d / 2 + 0.5,
-        bend = 0.36 * Math.sin(i * 0.47);
-      for (let j = -1; j <= 1; j++) {
-        const w = s.w * 0.34;
-        add(
-          'drum',
-          [0xe0b77c, 0xd6a977, 0xeac48c][(i + j + 3) % 3],
-          bend + j * w,
-          0.004 * j + 0.007 * Math.sin(i + s.x),
-          z,
-          w * 1.19,
-          0.08,
-          1.22,
-          0,
-          i,
-        );
-      }
-      if (i % 6 === 2) {
-        const x = bend + (i % 4 ? 1 : -1) * (s.w / 2 + 0.34);
-        add('drum', oak, x, 0.62, z, 0.16, 1.3, 0.16);
-        add('box', gold, x, 1.45, z, 0.32, 0.42, 0.32);
-        add('roof', ink, x, 1.8, z, 0.55, 0.34, 0.55);
-      }
+  const grove = detail(scene, (add) => {
+    add = snowy(add);
+    for (const [x, z, h] of pines) {
+      add('drum', oak, x, h * 0.23, z, h * 0.12, h * 0.46, h * 0.12);
+      [0x145454, 0x207360, 0x369568].forEach((c, i) => {
+        const w = h * (0.58 - i * 0.1);
+        add('cone', c, x, h * (0.48 + i * 0.19), z, w, h * 0.52, w);
+      });
     }
   });
+  const sway = treeWind(grove);
+  const beacon = detail(scene, (add) => {
+    add('gem', 0x57ece6, 0, 0, 0, 1.5, 2.7, 1.5);
+    for (let i = 0; i < 5; i++) {
+      const a = (i * tau) / 5;
+      add('gem', gold, Math.cos(a) * 0.94, Math.sin(a * 2) * 0.24, Math.sin(a) * 0.94, 0.18, 0.42, 0.18);
+    }
+  });
+  beacon.material.emissive.setHex(0x0b4849);
+  return (t) => {
+    sway(t);
+    beacon.rotation.y = t * 0.52;
+    beacon.position.y = 2.16 + 0.14 * Math.sin(t * 1.65);
+  };
 }
 
 export function foliage(g, st, i) {
@@ -435,7 +444,7 @@ export function creature(g, type, c, name) {
         add('stone', gold, s * 0.15, 0.06, 0.07, 0.17, 0.11, 0.28);
         add('cone', ivory, s * 0.1, 0.78, -0.41, 0.23, 0.62, 0.28, 0, 0, -0.75);
       } else if (type === 'spider') {
-        add('gem',c,s*.29,1.21,-.58,.31,.19,.59);
+        add('gem', c, s * 0.29, 1.21, -0.58, 0.31, 0.19, 0.59);
         add('cone', ivory, s * 0.16, 0.49, 0.59, 0.14, 0.35, 0.14, Math.PI);
         if (s > 0) add('stone', ink, 0, 0.77, -0.59, 1.23, 1.13, 1.24);
         for (let i = 0; i < 4; i++) {
@@ -449,15 +458,16 @@ export function creature(g, type, c, name) {
         eye(dragon ? 0.32 : 0.26, y + 0.06, z + (dragon ? 0.38 : 0.24), 0.13, gold);
         add('cone', ink, s * 0.22, y + 0.36, z, 0.21, 0.49, 0.24, -s * 0.29, 0, -0.4);
         if (s > 0) add('stone', ink, 0, y - 0.09, z + (dragon ? 0.48 : 0.32), 0.46, 0.32, 0.42);
-        if(name.includes('cow')){
-          add('stone',ink,s*.45,.94,-.15,.24,.51,.57);
-          add('stone',0xffac98,s*.09,.96,1.12,.38,.29,.26);
-          add('cone',ivory,s*.31,1.33,.76,.15,.42,.17,-s*.79);
+        if (name.includes('cow')) {
+          add('stone', ink, s * 0.45, 0.94, -0.15, 0.24, 0.51, 0.57);
+          add('stone', 0xffac98, s * 0.09, 0.96, 1.12, 0.38, 0.29, 0.26);
+          add('cone', ivory, s * 0.31, 1.33, 0.76, 0.15, 0.42, 0.17, -s * 0.79);
         }
         if (dragon) {
-          for(let j=0;j<4;j++) add('gem',j%2?ivory:gold,s*.55,1.21,.66-j*.38,.21,.41,.37);
-          add('stone',c,s*.32,2.49,1.46,.19,.18,.41,s*.31);
-          add('cone',c,s*.41,2.34,.96,.31,.73,.32,-s*.7,0,-.74);
+          for (let j = 0; j < 4; j++)
+            add('gem', j % 2 ? ivory : gold, s * 0.55, 1.21, 0.66 - j * 0.38, 0.21, 0.41, 0.37);
+          add('stone', c, s * 0.32, 2.49, 1.46, 0.19, 0.18, 0.41, s * 0.31);
+          add('cone', c, s * 0.41, 2.34, 0.96, 0.31, 0.73, 0.32, -s * 0.7, 0, -0.74);
           for (const t of sides) add('stone', c, s * 0.43, 0.55, t * 0.6, 0.52, 1.28, 0.59);
           add('stone', c, s * 0.44, 1.31, 0.32, 0.55, 0.78, 0.75);
           add('cone', ivory, s * 0.22, 2.19, 1.74, 0.09, 0.24, 0.09, Math.PI);

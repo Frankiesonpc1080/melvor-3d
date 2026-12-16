@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { detail } from './Art.js';
+import { detail, treeWind } from './Art.js';
 
 const timber = 0x754332,
   linen = 0xffedbf,
@@ -8,6 +8,7 @@ const timber = 0x754332,
 const tau = Math.PI * 2;
 
 export function meadow(scene) {
+  const pets = meadowPets(scene);
   const sails = new T.Group();
   sails.position.set(-16, 4.6, 5.28);
   scene.add(sails);
@@ -66,13 +67,15 @@ export function meadow(scene) {
         lamps.push([x + i * dx, height(i) - 0.13, z]);
       }
     }
+  });
+  const blossoms = detail(scene, (add) => {
     for (const [x, z, k] of [
-      [-12, 8, 1],
-      [-10, 17, 0.74],
+      [-11.8, 5.1, 1],
+      [-11, 14.7, 0.74],
       [6, 17, 0.92],
       [12, 4, 0.92],
-      [15, -1, 0.73],
-      [-9, -3, 0.7],
+      [14, -2.1, 0.73],
+      [-7.5, -5.7, 0.7],
       [2, 24, 1.15],
       [-18, 25, 0.85],
       [12, 24, 0.83],
@@ -108,23 +111,26 @@ export function meadow(scene) {
       }
       add('stone', 0xffc4b6, x, 3.91 * k, z, 2.85 * k, 1.93 * k, 2.63 * k);
     }
+  });
+  const sway = treeWind(blossoms);
+  detail(scene, (add) => {
     for (const [x, z, r] of [
       [0, 0, 2.6],
       [-16, 4, 1.83],
-      [-12, 8, 1.4],
+      [-11.8, 5.1, 1.4],
       [12, 4, 1.7],
-      [-9, -3, 1.55],
+      [-7.5, -5.7, 1.55],
       [2, 24, 1.9],
       [-5, 12, 1],
       [6, 17, 1.8],
-      [-17, 14, 1.7],
+      [-18.3, 11.9, 1.7],
       [12, 24, 1.5],
       [-18, 25, 1.45],
       [-6, -19, 1.4],
-      [15, -1, 1.5],
+      [14, -2.1, 1.5],
       [4, -8, 1],
       [-4, -8, 1],
-      [-9, 10, 1],
+      [-8.6, 10.5, 1],
       [11, 9, 1],
     ]) {
       for (let j = 0; j < 22; j++) {
@@ -175,6 +181,8 @@ export function meadow(scene) {
   scene.add(smoke, petals);
   smoke.frustumCulled = petals.frustumCulled = false;
   return (t) => {
+    sway(t);
+    for (const animate of pets) animate(t);
     sails.rotation.z = t * 0.42;
     for (let i = 0; i < smoke.count; i++) {
       const [x, y, z] = sources[i % 4],
@@ -199,4 +207,122 @@ export function meadow(scene) {
     }
     petals.instanceMatrix.needsUpdate = smoke.instanceMatrix.needsUpdate = true;
   };
+}
+
+// Open lawns between the shrine, market, forest and the southern flower beds.
+function meadowPets(scene) {
+  const routes = [
+    ['sheep', -4.5, -3.6, 1.36, 1.09, 1.17, 0xfffbec],
+    ['rabbit', 3.6, -12.1, 1.38, 0.89, 0.71, 0xffeed9],
+    ['fox', -4.4, -12, 1.54, 0.86, 0.98, 0xdc6428],
+    ['cat', -0.4, 19.38, 2.38, 0.97, 0.79, 0xf3a745],
+    ['deer', 7.58, 22, 2.08, 1.48, 1.23, 0xa95f36],
+    ['rabbit', 5.02, -3.93, 1.49, 1.09, 0.67, 0xb8a492],
+  ];
+  return routes.map(([kind, x, z, rx, rz, size, fur], index) => {
+    const root = new T.Group(),
+      legs = [];
+    root.name = 'Meadow ' + kind;
+    root.scale.setScalar(size);
+    scene.add(root);
+    const wool = kind === 'sheep',
+      bunny = kind === 'rabbit',
+      stag = kind === 'deer',
+      cat = kind === 'cat';
+    const dark = 0x372939,
+      cream = 0xffefcc,
+      pink = 0xff9a9a;
+    const hip = stag ? 0.68 : bunny ? 0.32 : 0.43;
+    const joint = (parent, x, y, z) => {
+      const pivot = new T.Group();
+      pivot.position.set(x, y, z);
+      parent.add(pivot);
+      return pivot;
+    };
+    const back = joint(root, 0, hip, 0);
+    const head = joint(back, 0, 0.12, 0.41);
+    const tail = joint(back, 0, 0.11, -0.48);
+    detail(back, (add) => {
+      add('stone', fur, 0, 0.11, 0, 0.76, 0.71, 1.18);
+      if (wool) {
+        for (let i = -1; i <= 1; i++)
+          for (const s of [-1, 1]) add('stone', fur, s * 0.22, 0.2, i * 0.31, 0.71, 0.7, 0.65);
+      } else if (stag) {
+        for (let j = 0; j < 4; j++)
+          for (const s of [-1, 1])
+            add('stone', cream, s * 0.31, 0.22 + 0.06 * (j % 2), 0.17 - j * 0.17, 0.13, 0.11, 0.1);
+      } else {
+        add('stone', cream, 0, 0.08, 0.34, 0.57, 0.6, 0.68);
+        if (cat) for (let j = 0; j < 3; j++) add('stone', timber, 0, 0.4, -0.36 + j * 0.22, 0.47, 0.17, 0.11);
+      }
+    });
+    const neck = stag ? 0.44 : 0.22;
+    detail(head, (add) => {
+      add('stone', fur, 0, neck / 2, 0.07, 0.5, neck + 0.32, 0.48);
+      add('stone', wool ? timber : fur, 0, neck, 0.22, 0.74, 0.67, 0.67);
+      add('stone', cream, 0, neck - 0.09, 0.46, 0.45, 0.31, 0.35);
+      add('stone', bunny || cat ? pink : dark, 0, neck - 0.01, 0.628, 0.16, 0.11, 0.11);
+      if (wool) add('stone', fur, 0, neck + 0.26, 0.26, 0.74, 0.34, 0.59);
+      if (cat) {
+        add('drum', coral, 0, 0.02, 0.11, 0.66, 0.12, 0.58);
+        add('stone', honey, 0, -0.09, 0.44, 0.15, 0.17, 0.14);
+      }
+      for (const s of [-1, 1]) {
+        add('stone', dark, s * 0.216, neck + 0.044, 0.467, 0.114, 0.146, 0.11);
+        add('stone', 0xffffff, s * 0.208, neck + 0.078, 0.506, 0.05, 0.05, 0.05);
+        const ear = bunny ? 0.92 : 0.39,
+          angle = wool ? 1.91 : bunny ? 0.23 : 0.52;
+        const ex = wool ? 0.39 : 0.26,
+          ey = neck + (wool ? 0.12 : bunny ? 0.57 : 0.32);
+        add(bunny || wool ? 'stone' : 'cone', fur, s * ex, ey, 0.16, 0.24, ear, 0.22, -s * angle);
+        add('stone', pink, s * ex, ey, 0.25, 0.1, ear * 0.66, 0.07, -s * angle);
+        if (stag) {
+          add('drum', timber, s * 0.22, neck + 0.55, 0.02, 0.094, 0.78, 0.11, -s * 0.28);
+          add('drum', timber, s * 0.36, neck + 0.62, 0.02, 0.08, 0.36, 0.07, -s * 0.95);
+        }
+      }
+    });
+    detail(tail, (add) => {
+      if (wool || bunny || stag) add('stone', cream, 0, 0.07, -0.12, 0.36, 0.33, 0.36);
+      else {
+        add('stone', fur, 0, 0.17, -0.28, cat ? 0.19 : 0.42, cat ? 0.24 : 0.43, 0.94, 0, 0, 0.51);
+        add('stone', cream, 0, 0.43, -0.62, cat ? 0.16 : 0.34, cat ? 0.2 : 0.39, 0.48, 0, 0, 0.77);
+      }
+    });
+    for (const s of [-1, 1])
+      for (const end of [-1, 1]) {
+        const leg = joint(root, 0.205 * s, hip, 0.31 * end);
+        legs.push([leg, s, end]);
+        detail(leg, (add) => {
+          add('drum', wool ? timber : fur, 0, -hip * 0.39, 0, 0.18, hip, 0.14);
+          add('stone', stag || wool ? dark : cream, 0, 0.08 - hip, 0.05, 0.2, 0.17, 0.28);
+        });
+      }
+    return (t) => {
+      const u = t * (0.49 + 0.025 * index) + index * 1.74;
+      // Integral of a smooth stop/start velocity. Pauses do not slide the paws.
+      const q = u - Math.sin(u),
+        moving = 0.5 - 0.5 * Math.cos(u);
+      const speed = moving * moving * (3 - 2 * moving);
+      const cycle = q * (bunny ? 12 : 9);
+      const hop = bunny ? Math.max(0, Math.sin(cycle)) ** 2 * speed : 0;
+      root.position.set(x + rx * Math.cos(q), 0.055 + 0.32 * hop, z + rz * Math.sin(q));
+      root.rotation.y = Math.atan2(-rx * Math.sin(q), rz * Math.cos(q));
+      back.position.y = hip + 0.048 * speed * Math.abs(Math.sin(cycle)) + 0.017 * Math.sin(t * 3 + index);
+      const graze = (1 - speed) * (0.53 + 0.47 * Math.cos(t * 2.8 + index));
+      head.rotation.set(
+        (stag ? 1.47 : cat ? 0.41 : 1.13) * graze - 0.32 * hop,
+        0.47 * Math.sin(u * 2) * (1 - speed),
+        0.084 * Math.sin(t * 2),
+      );
+      tail.rotation.set(
+        0.23 * Math.cos(t * 3 + index),
+        Math.sin(t * (cat ? 4 : 2.6)) * (0.32 + 0.35 * speed),
+        0,
+      );
+      for (const [leg, s, end] of legs) {
+        leg.rotation.x = speed * Math.sin(cycle) * end * (bunny ? 0.73 : s * 0.51);
+      }
+    };
+  });
 }

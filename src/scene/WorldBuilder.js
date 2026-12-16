@@ -1,9 +1,12 @@
+import { skyLife } from './SkyLife.js';
+import { seaLife, wave } from './SeaLife.js';
+import { gardenPaths } from './GardenPaths.js';
 import { arenaArt } from './ArenaArt.js';
 import { stock } from './Workshops.js';
 import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
 import { villagers } from './Villagers.js';
-import { landscape, trail, foliage, dress } from './Art.js';
+import { landscape, foliage, dress } from './Art.js';
 import * as THREE from 'three';
 import { MINING_ORES, TREES } from '../data/gameData.js';
 
@@ -101,8 +104,10 @@ export class WorldBuilder {
 
     this.buildSkyAndOcean();
     this.buildIslandBase();
-    landscape(scene);
-    this.buildPaths();
+    this.animateLandscape = landscape(scene);
+    this.animateGarden = gardenPaths(scene);
+    this.animateSky = skyLife(scene);
+    this.animateSea = seaLife(scene);
     this.buildForestZone();
     this.buildMiningZone();
     stock(scene, 'mine');
@@ -206,18 +211,6 @@ export class WorldBuilder {
     this.scene.add(oh);
   }
 
-  buildPaths() {
-    const segs = [
-      { x: 0, z: 9, w: 4.2, d: 14, ry: 0 },
-      { x: -8, z: -2, w: 2.6, d: 20, ry: 0.72 },
-      { x: 8, z: -2, w: 2.6, d: 20, ry: -0.72 },
-      { x: 0, z: -12, w: 2.8, d: 18, ry: 0 },
-      { x: -11, z: 12, w: 2.4, d: 14, ry: 1.1 },
-      { x: 10, z: 12, w: 2.8, d: 14, ry: -1.1 },
-    ];
-    for (const s of segs) trail(this.scene, s);
-  }
-
   buildForestZone() {
     const spots = [
       [-15, -7], [-20, -9], [-24, -13], [-21, -18],
@@ -280,6 +273,7 @@ export class WorldBuilder {
       props.push({ group: g, wobble: 0, basePos: g.position.clone() });
     }
 
+    this.forest = props;
     TREES.forEach((t, idx) => {
       this.treeMeshes.set(t.id, props[idx % props.length]);
     });
@@ -832,6 +826,10 @@ export class WorldBuilder {
   }
 
   update(t, dt) {
+    this.animateLandscape(t);
+    this.animateGarden(t);
+    this.animateSky(t);
+    this.animateSea(t);
     this.animateVillagers(t);
     this.animateMeadow(t);
     this.animateSnow(t);
@@ -841,7 +839,7 @@ export class WorldBuilder {
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
         const z = pos.getZ(i);
-        pos.setY(i, this.oceanBaseY[i] + Math.sin(x * 0.12 + t * 1.3) * 0.18 + Math.cos(z * 0.14 + t * 1.1) * 0.16);
+        pos.setY(i, this.oceanBaseY[i] + wave(x, z, t));
       }
       pos.needsUpdate = true;
     }
@@ -878,13 +876,12 @@ export class WorldBuilder {
       const s = 1 + Math.sin(t * 4) * 0.08;
       this.selectionRing.scale.set(s, s, 1);
     }
-    for (const entry of this.treeMeshes.values()) {
-      if (entry.wobble > 0) {
-        entry.wobble = Math.max(0, entry.wobble - dt * 4.5);
-        entry.group.rotation.z = Math.sin(entry.wobble * Math.PI * 3) * 0.07 * entry.wobble;
-      } else {
-        entry.group.rotation.z = 0;
-      }
+    for (const entry of this.forest) {
+      const phase = t * 1.4 + entry.basePos.x * .26 + entry.basePos.z * .18;
+      entry.wobble = Math.max(0, entry.wobble - dt * 4.5);
+      const chop = Math.sin(entry.wobble * Math.PI * 3) * .07 * entry.wobble;
+      entry.group.rotation.z = chop - .029 * (Math.sin(phase) + .34 * Math.sin(phase * 2.2));
+      entry.group.rotation.x = .015 * Math.cos(phase);
     }
     for (const entry of this.oreMeshes.values()) {
       if (entry.wobble > 0) {
