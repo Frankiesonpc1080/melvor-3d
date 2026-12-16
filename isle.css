@@ -197,12 +197,12 @@
 .arrival .welcome-start-btn {
   border-radius: 12px; color: #fff3cf; min-height: 48px;
   font: bold 18px var(--title-face);
-  border-color: #621625; background: linear-gradient(#be4b45,#952537);
+  border-color: #621625; background: linear-gradient(#a53939,#952537);
   box-shadow: inset 0 0 0 2px #ac3b3b,inset 0 0 0 3px #fcd48789, 0 3px #6b1828,0 6px 9px #69391b33;
   text-shadow: 0 1px #531d21;
 }
 .arrival .welcome-start-btn::before, .arrival .welcome-start-btn::after { content: '✦'; color: #ffda81; margin: 0 .75em; font-size: .78em }
-.arrival .welcome-start-btn:hover { background: linear-gradient(#c55645,#a53739); filter: brightness(1.08) }
+.arrival .welcome-start-btn:hover { background: linear-gradient(#a63936,#a53739); filter: brightness(1.08) }
 .arrival .welcome-start-btn:active { transform: translateY(2px) }
 @media(max-width: 1020px) and (min-width:800px) {
   #auth-overlay { --welcome-width: 386px; --gutter: 30px }
@@ -424,8 +424,8 @@ body[data-view=overview] #panel-header {
 #panel-header .xp-fill { background:linear-gradient(90deg,#68b993,#b8eb9e); box-shadow:inset 0 1px #fff8 }
 #panel-header .pool-fill { background:linear-gradient(90deg,#ee9f40,#ffdf91); box-shadow:inset 0 1px #fff7 }
 #panel-header .skill-xp-labels { color:#fff3d2; margin-bottom:4px; font-weight:600 }
-#panel-header .pool-markers { color:#d2dbd2; font-size:10px; gap:4px }
-#panel-header .pool-markers .lit { color:#ffdf92 }
+#panel-header .pool-markers { color:#fff8e6; font-size:11px; gap:4px }
+#panel-header .pool-markers span.lit { color:#ffdf92 }
 #panel-header .work-tier {
   border-top: 1px solid #f0df9e42; padding-top:7px; margin-top:8px;
   color:#f5eccb; gap:7px; font-size:11px;
@@ -686,7 +686,7 @@ body[data-view=overview] #panel-header {
 #status-pill .pill-bar-track { background:#09231e }
 #status-pill .pill-bar-fill { background:linear-gradient(90deg,#f5a738,#ffe996) }
 #btn-fun {
-  background:linear-gradient(135deg,#bd5049,#962537);
+  background:linear-gradient(135deg,#9c3535,#962537);
   color:#ffedcb; border-radius:16px;
   height:56px; padding:0 14px; flex: none;
   display:flex; gap:8px; align-items:center; pointer-events:auto; cursor:pointer;
@@ -843,11 +843,11 @@ body.panel-collapsed .osrs-chat {
 }
 .osrs-tab:hover { filter: brightness(1.1); }
 .osrs-tab.active {
-  background: linear-gradient(180deg, #86765f, #675946);
+  background: linear-gradient(180deg, #6b583e, #503e2d);
   box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.35);
 }
 .osrs-tab small {
-  color: #00e600;
+  color: #a3ff98;
   font-size: 10px;
   font-weight: 700;
   text-shadow: 0 1px #000;
@@ -1202,4 +1202,32 @@ body.osrs-chat-collapsed .toast-container {
 #mail-actions .btn:focus-visible, #reset-cancel:focus-visible {
   outline: 3px solid #17655c;
   outline-offset: 2px;
+}
+
+#panel-body .nav-section-label { color:#59422e; font-size:12px; }
+#panel-body .dressing-room small, #modal-card .dressing-room small {
+  background:#153d37; color:#fff2ce; font-size:12px;
+}
+#sidebar .nav-label:not(.sr-only) { white-space:normal; overflow:visible; overflow-wrap:anywhere; }
+#sidebar .res-badge small, .osrs-tab small { font-size:11px; }
+#panel-body .mp-row { flex-wrap:wrap; }
+#panel-body .mp-row input { flex:1 1 9rem; }
+#island-connections, #device-list, #account-email, #mp-chat-log .chat-line { overflow-wrap:anywhere; }
+#mp-chat-log .chat-line { flex-shrink:0; font-size:14px; line-height:1.45; }
+#mp-chat-log .chat-author { margin-right:.35em; }
+#auth-overlay input::placeholder, #modal-card input::placeholder, #panel-body input::placeholder {
+  color:#715037; opacity:1;
+}
+@media(max-width:800px) {
+  #auth-overlay input:not([type=checkbox]), #panel-body input.search-input,
+  #modal-card .extra-tools input:not([type=checkbox]) { font-size:16px; }
+  #panel-body .mp-row input { flex-basis:100%; }
+  #panel-body .mp-row .btn { flex:1; }
+  #panel-body .mp-row .btn, #modal-card .extra-tools .btn,
+  #sidebar .sidebar-account-actions .btn, #auth-overlay .subtab {
+    min-height:42px; font-size:14px; white-space:normal;
+  }
+  #panel-body .card-meta, #modal-card .card-meta { font-size:13px; line-height:1.4; }
+  #panel-body .btn-sm { font-size:13px; min-height:36px; }
+  .osrs-tab { font-size:12px; min-height:34px; }
 }

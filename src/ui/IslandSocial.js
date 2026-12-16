@@ -264,6 +264,7 @@ export function islandSocial(game, ui, sc, mp) {
       let summary = document.getElementById('island-connections');
       if (!summary) {
         summary = document.createElement('div');
+        summary.id = 'island-connections';
         summary.className = 'card-meta';
         list.before(summary);
       }
@@ -271,10 +272,11 @@ export function islandSocial(game, ui, sc, mp) {
         roster().includes(String(e.username).toLowerCase()),
       );
       const stale = [...mp.peers.values()].filter((e) => Date.now() - e.lastSeen > 2500).length;
-      summary.textContent =
+      const text =
         (stale ? stale + ' delayed' : 'No delayed peers') +
         ' · Friends here: ' +
         (friends.map((f) => f.name).join(', ') || 'none');
+      if (summary.textContent !== text) summary.textContent = text;
     }
     const matchId = sc.social?.snapshot()?.id;
     const card = document.getElementById('social-card');

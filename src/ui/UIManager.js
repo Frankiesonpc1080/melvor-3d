@@ -2206,7 +2206,7 @@ export class UIManager {
         this.pillIconEl.dataset.icon = 'overview';
       }
       this.pillTitleEl.textContent = 'Melvor Isle';
-      this.pillSubEl.textContent = 'Choose a skill or explore the village';
+      this.pillSubEl.textContent = 'Choose a skill';
       this.pillBarEl.style.width = '0%';
       this.pillMetaEl.textContent = 'Ready';
       this.pillStopBtn.classList.add('hidden');

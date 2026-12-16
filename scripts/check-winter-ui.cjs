@@ -71,6 +71,15 @@ const assert = require('node:assert/strict');
         const winter = document.getElementById('btn-fun');
         for (const id of views) {
           document.querySelector('[data-nav="' + id + '"]').click();
+          if (id === 'multiplayer') {
+            const list = document.getElementById('mp-peers-list');
+            for (let i = 0; i < 100; i++) sc.islandSocial.update(.3);
+            if (!list || document.querySelectorAll('#island-connections').length !== 1 ||
+                list.parentElement.innerText.split('Friends here:').length !== 2)
+              bad.push('duplicate or missing multiplayer status');
+            for (const input of document.querySelectorAll('.mp-row input'))
+              if (input.clientWidth < 100) bad.push([input.id,'narrow input',input.clientWidth]);
+          }
           const popup = ui.modalCardEl;
           if (!ui.modalOverlayEl.classList.contains('hidden')) {
             if (delta(popup) > 2) bad.push([id, 'modal', delta(popup)]);
