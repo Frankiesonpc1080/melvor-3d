@@ -7,8 +7,8 @@ const timber = 0x754332,
   honey = 0xffb532;
 const tau = Math.PI * 2;
 
-export function meadow(scene) {
-  const pets = meadowPets(scene);
+export function meadow(scene,interactables=[]) {
+  const pets = meadowPets(scene,interactables);
   const sails = new T.Group();
   sails.position.set(-16, 4.6, 5.28);
   scene.add(sails);
@@ -211,14 +211,14 @@ export function meadow(scene) {
 }
 
 // Open lawns between the shrine, market, forest and the southern flower beds.
-function meadowPets(scene) {
+function meadowPets(scene,interactables) {
   const routes = [
     ['sheep', -4.5, -3.6, 1.36, 1.09, 1.17, 0xfffbec],
     ['rabbit', 5.4, -4, 1.08, 0.89, 0.71, 0xffeed9],
-    ['fox', -6.5, -14.5, 1.05, 0.86, 0.98, 0xdc6428],
-    ['cat', -0.4, 19.38, 2.38, 0.97, 0.79, 0xf3a745],
+    ['fox', -8.1, -8.8, 1.05, 0.86, 0.98, 0xdc6428],
+    ['cat', -4.7, 25.6, 1.6, 0.83, 0.79, 0xf3a745],
     ['deer', 7.58, 24.65, 2.08, 1.48, 1.23, 0xa95f36],
-    ['rabbit', 14, 11.7, 1.15, 1.09, 0.67, 0xb8a492],
+    ['rabbit', -10.5, -4.6, 1.05, 0.85, 0.67, 0xb8a492],
   ];
   return routes.map(([kind, x, z, rx, rz, size, fur], index) => {
     const root = new T.Group(),
@@ -299,7 +299,15 @@ function meadowPets(scene) {
           add('stone', stag || wool ? dark : cream, 0, 0.08 - hip, 0.05, 0.2, 0.17, 0.28);
         });
       }
+    const pet={root,kind,head,neck,hip};
+    const meta={kind:'pet',label:'Stroke the '+kind,sub:'+10% XP for 30 minutes',pet};
+    root.traverse(m=>{if(m.isMesh)m.userData.interact=meta;});
+    interactables.push(root);
+    let paused=0, last=0;
     return (t) => {
+      if(pet.waiting)paused+=t-last;
+      last=t;
+      t-=paused;
       const u = t * (0.49 + 0.025 * index) + index * 1.74;
       // Integral of a smooth stop/start velocity. Pauses do not slide the paws.
       const q = u - Math.sin(u),
@@ -323,6 +331,15 @@ function meadowPets(scene) {
       );
       for (const [leg, s, end] of legs) {
         leg.rotation.x = speed * Math.sin(cycle) * end * (bunny ? 0.73 : s * 0.51);
+      }
+      if(pet.waiting){
+        const blend=pet.turn||0;
+        root.position.y=.055;
+        root.rotation.y+=Math.atan2(Math.sin(Math.PI-root.rotation.y),Math.cos(Math.PI-root.rotation.y))*blend;
+        back.position.y=hip;
+        head.rotation.set(-.16*blend,.09*Math.sin(pet.age*5),.16*Math.sin(pet.age*6)*blend);
+        tail.rotation.y=.68*Math.sin(pet.age*10);
+        for(const [leg] of legs)leg.rotation.x=0;
       }
     };
   });

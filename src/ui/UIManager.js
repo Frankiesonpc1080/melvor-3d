@@ -137,7 +137,8 @@ export class UIManager {
     document.getElementById('btn-sound').addEventListener('click', () => this.toggleSound());
 
     document.getElementById('btn-camera-reset').addEventListener('click', () => {
-      this.sceneCtrl.flyToPreset(this.currentView);
+      this.sceneCtrl.setFollow(!this.sceneCtrl.following);
+      if (!this.sceneCtrl.following) this.sceneCtrl.flyToPreset('overview');
     });
 
     document.getElementById('btn-save-now').addEventListener('click', () => {
@@ -196,6 +197,10 @@ export class UIManager {
       const navId = btn.dataset.nav;
       this.panelSearch = '';
       toggleMenu(false);
+      if (navId === 'quests') {
+        openVillage(this,null,true);
+        return;
+      }
       if (navId === 'village') {
         this.openVillage();
         return;
@@ -486,6 +491,7 @@ export class UIManager {
     const canAdmin = this.game.isAdminAuthorized();
     this.navEl.innerHTML = `
       ${item('overview', 'island', '#22c55e', 'Island Overview')}
+      ${item('quests', 'star', '#ffd773', 'Active Quests', null, String(active + ready))}
       ${item('village', 'heart', '#f08d80', 'Villagers', null, ready ? ready + ' ready' : active ? active + ' active' : 'Quests')}
       ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} On`)}
       ${canAdmin && this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}

@@ -1,3 +1,5 @@
+import { SpeechBubble } from './SpeechBubble.js';
+import { Handwork } from './Handwork.js';
 import { climate } from './Climate.js';
 import { SkillEffects } from './SkillEffects.js';
 import { CombatEffects } from './CombatEffects.js';
@@ -55,6 +57,11 @@ export class SceneController {
     this.world = new WorldBuilder(this.scene);
     this.updateClimate = climate(this.scene,this.world,this.renderer);
     this.hero = new CharacterBuilder(this.scene, false);
+    this.handwork = new Handwork(this.hero);
+    this.messages = new Map();
+    this.keys = new Set();
+    this.motion = new THREE.Vector3();
+    this.focus = new THREE.Vector3();
     this.enemy = new EnemyBuilder(this.scene);
     this.effects = new EffectsManager(this.scene);
     this.skillFx = new SkillEffects(this.scene);
@@ -91,6 +98,18 @@ export class SceneController {
   }
 
   bindEvents() {
+    window.addEventListener('keydown', e => {
+      if (!/^Key[WASD]$/.test(e.code) || e.ctrlKey || e.altKey || e.metaKey ||
+          e.target.isContentEditable || e.target.closest?.('input,textarea,select') ||
+          document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')) return;
+      e.preventDefault();
+      this.keys.add(e.code);
+    });
+    window.addEventListener('keyup', e => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
+    document.addEventListener('focusin', e => {
+      if (e.target.matches('input,textarea,select,[contenteditable]')) this.keys.clear();
+    });
     window.addEventListener('resize', () => this.onResize());
 
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -219,7 +238,83 @@ export class SceneController {
     this.updateViewOffset();
   }
 
+  // Prefer a three-quarter view of the hands. Check the sight line once
+  // per destination rather than raycasting the whole island every frame.
+  clearView(target, pet=false) {
+    const offset=new THREE.Vector3();
+    const eye=new THREE.Vector3();
+    const ray=new THREE.Raycaster();
+    const hero=this.hero;
+    const direction=hero.lookTarget.clone().sub(hero.targetPos);
+    const yaw=pet?Math.PI:Math.atan2(direction.x,direction.z);
+    const distance=pet?3.75:6.5;
+    const angles=pet?[-1.28,1.28,-1.66,1.66]:[-1.14,1.14,-.74,.74,-1.55,1.55];
+    if(!pet && hero.mode==='fletching')return target.clone().add(new THREE.Vector3(3.3,5.9,-5.35));
+    const obstacles=this.scene.children.filter(o=>o!==hero.root && o.visible && !o.isLight && !o.isSprite && !o.isPoints);
+    this.scene.updateMatrixWorld(true);
+    for(const pitch of (pet?[1.65,2.7]:[4.9,6.8])){
+      for(const a of angles){
+        offset.set(distance*Math.sin(yaw+a),pitch,distance*Math.cos(yaw+a));
+        eye.copy(target).add(offset);
+        const clear = [0,-.55,.55].every(side=>{
+          const aim=target.clone();
+          aim.x+=side*Math.cos(yaw+a);
+          aim.z-=side*Math.sin(yaw+a);
+          ray.far=eye.distanceTo(aim)-(pet ? .45 : .65);
+          ray.set(eye,aim.sub(eye).normalize());
+          return !ray.intersectObjects(obstacles,true).some(hit=>hit.object.isMesh && hit.object.visible && hit.object.material.opacity>.65);
+        });
+        if(clear)return eye.clone();
+      }
+    }
+    return target.clone().add(new THREE.Vector3(pet?3:4,pet?3:7,pet?-1:-2));
+  }
+
+  setFollow(enabled) {
+    this.following = enabled;
+    this.framed = null;
+    const button = document.getElementById('btn-camera-reset');
+    button.title = enabled ? 'Island overview' : 'Follow character · WASD to walk';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', String(enabled));
+    if (enabled) {
+      this.atGate = false;
+      const target = this.hero.root.position.clone();
+      target.y += 1.1;
+      this.camFlight = {target, pos: target.clone().add(new THREE.Vector3(5.9,4.2,-4.3))};
+    }
+  }
+
+  walk(dt) {
+    const keys = this.keys;
+    if (keys.size && document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')) keys.clear();
+    const f = keys.has('KeyW') - keys.has('KeyS'), r = keys.has('KeyD') - keys.has('KeyA');
+    const hero = this.hero, pos = hero.root.position;
+    hero.manual = null;
+    if ((!f && !r) || this.combat || this.cue) return;
+    const angle = this.controls.getAzimuthalAngle();
+    const x = Math.cos(angle)*r - Math.sin(angle)*f;
+    const z = -Math.sin(angle)*r - Math.cos(angle)*f;
+    const next = this.motion.set(x,0,z).normalize().multiplyScalar(6*Math.min(.08,dt)).add(pos);
+    const radius = Math.hypot(next.x,next.z);
+    if (radius > 33) { next.x *= 33/radius; next.z *= 33/radius; }
+    for (const {home} of this.world.residents.values()) {
+      if (Math.abs(next.x-home.x)<1.72 && Math.abs(next.z-home.z)<1.72) {
+        if(Math.abs(pos.x-home.x)>=1.72) next.x=pos.x;
+        if(Math.abs(pos.z-home.z)>=1.72) next.z=pos.z;
+      }
+    }
+    next.y = Math.abs(next.x)<5 && next.z < -19 ? 1 : next.x < -18 && next.z>16 ? .45 : 0;
+    hero.manual = next;
+    if(!this.activity){
+      this.roaming = true;
+      hero.targetPos.copy(next);
+      hero.lookTarget.set(next.x+x,next.y,next.z+z);
+    }
+  }
+
   visitHome(skill) {
+    this.setFollow(false);
     const cottage = this.world.residents.get(skill).home.root;
     this.atGate = false;
     this.camFlight = {
@@ -229,6 +324,7 @@ export class SceneController {
   }
 
   flyToPreset(presetKey) {
+    if (this.following || this.cue?.pet) return;
     const preset = CAMERA_PRESETS[presetKey] || CAMERA_PRESETS.overview;
     this.camFlight = { pos: preset.pos.clone(), target: preset.target.clone() };
     // Include the marshal outside the western gates until the fight begins.
@@ -239,10 +335,72 @@ export class SceneController {
     } else this.atGate = false;
   }
 
+  preview(pose,game) {
+    if(this.combat || this.cue?.pet)return;
+    const pet=pose.pet;
+    this.cue={...pose,game,account:game.state,instant:true,duration:pet?3.6:1.85,elapsed:0,original:game.state.activeActivity};
+    if(pet){
+      pet.waiting=true;
+      pet.turn=pet.age=0;
+      const target=pet.root.position.clone();
+      target.y=.93;
+      target.z-=.68;
+      this.cue.restore={pos:this.camera.position.clone(),target:this.controls.target.clone(),follow:this.following};
+      this.setFollow(false);
+      this.controls.minDistance=3.2;
+      this.camFlight={target,pos:this.clearView(target,true)};
+    }
+    this.syncState(game);
+  }
+
+  endPreview(){
+    const cue=this.cue;
+    this.cue=null;
+    if(cue.pet){
+      cue.pet.waiting=false;
+      this.hero.nameSprite.visible=true;
+      this.controls.minDistance=8;
+      if(cue.restore.follow)this.setFollow(true);
+      else this.camFlight=cue.restore;
+    }
+  }
+
+  stroke(cue){
+    const {pet,elapsed:t}=cue,h=this.hero;
+    pet.age=t;
+    pet.turn=THREE.MathUtils.smoothstep(t,0,.58)*(1-THREE.MathUtils.smoothstep(t,3,3.6));
+    h.handItemGroup.visible=h.shieldGroup.visible=h.nameSprite.visible=false;
+    const contact=THREE.MathUtils.smoothstep(t,.5,1)*(1-THREE.MathUtils.smoothstep(t,2.85,3.25));
+    const crouch=contact*Math.max(.05,1.28-(pet.hip+pet.neck+.44)*pet.root.scale.x);
+    h.step.position.y=-crouch*.65;
+    h.leftLeg.rotation.x=h.rightLeg.rotation.x=-crouch*1.35;
+    h.leftKnee.rotation.x=h.rightKnee.rotation.x=crouch*2.7;
+    h.torsoGroup.rotation.set(.55*contact,0,0);
+    h.headGroup.rotation.x=.18*contact;
+    const arm=h.rightArmPivot;
+    const point=pet.head.localToWorld(new THREE.Vector3(0,pet.neck+.32,.23+.17*Math.sin(6*t)));
+    arm.parent.worldToLocal(point).sub(arm.position);
+    const reach=THREE.MathUtils.clamp(point.length(),.08,.61);
+    const bend=Math.acos(THREE.MathUtils.clamp((reach*reach-.3*.3-.31*.31)/(.6*.31),-1,1));
+    const aim=Math.atan2(point.z,-point.y)-Math.atan2(.31*Math.sin(bend),.3+.31*Math.cos(bend));
+    arm.rotation.set(-aim*contact,0,0);
+    h.rightElbow.rotation.x=-bend*contact;
+    if(t>=1.15&&!cue.rewarded){
+      cue.rewarded=true;
+      this.onStroke?.(pet.kind);
+      const heart=pet.head.getWorldPosition(point);
+      heart.y+=pet.root.scale.x*(pet.neck+.63);
+      this.effects.spawnText(heart,'♥','#ff98a1',1.4,0);
+      this.effects.spawnBurst(pet.head.getWorldPosition(point),0xffca80,12,1.4);
+    }
+  }
+
   syncState(game) {
     const s = game.state;
-    const act = s.activeActivity;
+    if(this.cue && (this.cue.original!==s.activeActivity || s!==this.cue.account))this.endPreview();
+    const act = this.cue || s.activeActivity;
     this.activity = act;
+    if (act) this.roaming = false;
     this.activitySpell = s.activeSpell;
     this.combat = act?.type === 'combat' ? s.combat : null;
     this.combatStats = this.combat ? game.getCombatStats() : null;
@@ -261,13 +419,20 @@ export class SceneController {
     this.world.syncBonfire(s.bonfire);
 
     if (!act) {
-      this.hero.setTarget(ZONE_SPOTS.overview, new THREE.Vector3(0, 0, 14), 'idle');
+      if (!this.roaming) this.hero.setTarget(ZONE_SPOTS.overview, new THREE.Vector3(0, 0, 14), 'idle');
       this.enemy.setEnemy(null);
       this.world.setSelectionTarget(null);
       return;
     }
 
-    if (act.type === 'woodcutting') {
+    if (act.pet) {
+      const pos=act.pet.root.position;
+      const stand=pos.clone().add(new THREE.Vector3(-.46,0,-(.65*act.pet.root.scale.x+.88)));
+      stand.y=0;
+      this.hero.setTarget(stand,stand.clone().add(new THREE.Vector3(0,0,1)),'pet');
+      this.enemy.setEnemy(null);
+      this.world.setSelectionTarget(null);
+    } else if (act.type === 'woodcutting') {
       const firstId = act.trees[0]?.id;
       const treeEntry = this.world.treeMeshes.get(firstId);
       if (treeEntry) {
@@ -307,6 +472,7 @@ export class SceneController {
   }
 
   onActionComplete(payload) {
+    if(!this.cue)this.handwork.complete(payload);
     if (payload.skill === 'woodcutting') {
       const entry = this.world.treeMeshes.get(payload.targetId);
       const pos = entry ? entry.basePos : this.hero.root.position;
@@ -404,6 +570,7 @@ export class SceneController {
       );
     }
 
+    entry.name = peer.name;
     entry.char.updateNameplate({
       name: peer.name || 'Friend',
       hp: peer.hp ?? 100,
@@ -418,33 +585,35 @@ export class SceneController {
   removeRemotePeer(peerId) {
     const entry = this.remotePlayers.get(peerId);
     if (!entry) return;
+    this.messages.get(entry.char)?.dispose();
+    this.messages.delete(entry.char);
     entry.char.dispose();
     this.remotePlayers.delete(peerId);
   }
 
   clearRemotePeers() {
     for (const entry of this.remotePlayers.values()) {
+      this.messages.get(entry.char)?.dispose();
+      this.messages.delete(entry.char);
       entry.char.dispose();
     }
     this.remotePlayers.clear();
   }
 
   showPeerChat(peerId, text, isSelf = false) {
-    const pos = isSelf
-      ? this.hero.root.position
-      : (this.remotePlayers.get(peerId)?.char.root.position || null);
-    if (!pos) return;
-    this.effects.spawnText(
-      new THREE.Vector3(pos.x, pos.y + 1.35, pos.z),
-      text.slice(0, 36),
-      isSelf ? '#fde68a' : '#7dd3fc',
-      0.95
-    );
+    const entry = this.remotePlayers.get(peerId);
+    const char = isSelf ? this.hero : entry?.char;
+    if (!char || !text?.trim()) return;
+    if (!this.messages.has(char)) this.messages.set(char,new SpeechBubble(this.scene));
+    const bubble = this.messages.get(char);
+    bubble.heightOffset = 3.45;
+    bubble.show(char.root,isSelf ? 'You' : entry.name || 'Friend',text,Math.min(12,3+text.length*.055));
   }
 
   flyToPeer(peerId) {
     const entry = this.remotePlayers.get(peerId);
     if (!entry) return;
+    this.setFollow(false);
     const p = entry.char.root.position;
     this.camFlight = {
       pos: new THREE.Vector3(p.x - 5, p.y + 8, p.z + 11),
@@ -455,6 +624,28 @@ export class SceneController {
   update(dt) {
     this.elapsedTime += dt;
 
+    this.walk(dt);
+    if (this.following) {
+      const h=this.hero;
+      if(h.isMoving && !this.keys.size && !this.roaming)this.framed=null;
+      else if(this.framed!==h.mode && !this.keys.size){
+        this.framed=h.mode;
+        const target=h.root.position.clone();
+        target.y+=1.22;
+        this.camFlight={target,pos:this.clearView(target)};
+      }
+      const delta = this.focus.copy(this.hero.root.position);
+      delta.y += 1.22;
+      if (this.camFlight) {
+        delta.sub(this.camFlight.target);
+        this.camFlight.target.add(delta);
+        this.camFlight.pos.add(delta);
+      } else {
+        delta.sub(this.controls.target).multiplyScalar(1-Math.exp(-14*dt));
+        this.camera.position.add(delta);
+        this.controls.target.add(delta);
+      }
+    }
     if (this.camFlight) {
       const alpha = Math.min(1, dt * 4.5);
       this.camera.position.lerp(this.camFlight.pos, alpha);
@@ -475,6 +666,16 @@ export class SceneController {
     const action = this.activity?.trees?.[0] ?? this.activity;
     this.hero.skillPhase = action?.duration > 0 ? (action.elapsed / action.duration) % 1 : (this.elapsedTime / 2) % 1;
     this.hero.update(this.elapsedTime, dt);
+    this.handwork.update(this.activity,this.elapsedTime,dt);
+    if(this.cue && !this.hero.isMoving){
+      const cue=this.cue;
+      cue.elapsed+=dt;
+      if(cue.pet)this.stroke(cue);
+      if(cue.elapsed>=cue.duration){
+        this.endPreview();
+        this.syncState(cue.game);
+      }
+    }
     this.skillFx.update(this.hero, this.elapsedTime, dt, this.hero.skillPhase, this.hero.isMoving ? 'idle' : this.hero.mode);
     for (const entry of this.remotePlayers.values()) {
       entry.char.update(this.elapsedTime, dt);
@@ -482,7 +683,14 @@ export class SceneController {
     this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed-this.combat.enemyTimer : Infinity);
     this.combatFx.update(dt,this.elapsedTime,this.enemy,this.combat,this.combatStats);
     this.effects.update(dt);
-    this.chat?.update(dt);
+    if(this.messages.size||this.cue?.pet){
+      if(this.chat?.speaker)this.chat.stop();
+    }else this.chat?.update(dt);
+    const occupied = [];
+    for (const [char,bubble] of this.messages) {
+      bubble.update(dt,this.camera,this.chatBounds,occupied);
+      if (!bubble.root) { bubble.dispose(); this.messages.delete(char); }
+    }
     this.renderer.render(this.scene, this.camera);
   }
 }

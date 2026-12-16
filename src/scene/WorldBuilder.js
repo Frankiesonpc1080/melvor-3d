@@ -125,7 +125,7 @@ export class WorldBuilder {
     this.buildCombatArena();
     this.residents = new Map();
     this.animateVillagers = villagers(scene, this.residents, this.interactables);
-    this.animateMeadow = meadow(scene);
+    this.animateMeadow = meadow(scene,this.interactables);
     this.animateSnow = winter(scene);
     this.buildDecor();
     this.buildSelectionRing();

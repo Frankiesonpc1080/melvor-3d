@@ -57,6 +57,7 @@ export class SpeechBubble {
     const w = (this.width =
       Math.ceil(Math.min(max, Math.max(86, ctx.measureText(name).width, ...widths))) + 36);
     const h = (this.height = 54 + lines.length * 18);
+    if (this.canvas.width !== w * 2 || this.canvas.height !== h * 2) this.map.dispose();
     this.canvas.width = w * 2;
     this.canvas.height = h * 2;
     ctx.scale(2, 2);
@@ -89,28 +90,66 @@ export class SpeechBubble {
     this.duration = this.remaining = Math.max(0.25, duration);
   }
 
-  update(dt, camera, bounds) {
+  reserve(occupied) {
+    if (this.sprite.visible && this.rect) occupied.push(this.rect);
+  }
+
+  update(dt, camera, bounds, occupied = []) {
     if (!this.root) return;
     this.remaining -= dt;
     if (this.remaining <= 0) return this.hide();
     camera.updateWorldMatrix(true, false);
     this.root.updateWorldMatrix(true, false);
-    const pt = this.anchor.set(0, 2.6, 0).applyMatrix4(this.root.matrixWorld);
+    const pt = this.anchor.set(0, this.heightOffset || 2.6, 0).applyMatrix4(this.root.matrixWorld);
     const distance = -pt.applyMatrix4(camera.matrixWorldInverse).z;
     pt.applyMatrix4(camera.projectionMatrix);
     this.sprite.visible =
-      distance > camera.near && distance < camera.far && Math.abs(pt.x) < 1 && Math.abs(pt.y) < 1;
+      this.root.visible &&
+      distance > camera.near &&
+      distance < camera.far &&
+      Math.abs(pt.x) < 1 &&
+      Math.abs(pt.y) < 1;
     if (!this.sprite.visible) return;
     // Project and unproject through the actual shifted camera frustum.
     const w = window.innerWidth,
       h = window.innerHeight;
     const left = bounds?.left ?? 0,
       right = bounds?.right ?? w;
-    const scale = Math.min(1, (right - left - 16) / this.width, (h - 16) / this.height);
+    const anchorX = ((pt.x + 1) * w) / 2;
+    if (anchorX < left || anchorX > right || right - left < 40 || h < 108) {
+      this.sprite.visible = false;
+      return;
+    }
+    const scale = Math.min(1, (right - left - 16) / this.width, (h - 96) / this.height);
     const sx = (this.width * scale) / w,
       sy = (this.height * scale) / h;
     pt.x = T.MathUtils.clamp(pt.x, -1 + sx + (left * 2 + 14) / w, -1 - sx + (right * 2 - 14) / w);
     pt.y = T.MathUtils.clamp(pt.y + sy, -1 + sy + 14 / h, 1 - sy - 152 / h);
+    let x = ((1 + pt.x) * w) / 2,
+      halfWidth = (sx * w) / 2,
+      halfHeight = (sy * h) / 2;
+    let y = ((1 - pt.y) * h) / 2;
+    for (const box of [...occupied].sort((a, b) => b.y - a.y)) {
+      if (
+        Math.abs(x - box.x) < halfWidth + box.halfWidth + 4 &&
+        Math.abs(y - box.y) < halfHeight + box.halfHeight + 4
+      ) {
+        const above = box.y - box.halfHeight - halfHeight - 5;
+        const side = box.halfWidth + halfWidth + 6;
+        if (above - halfHeight >= 75) y = above;
+        else if (box.x - side - halfWidth > left) x = box.x - side;
+        else if (box.x + side + halfWidth < right) x = box.x + side;
+        else y = box.y + box.halfHeight + halfHeight + 5;
+      }
+    }
+    pt.x = (2 * x) / w - 1;
+    if (y - halfHeight < 70 || y + halfHeight > h - 5) {
+      this.sprite.visible = false;
+      return;
+    }
+    pt.y = 1 - (2 * y) / h;
+    this.rect = { x, y, halfWidth, halfHeight };
+    this.reserve(occupied);
     this.sprite.position.copy(pt).unproject(camera);
     const projection = camera.projectionMatrix.elements;
     this.sprite.scale.set((2 * sx * distance) / projection[0], (2 * sy * distance) / projection[5], 1);

@@ -175,7 +175,7 @@ export function provisions(item, add, c, deep) {
     for (let j = -1; j <= 1; j++) oval(brown, 0.24 * j, 0, 0.38, 0.085, 0.42, 0.16, -0.36);
     for (const s of sides) oval(green, s * 0.32, -0.45, 0.17, 0.58, 0.25, 0.24, s * 0.33);
   }
-  const flesh = meal ? shell : c;
+  const flesh = meal ? shell : has(/shrimp/) ? 0xff9478 : c;
   if (has(/shrimp|lobster|crab/)) {
     if (has(/shrimp/))
       for (let j = 0; j < 6; j++)

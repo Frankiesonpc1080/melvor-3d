@@ -131,7 +131,22 @@ export class VillageChat {
     }
 
     if (this.speaker) {
-      this.bubble.update(dt, camera, chatBounds);
+      const occupied = [];
+      if (hero.nameSprite?.visible) {
+        const pt = hero.nameSprite.getWorldPosition(this.point);
+        const distance = -pt.applyMatrix4(camera.matrixWorldInverse).z;
+        pt.applyMatrix4(camera.projectionMatrix);
+        if (distance > 0 && Math.abs(pt.x) < 1 && Math.abs(pt.y) < 1) {
+          const pixels = (window.innerHeight * camera.projectionMatrix.elements[5]) / (2 * distance);
+          occupied.push({
+            x: ((1 + pt.x) * w) / 2,
+            y: ((1 - pt.y) * window.innerHeight) / 2,
+            halfWidth: 1.5 * pixels,
+            halfHeight: 0.5 * pixels,
+          });
+        }
+      }
+      this.bubble.update(dt, camera, chatBounds, occupied);
       const amount = Math.max(0, Math.min(1, (this.time - this.start) * 4, this.bubble.remaining * 3));
       this.face(this.speaker, this.listener?.pos || hero.root.position, amount, true);
       if (this.listener) this.face(this.listener, this.speaker.pos, amount, false);

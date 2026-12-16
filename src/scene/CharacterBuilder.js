@@ -153,18 +153,19 @@ export class CharacterBuilder {
     this.step.position.set(0, 0, 0);
     if (this.mode !== 'combat') this.swingImpulse = 0;
     this.recoilImpulse = Math.max(0, this.recoilImpulse - dt * 4.5);
-    const dx = this.targetPos.x - this.root.position.x;
-    const dz = this.targetPos.z - this.root.position.z;
+    const target = this.manual || this.targetPos;
+    const dx = target.x - this.root.position.x;
+    const dz = target.z - this.root.position.z;
     const dist = Math.hypot(dx, dz);
 
-    if (dist > 0.14) {
+    if (dist > (this.manual ? .00001 : .14)) {
       this.swingImpulse = 0;
       this.isMoving = true;
       const speed = Math.min(dist / dt, 13.0);
       const step = Math.min(dist, speed * dt);
       this.root.position.x += (dx / dist) * step;
       this.root.position.z += (dz / dist) * step;
-      this.root.position.y = THREE.MathUtils.lerp(this.root.position.y, this.targetPos.y, Math.min(1, dt * 8));
+      this.root.position.y = THREE.MathUtils.lerp(this.root.position.y, target.y, Math.min(1, dt * 8));
       this.root.rotation.y = Math.atan2(dx, dz);
 
       this.torsoGroup.rotation.set(.11, .09 * Math.sin(t * 14), 0);

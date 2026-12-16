@@ -73,8 +73,10 @@ export class SkillEffects {
       pos.y = hero.lookTarget.y + 0.87;
     }
     if (mode === 'firemaking') pos.set(-7.2, 1, 5.2);
-    if (mode === 'cooking') pos.set(-3.8, 1.37, 5);
-    if (mode === 'herblore') pos.set(21.2, 1.17, 2);
+    if (hero.workpiece && ['cooking','herblore','runecrafting','summoning','crafting','smithing','fletching','township','prayer','astrology'].includes(mode)) {
+      hero.workpiece.getWorldPosition(pos);
+      pos.y += .1;
+    }
     while (this.credit >= 1) {
       this.credit--;
       const p = this.pool[this.index];

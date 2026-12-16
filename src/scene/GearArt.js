@@ -243,9 +243,11 @@ function held(p, type, tools, style, item) {
     grip(0.33);
     p('tip', tools?.rod || wood, 0, 0.29, 1.003, 0.089, 1.51, 0.089, 1.174);
     p('band', gold, 0, -0.082, 0.22, 0.174, 0.088, 0.174, 0, 0, axis);
-    p('band', white, 0, 0.064, 1.69, 0.012, 1.004, 0.012);
-    p('puff', 0xf32e3a, 0, -0.432, 1.69, 0.135, 0.185, 0.135);
-    p('band', white, 0, -0.438, 1.69, 0.144, 0.044, 0.144);
+  } else if (type === 'fletching') {
+    grip(.23);
+    shaft(gold,.23,.13,.05);
+    p('box',0xe1f2f5,0,0,.39,.09,.045,.32);
+    p('tip',white,0,0,.59,.086,.13,.053,axis);
   } else if (type === 'mining') {
     grip(0.74);
     for (const s of sides)
@@ -280,7 +282,6 @@ function held(p, type, tools, style, item) {
       0.373,
     );
   } else if (
-    type === 'fletching' ||
     (type === 'combat' && style === 'ranged') ||
     (type !== 'woodcutting' && /bow/i.test(name))
   ) {

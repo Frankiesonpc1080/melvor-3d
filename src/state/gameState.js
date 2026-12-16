@@ -185,6 +185,7 @@ function createInitialState() {
       totalActions: 0,
       totalDungeons: 0,
     },
+    animalBoostUntil: 0,
     lastSavedAt: Date.now(),
   };
 }
@@ -832,7 +833,8 @@ export class GameState {
 
   addXp(skillId, amount, silent = false) {
     if (amount <= 0) return 0;
-    const mult = this.getDifficultyConfig().xpMult;
+    const boosted = this.state.animalBoostUntil > (this.offlineAt ?? Date.now());
+    const mult = this.getDifficultyConfig().xpMult * (boosted ? 1.1 : 1);
     const scaled = Math.max(1, Math.round(amount * mult * (1 + this.perk(skillId, 'xp'))));
     const oldLevel = this.getSkillLevel(skillId);
     this.state.skills[skillId] = (this.state.skills[skillId] || 0) + scaled;
@@ -1201,6 +1203,7 @@ export class GameState {
     plot.cropId = crop.id;
     plot.elapsed = 0;
     plot.duration = crop.growSec * (1 - this.perk('farming', 'grow'));
+    this.emit('skill_pose', {type:'farming',propId:crop.seedId,plant:true});
     this.emit('skill_cue', 'farming');
     plot.ready = false;
     this.emit('state_changed');
@@ -1215,6 +1218,7 @@ export class GameState {
       this.addItem(crop.produceId, qty);
       this.addXp('farming', crop.xp);
       this.advanceQuest('harvest');
+      this.emit('skill_pose', {type:'farming',propId:crop.produceId});
       this.emit('skill_cue', 'farming');
       this.addMasteryXp('farming', crop.id, 15 + crop.level);
       this.emit('toast', { text: `Harvested ${qty}× ${crop.name}!`, kind: 'info' });
@@ -1243,6 +1247,7 @@ export class GameState {
     this.state.gp -= b.costGp;
     this.state.township.buildings[b.id] = cur + 1;
     this.state.township.population += 6;
+    this.emit('skill_pose', {type:'township'});
     this.emit('skill_cue', 'township');
     this.state.township.happiness = Math.min(100, this.state.township.happiness + 1);
     this.addXp('township', 40 + b.level * 12);
@@ -1333,6 +1338,7 @@ export class GameState {
       this.state.activePrayers.push(prayerId);
       this.advanceQuest('prayer');
     }
+    this.emit('skill_pose', {type:'prayer'});
     this.emit('skill_cue', 'prayer');
     this.emit('state_changed');
   }
@@ -1347,6 +1353,7 @@ export class GameState {
     this.state.prayerPoints += pts;
     this.addXp('prayer', pts * 3);
     this.advanceQuest('prayer');
+    this.emit('skill_pose', {type:'prayer',propId:itemId});
     this.emit('skill_cue', 'prayer');
     this.emit('toast', { text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
     this.emit('state_changed');
@@ -2176,7 +2183,14 @@ export class GameState {
       const summary = { elapsedSec: Math.floor(elapsedSec), gp: 0, xp: 0, kills: 0, items: {} };
       const step = 0.5;
       const steps = Math.floor(elapsedSec / step);
-      for (let i = 0; i < steps; i++) this.tick(step, true, summary);
+      try {
+        for (let i = 0; i < steps; i++) {
+          this.offlineAt = parsed.lastSavedAt + (i + 1) * step * 1000;
+          this.tick(step, true, summary);
+        }
+      } finally {
+        this.offlineAt = null;
+      }
       this.state.lastSavedAt = now;
       this.save();
       return summary;

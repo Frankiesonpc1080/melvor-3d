@@ -74,7 +74,7 @@ function perksPanel(skill, f) {
  ${levels.map((p) => `<div class="vj-perk"><small>${p.points <= f.points ? '✓ Active' : p.points + ' ♥'}</small><b>${p.name}</b><p>${p.description}</p></div>`).join('')}</details>`;
 }
 
-export function openVillage(ui, skill = null) {
+export function openVillage(ui, skill = null, activeOnly = false) {
   if (['trade', 'trade-invite'].includes(ui.activeModalKind)) return;
   const { game, modalCardEl: card } = ui;
   ui.sound.stopSpeech();
@@ -137,24 +137,30 @@ export function openVillage(ui, skill = null) {
     };
     journal.innerHTML = `<div class="vj-head">
    ${person ? emblem(skill) : ''}
-   <div><h2>${person ? person.name : 'Village journal'}</h2><small>${person ? whereabouts(skill) : 'Meet your neighbours, hear their stories and help around the island.'}</small></div>
+   <div><h2>${person ? person.name : activeOnly ? 'Active quests' : 'Village journal'}</h2><small>${person ? whereabouts(skill) : 'Meet your neighbours, hear their stories and help around the island.'}</small></div>
    <button class="btn vj-close" data-village="close" aria-label="Close">×</button>
  </div>`;
     if (!person) {
       const order = { ready: 0, active: 1, new: 2, claimed: 3 };
       const rank = (id) => order[game.state.friendships[id].status];
       const rows = Object.entries(villagers)
+        .filter(([key]) => !activeOnly || rank(key) < 2)
         .sort(([a], [b]) => rank(a) - rank(b))
         .map(([key, npc]) => {
           const f = game.friend(key);
           return `<button class="vj-person" data-visit="${key}">${emblem(key)}
-    <span><strong>${npc.name}</strong><small>${whereabouts(key)}</small></span>
+    <span><strong>${npc.name}</strong>${activeOnly ? `<small>${game.quest(key).title}</small>` : ''}<small>${whereabouts(key)}</small></span>
     ${friendship(f.points)}
     <small class="vj-objective">${done(f)}/3 quests · ${f.gifts} gifts</small>
     <span class="vj-tag ${f.status}">${status(f)}${f.status === 'active' ? ' · ' + f.progress + '/' + game.quest(key).count : ''}</span>
     <small>${f.choices.length}/3 chats</small>
     ${f.status === 'active' || f.status === 'ready' ? `<small class="vj-objective">${f.status === 'active' ? game.quest(key).objective : game.quest(key).title}</small>` : ''}</button>`;
         });
+      if (activeOnly)
+        journal.insertAdjacentHTML(
+          'beforeend',
+          `<div class="vj-actions">${rows.length ? '' : 'No active quests. Visit a neighbour to accept one.'}<button class="btn" data-village="journal">Meet villagers</button></div>`,
+        );
       journal.insertAdjacentHTML('beforeend', `<div class="vj-grid">${rows.join('')}</div>`);
       return;
     }
@@ -226,7 +232,7 @@ export function openVillage(ui, skill = null) {
     const button = e.target.closest('button');
     if (!button) return;
     const { visit, topic, village } = button.dataset;
-    if (visit) return openVillage(ui, visit);
+    if (visit) return openVillage(ui, visit, activeOnly);
     if (button.dataset.go) {
       ui.closeModal();
       ui.setView(button.dataset.go, true);
@@ -247,7 +253,7 @@ export function openVillage(ui, skill = null) {
         ui.closeModal();
         break;
       case 'journal':
-        openVillage(ui);
+        openVillage(ui, null, !!skill && activeOnly);
         break;
       case 'station':
         ui.closeModal();

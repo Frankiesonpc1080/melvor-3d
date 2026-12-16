@@ -27,7 +27,7 @@ export class EffectsManager {
     }
   }
 
-  spawnText(pos, text, color = '#ffffff', scale = 1.0) {
+  spawnText(pos, text, color = '#ffffff', scale = 1.0, height = 2.35) {
     const canvas = document.createElement('canvas');
     canvas.width = 320;
     canvas.height = 80;
@@ -46,7 +46,7 @@ export class EffectsManager {
     const sprite = new THREE.Sprite(mat);
     sprite.position.set(
       pos.x + (Math.random() - 0.5) * 0.5,
-      pos.y + 2.35,
+      pos.y + height,
       pos.z + (Math.random() - 0.5) * 0.5
     );
     sprite.scale.set(3.2 * scale, 0.8 * scale, 1);

@@ -261,3 +261,6 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+#pet-boost { margin:4px 12px; padding:6px; text-align:center; background:#f9dfa3; color:#633921; font-weight:bold; border-radius:12px; }
+#btn-camera-reset[aria-pressed=true] { background:#427762; box-shadow:inset 0 0 0 2px #ffdc89; }

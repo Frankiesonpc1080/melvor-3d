@@ -19,6 +19,10 @@ let ui = null;
 
 const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   if (!meta) return;
+  if (meta.pet) {
+    if (sceneCtrl.combat) return ui.showToast('Finish combat before stroking the '+meta.pet.kind, 'info');
+    return sceneCtrl.preview({type:'pet',pet:meta.pet},game);
+  }
   if (meta.npc) return ui.openVillage(meta.npc);
   if (meta.kind === 'player') {
     ui.openPlayerActionModal(meta.peerId);
@@ -132,6 +136,13 @@ game.on('action_complete', (payload) => {
   sound.play('skill', { mode: payload.skill, ...payload });
 });
 
+game.on('skill_pose', pose => sceneCtrl.preview(pose,game));
+sceneCtrl.onStroke = kind => {
+  game.state.animalBoostUntil = Date.now()+1800000;
+  game.save();
+  ui.showToast('The '+kind+' nuzzles your hand · +10% XP for 30 minutes', 'levelup');
+  sound.play('skill',{mode:'prayer'});
+};
 game.on('skill_cue', mode => { chat.success(mode); sound.play('skill', {mode}); });
 
 game.on('rock_depleted', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
@@ -212,7 +223,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeunload', () => game.save());
 
 let lastTime = performance.now();
-let mpBroadcastAccum = 0;
+let mpBroadcastAccum = 0, lastBoost = -1;
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -220,6 +231,13 @@ function animate(now) {
   lastTime = now;
 
   game.tick(dt);
+  const remaining=Math.max(0,Math.ceil((game.state.animalBoostUntil-Date.now())/1000));
+  if(remaining!==lastBoost){
+    lastBoost=remaining;
+    const badge=document.getElementById('pet-boost');
+    badge.hidden=!remaining;
+    badge.textContent='+10% XP · '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
+  }
   sceneCtrl.update(dt);
   sound.update(sceneCtrl, ui.currentView);
 
