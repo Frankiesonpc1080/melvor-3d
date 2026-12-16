@@ -64,17 +64,19 @@ check('Monsters', MONSTERS, (entry) => {
   return enemy.root.children[0];
 });
 
-const { settleTown, townLots } = await import('../src/scene/Workshops.js');
+const { settleTown, townLots, townHit, cullTown } = await import('../src/scene/Workshops.js');
 const town = new T.Group(),
   lots = new T.Group();
+town.position.set(-10, 0.05, 22.5);
 town.add(lots);
 const envelope = new T.Box3();
 check('Township', TOWNSHIP_BUILDINGS, ({ id }) => {
   settleTown(lots, { [id]: 1 });
-  const lot = lots.children[0];
-  assert.equal(lot.children[0].userData.interact.skill, 'township');
-  envelope.union(new T.Box3().setFromBufferAttribute(lot.children[0].geometry.attributes.position));
-  return lot;
+  const batch = lots.children[0];
+  assert(batch.isInstancedMesh && batch.count === 1);
+  assert.equal(townHit({ object: batch, instanceId: 0 }).building, id);
+  envelope.union(new T.Box3().setFromBufferAttribute(batch.geometry.attributes.position));
+  return new T.Mesh(batch.geometry, batch.material);
 });
 
 // Reserve the largest footprint at each site across all possible unlock orders.
@@ -84,3 +86,68 @@ const sites = townLots.map(([x, z, k]) =>
 for (const [i, site] of sites.entries()) {
   for (let j = 0; j < i; j++) assert(!site.intersectsBox(sites[j]), 'Overlapping lots ' + j + ' and ' + i);
 }
+
+// Interleave purchases so that copies in each batch have non-contiguous addresses.
+const counts = Object.fromEntries(TOWNSHIP_BUILDINGS.map(({ id, maxBuilt }) => [id, maxBuilt]));
+const order = [];
+for (let i = 0; i < Math.max(...Object.values(counts)); i++) {
+  for (const { id, maxBuilt } of TOWNSHIP_BUILDINGS) if (i < maxBuilt) order.push(id);
+}
+assert(order.length <= townLots.length);
+const [first, second] = order;
+const purchases = [first, second];
+const owned = { [first]: 1, [second]: 1 };
+settleTown(lots, owned, purchases);
+const unchanged = lots.children.find((mesh) => mesh.userData.building === second);
+const version = unchanged.instanceMatrix.version;
+owned[first]++;
+purchases.push(first);
+settleTown(lots, owned, purchases);
+assert.deepEqual(lots.userData.ids, purchases);
+assert.equal(unchanged.instanceMatrix.version, version);
+assert.equal(townHit({ object: unchanged, instanceId: 0 }).lotIndex, 1);
+settleTown(lots, counts, order);
+const ids = lots.userData.ids;
+assert.deepEqual(ids, order);
+settleTown(lots, { ...counts }, [...order]);
+assert.equal(lots.userData.ids, ids);
+assert.equal(lots.children.length, TOWNSHIP_BUILDINGS.length);
+town.updateMatrixWorld(true);
+const visited = new Set(),
+  matrix = new T.Matrix4();
+for (const batch of lots.children) {
+  assert.equal(batch.count, counts[batch.userData.building]);
+  for (let i = 0; i < batch.count; i++) {
+    const { lotIndex, building } = townHit({ object: batch, instanceId: i });
+    assert.equal(building, order[lotIndex]);
+    visited.add(lotIndex);
+    batch.getMatrixAt(i, matrix);
+    matrix.premultiply(batch.matrixWorld);
+    const [x, z, scale] = townLots[lotIndex];
+    const pos = new T.Vector3().setFromMatrixPosition(matrix);
+    assert(pos.distanceTo(new T.Vector3(x, 0.05, z)) < 1e-4);
+    assert(Math.abs(matrix.elements[0] - scale) < 1e-5);
+  }
+}
+assert.equal(visited.size, order.length);
+const [x, z] = townLots[0];
+const ray = new T.Raycaster(new T.Vector3(x, 10, z), new T.Vector3(0, -1, 0));
+assert.equal(townHit(ray.intersectObject(lots, true)[0]).lotIndex, 0);
+assert.equal(townHit({ object: town }), null);
+const drawn = () => lots.children.reduce((n, batch) => n + batch.count, 0);
+const camera = new T.PerspectiveCamera(55, 1, 0.1, 1000);
+const [lastX, lastZ] = townLots[order.length - 1];
+camera.position.set(lastX, 8, lastZ);
+camera.lookAt(lastX, 0, lastZ);
+const sun = new T.Vector3(1, 0.5, 0.1).normalize();
+cullTown(lots, camera, sun);
+assert(drawn() > 0 && drawn() < visited.size / 10);
+ray.ray.origin.copy(camera.position);
+assert.equal(townHit(ray.intersectObject(lots, true)[0]).lotIndex, order.length - 1);
+camera.position.set(-10, 400, 110);
+camera.lookAt(-10, 0, 110);
+cullTown(lots, camera, sun.negate());
+assert.equal(drawn(), visited.size);
+settleTown(lots, {});
+assert.equal(lots.children.length, 0);
+console.log('Township · ' + visited.size + ' separate, selectable lots');

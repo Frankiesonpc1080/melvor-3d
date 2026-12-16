@@ -28,6 +28,13 @@ const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
     ui.openPlayerActionModal(meta.peerId);
     return;
   }
+  if (meta.lotIndex != null) {
+    sceneCtrl.town.locate(meta.lotIndex);
+    ui.panelSearch = '';
+    ui.setView('township', false);
+    ui.panelBodyEl.scrollTop = 0;
+    return;
+  }
   if (meta.kind === 'tree') {
     ui.setView('woodcutting', true);
     game.startWoodcutting(meta.id);
@@ -136,6 +143,7 @@ game.on('action_complete', (payload) => {
   sound.play('skill', { mode: payload.skill, ...payload });
 });
 
+game.on('town_built', ({lot}) => sceneCtrl.town.locate(lot));
 game.on('skill_pose', pose => sceneCtrl.preview(pose,game));
 sceneCtrl.onStroke = kind => {
   game.state.animalBoostUntil = Date.now()+1800000;

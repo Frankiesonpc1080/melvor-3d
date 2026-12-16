@@ -1,3 +1,4 @@
+import { districtName } from '../scene/TownPlan.js';
 import { openVillage } from './VillagePanel.js';
 import {
   ADMIN_ALLOWED_NAMES,
@@ -261,6 +262,8 @@ export class UIManager {
         case 'agi-slot': this.agilitySlotIdx = Number(d.slot); this.renderPanel(); break;
         case 'agi-build': this.game.buildAgilityObstacle(this.agilitySlotIdx, d.id); break;
         case 'agi-run': this.game.startAgilityCourse(); break;
+        case 'town-map': this.sceneCtrl.town.overview(); this.renderTownship(); break;
+        case 'town-locate': this.sceneCtrl.town.find(d.id); this.renderTownship(); break;
         case 'town-build': this.game.buildTownBuilding(d.id); break;
         case 'town-tax': this.game.collectTownTaxes(); break;
         case 'pool-up': this.game.spendMasteryPool(d.skill, d.id); break;
@@ -403,6 +406,10 @@ export class UIManager {
     });
 
     this.panelBodyEl.addEventListener('change', (e) => {
+      if (e.target.id === 'town-district') {
+        this.sceneCtrl.town.district(Number(e.target.value));
+        this.renderTownship();
+      }
       if (e.target.id === 'combat-food-select') {
         this.game.setSelectedFood(e.target.value);
       }
@@ -1356,6 +1363,11 @@ export class UIManager {
     const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
     this.renderSkillHeader('township', `${seasons[t.seasonIdx]} • Pop ${t.population} • Happiness ${t.happiness}%`, false);
     const lvl = this.game.getSkillLevel('township');
+    const { town, world } = this.sceneCtrl;
+    const ids = world.townBuildingGroup.userData.ids || [];
+    const selected = ids[town.selected];
+    const focus = TOWNSHIP_BUILDINGS.find(b => b.id === selected);
+    const count = ids.length.toLocaleString();
 
     this.panelBodyEl.innerHTML = `
       <div class="action-card active">
@@ -1363,14 +1375,28 @@ export class UIManager {
           <div class="card-icon">${svgIcon('town', '#fbbf24', 18)}</div>
           <div class="card-title-col">
             <div class="card-name">Township Treasury</div>
-            <div class="card-meta">Pending Taxes: <strong>${Math.floor(t.pendingGp).toLocaleString()} GP</strong> (Buildings appear in 3D!)</div>
+            <div class="card-meta">Pending Taxes: <strong>${Math.floor(t.pendingGp).toLocaleString()} GP</strong></div>
           </div>
           <button class="btn btn-emerald btn-sm" data-action="town-tax" ${t.pendingGp >= 1 ? '' : 'disabled'}>Collect GP</button>
         </div>
       </div>
+      <div class="town-guide">
+        <div class="town-row">
+          <strong>${count} ${ids.length === 1 ? 'building' : 'buildings'}</strong>
+          <button class="btn btn-sm btn-emerald" data-action="town-map">Town map</button>
+        </div>
+        <select id="town-district" aria-label="Visit a district" class="search-input">
+          ${town.map ? '<option selected disabled>All districts</option>' : ''}
+          ${Array.from({length:world.districts.length+1},(_,i) =>
+            `<option value="${i-1}" ${!town.map && town.block===i-1?'selected':''}>${districtName(i-1)}</option>`).join('')}
+        </select>
+        <div class="card-meta">${focus
+          ? `${focus.name} · Plot ${town.selected+1} · ${districtName(town.block)}`
+          : 'Select a building on the map or find one below.'}</div>
+      </div>
       ${this.searchBoxHtml('Filter buildings...')}
       <div class="card-grid">
-        ${TOWNSHIP_BUILDINGS.filter((b) => this.matchesSearch(b.name)).slice(0, 35).map((b) => {
+        ${TOWNSHIP_BUILDINGS.filter((b) => this.matchesSearch(b.name)).map((b) => {
           const built = t.buildings[b.id] || 0;
           const canBuild = lvl >= b.level && built < b.maxBuilt && this.game.state.gp >= b.costGp;
           return `
@@ -1379,6 +1405,7 @@ export class UIManager {
                 <div class="card-title-col">
                   <div class="card-name">${b.name} (${built}/${b.maxBuilt})</div>
                   <div class="card-meta">Lv ${b.level} • ${b.biome} • ${b.provides || 'Town Growth'}</div>
+                  ${built ? `<button class="town-find" data-action="town-locate" data-id="${b.id}">${selected === b.id ? 'Plot '+(town.selected+1)+(built>1?' · Find next':' · Show') : 'Find on map'}</button>` : ''}
                 </div>
                 <button class="btn btn-primary btn-sm" data-action="town-build" data-id="${b.id}" ${canBuild ? '' : 'disabled'}>${b.costGp.toLocaleString()} GP</button>
               </div>

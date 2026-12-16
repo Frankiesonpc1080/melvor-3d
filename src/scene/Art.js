@@ -109,7 +109,7 @@ export function landscape(scene) {
       const h = z < -24 ? 3 + rand() * 7 : rand() * 2;
       // Leave pockets of sand between slate outcrops where the south coast is sheltered.
       const width = 2 + rand() * 3, depth = 3 + rand() * 2;
-      if (z < 3 || Math.sin(a * 7 + .7) > -.45) {
+      if ((z < 3 || Math.sin(a * 7 + .7) > -.45) && !(z > 29 && Math.abs(x + 10) < 5)) {
         add('stone', i % 2 ? 0x687485 : 0x51596c, x, -.88, z, width, h + 1, depth, a * .12, -a);
       }
       if (z < -24 || (Math.abs(x) > 30 && z < 12)) pine(x * 0.89, z * 0.89, 3 + rand() * 5);
@@ -158,6 +158,7 @@ export function landscape(scene) {
       if (dz < -.5) continue;
       const r = 33 + .65 * Math.sin(i);
       const x = r * dx, z = r * dz;
+      if (z > 29 && Math.abs(x + 10) < 2.8) continue;
       const reed = Math.cos(a * 9 - .33) > -.13;
       for (let j = 0; j < 5; j++) {
         const span = .32 * Math.sin(j * 1.62 + i);

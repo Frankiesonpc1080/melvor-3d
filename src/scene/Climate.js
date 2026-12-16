@@ -66,7 +66,7 @@ export function climate(scene, world, renderer) {
   const hemi = new T.HemisphereLight(),
     key = new T.DirectionalLight(),
     rim = new T.DirectionalLight();
-  scene.add(hemi, key, rim);
+  scene.add(hemi, key, key.target, rim);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 4, far: 145 });
@@ -92,6 +92,12 @@ export function climate(scene, world, renderer) {
     paint(e.zenith, 0x090f32, 0x54a7e5, 0x502269, 0x788797);
     scene.fog.color.copy(e.horizon).lerp(e.zenith, 0.36);
     scene.fog.density = 0.003 + 0.0013 * night + 0.0047 * mist + 0.0016 * cloud;
+    const focus = world.focus;
+    if (focus) {
+      // Preserve atmospheric depth at street level without losing the far districts on the map.
+      scene.fog.density *= Math.min(1, 68 / Math.max(1, camera.position.distanceTo(focus)));
+      key.target.position.set(focus.x, 0, focus.z);
+    }
     scene.background.copy(scene.fog.color);
     paint(hemi.color, 0x91b7f8, 0xd8edff, 0xffc298, 0xc4d5ea);
     paint(hemi.groundColor, 0x8466a2, 0xe6bb9c, 0xc07667);
@@ -100,7 +106,7 @@ export function climate(scene, world, renderer) {
     const moon = sunDir.y < 0;
     key.position.copy(sunDir).multiplyScalar(moon ? -1 : 1);
     key.position.y = Math.max(0.19, key.position.y);
-    key.position.setLength(72);
+    key.position.setLength(72).add(key.target.position);
     key.color.setHex(moon ? 0x91baff : 0xffe4b2);
     if (!moon) key.color.lerp(tint.setHex(0xff8844), dusk);
     key.intensity = (moon ? 0.87 : 2.33) * (1 - 0.79 * cloud) * smooth(Math.abs(sunDir.y), 0, 0.23);
@@ -111,7 +117,7 @@ export function climate(scene, world, renderer) {
     world.ocean.material.roughness = 0.23 + 0.4 * e.rain;
     world.cloudMaterial.color.copy(e.horizon).lerp(tint.setHex(0xffffff), 0.48);
     sky(t, camera, e);
-    precipitation(t, e);
+    precipitation(t, e, focus);
     lamps(t, e);
     const minute = Math.floor(e.hour * 60);
     if (clock && (minute !== lastMinute || e.condition !== lastCondition)) {

@@ -19,10 +19,10 @@ const boughs = [
   [0x276151, 0x387e60, 0x5c9865, 0x8cb978],
 ];
 
-// A picnic under the southern light strings, clear of the ten future township lots.
+// The picnic sits west of the approach to the south bridge.
 function picnic(add) {
   const wicker = 0xad643d;
-  const x = -11.42, z = 27.83;
+  const x = -13.28, z = 27.94;
   add('box', 0x993e3b, x, .073, z, 2.82, .043, 1.91);
   for (let i = -3; i <= 3; i++)
     add('box', 0xe79469, x + .398 * i, .1, z, .198, .012, 1.9);

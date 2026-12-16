@@ -1,9 +1,12 @@
+import { townLots, districts, districtCount } from './TownPlan.js';
+import { townTerrain } from './TownTerrain.js';
+import { townCrowd } from './TownCrowd.js';
 import { landmark, turf, water, gardenBed, terrace } from './IslandFinish.js';
 import { skyLife } from './SkyLife.js';
 import { seaLife, wave } from './SeaLife.js';
 import { gardenPaths } from './GardenPaths.js';
 import { arenaArt } from './ArenaArt.js';
-import { stock, settleTown } from './Workshops.js';
+import { stock, settleTown, cullTown } from './Workshops.js';
 import { relic } from './Relics.js';
 import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
@@ -93,6 +96,8 @@ export class WorldBuilder {
     this.oreMeshes = new Map();
     this.farmingPlotMeshes = [];
     this.townBuildingGroup = new THREE.Group();
+    this.occupied = [];
+    this.districts = [];
     this.bonfireGroup = null;
     this.bonfireFlames = [];
 
@@ -126,6 +131,8 @@ export class WorldBuilder {
     this.buildObservatory();
     this.buildAgilityCourse();
     this.buildTownshipVista();
+    this.animateTown = townTerrain(scene);
+    this.animateCrowd = townCrowd(scene);
     this.buildCombatArena();
     // Workers face the station itself, including after a layout change.
     for (const obj of this.interactables) {
@@ -143,9 +150,14 @@ export class WorldBuilder {
   }
 
   buildSkyAndOcean() {
-    const geo = new THREE.PlaneGeometry(300, 300, 48, 48);
+    const geo = new THREE.PlaneGeometry(600, 600, 96, 96);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
+    // Keep the wave spacing by the quays, extending just the outer rim to the horizon.
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(pos.getX(i)) === 300) pos.setX(i, pos.getX(i) * 9);
+      if (Math.abs(pos.getZ(i)) === 300) pos.setZ(i, pos.getZ(i) * 9);
+    }
     this.oceanBaseY = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) this.oceanBaseY[i] = pos.getY(i);
     this.oceanGeo = geo;
@@ -838,7 +850,13 @@ export class WorldBuilder {
   }
 
   syncTownshipBuildings(township) {
-    settleTown(this.townBuildingGroup, township.buildings);
+    const group = this.townBuildingGroup;
+    settleTown(group, township.buildings, township.order);
+    const count = group.userData.ids.length;
+    if (count === this.occupied.length) return;
+    this.occupied = townLots.slice(0, count);
+    const n = districtCount(count);
+    if (n !== this.districts.length) this.districts = districts.slice(0, n);
   }
 
   syncBonfire(bonfire) {
@@ -848,7 +866,10 @@ export class WorldBuilder {
     }
   }
 
-  update(t, dt, env) {
+  update(t, dt, env, camera, heroPosition) {
+    if (camera) cullTown(this.townBuildingGroup,camera,env?.sunDir);
+    this.animateTown(this.districts, env?.night ?? 0, t, this.occupied);
+    if (camera) this.animateCrowd(t, dt, env, camera, this.districts, this.occupied, heroPosition);
     this.animateLandscape(t);
     this.animateGarden(t);
     this.animateSky(t);

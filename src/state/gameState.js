@@ -1,3 +1,4 @@
+import { buildingOrder } from '../scene/TownPlan.js';
 import { errands } from '../data/VillageErrands.js';
 import { tastes, giftPoints } from '../data/VillageGifts.js';
 import { perks } from '../data/VillagePerks.js';
@@ -1239,12 +1240,16 @@ export class GameState {
       return;
     }
     this.state.gp -= b.costGp;
-    this.state.township.buildings[b.id] = cur + 1;
+    const town = this.state.township;
+    town.order = buildingOrder(town.buildings, town.order);
+    town.order.push(b.id);
+    town.buildings[b.id] = cur + 1;
     this.state.township.population += 6;
     this.emit('skill_pose', {type:'township'});
     this.emit('skill_cue', 'township');
     this.state.township.happiness = Math.min(100, this.state.township.happiness + 1);
     this.addXp('township', 40 + b.level * 12);
+    this.emit('town_built', { lot: town.order.length - 1 });
     this.emit('toast', { text: `Constructed ${b.name} in Melvor Town!`, kind: 'gp' });
     this.emit('state_changed');
   }

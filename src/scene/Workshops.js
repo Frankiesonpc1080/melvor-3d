@@ -1,3 +1,4 @@
+import { townLots, buildingOrder } from './TownPlan.js';
 import { guilds } from './TownGuilds.js';
 import { industries } from './TownIndustries.js';
 import { homesteads } from './TownHomesteads.js';
@@ -6,59 +7,148 @@ import { ITEMS, TOWNSHIP_BUILDINGS } from '../data/gameData.js';
 import { itemModel } from './ItemModels.js';
 import { detail } from './Art.js';
 
+export { townLots };
+
 const oak = 0x633d32,
   cedar = 0xb1703d,
   iron = 0x354054,
   brass = 0xf1b840;
 
-// World coordinates shared with the night panes. Leave the town hall approach,
-// the western patrol and the lawn beyond Chestnut Close unobstructed.
-export const townLots = [
-  [-11.53, 20.73, 0.82],
-  [-7.96, 20.73, 0.73],
-  [-13.46, 20.73, 0.79],
-  [-6.26, 20.73, 0.7],
-  [-11.53, 22.99, 0.86],
-  [-8.15, 22.99, 0.78],
-  [-13.46, 22.99, 0.77],
-  [-8.27, 25.18, 0.75],
-  [-11.53, 25.18, 0.77],
-  [-13.46, 25.18, 0.76],
-];
-const signs = new Map(TOWNSHIP_BUILDINGS.map((b) => [b.id, b.name]));
+const buildingTypes = new Map(TOWNSHIP_BUILDINGS.map((entry, style) => [entry.id, { ...entry, style }]));
+const emptyCounts = {},
+  emptyOrder = [];
+const snapshots = new WeakMap();
 
-export function settleTown(group, buildings = {}) {
-  const key = JSON.stringify(buildings);
-  if (group.userData.plan === key) return;
-  const owned = Object.keys(buildings).filter((id) => buildings[id] > 0);
-  // Each new industry gets a site before duplicate buildings fill spare lots.
-  const plan = owned.slice(-townLots.length);
-  for (const id of owned) {
-    for (let i = 1; i < buildings[id] && plan.length < townLots.length; i++) plan.push(id);
-  }
-  while (plan.length < 2) plan.push('basic_shelter');
-  for (const [i, id] of plan.entries()) {
-    const [x, z, k] = townLots[i];
-    const lot = group.children[i] || new T.Group();
-    if (!lot.parent) {
-      lot.position.set(x - group.parent.position.x, 0, z - group.parent.position.z);
-      lot.scale.setScalar(k);
-      group.add(lot);
+function sameOrder(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function sameCounts(a, b) {
+  for (const id in a) if (a[id] !== b[id]) return false;
+  for (const id in b) if (a[id] !== b[id]) return false;
+  return true;
+}
+
+function makeBatch(id, count) {
+  const type = buildingTypes.get(id);
+  const model = detail(new T.Group(), (add) => buildLot(add, id, type?.style ?? 0));
+  const mesh = new T.InstancedMesh(model.geometry, model.material, Math.max(count, type?.maxBuilt ?? 1));
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.name = type?.name || 'House';
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData.building = id;
+  mesh.userData.lotIndices = [];
+  mesh.userData.interact = {
+    kind: 'zone',
+    skill: 'township',
+    building: id,
+    label: mesh.name,
+    sub: 'Open Township',
+  };
+  return mesh;
+}
+
+// Raycaster.instanceId is local to a building type. The same mesh can have
+// copies in several districts, so the actual address comes from the batch.
+export function townHit(hit) {
+  const meta = hit?.object?.userData;
+  if (meta?.interact?.skill !== 'township') return null;
+  const lotIndex = meta.lotIndices?.[hit.instanceId];
+  return lotIndex == null ? null : { ...meta.interact, lotIndex };
+}
+
+const matrix = new T.Matrix4();
+const bounds = new T.Sphere();
+const view = new T.Frustum();
+const shadow = new T.Vector3();
+
+// Pack visible copies into the beginning of the instance buffer. Keep sites
+// intact for future views, and keep the hit lookup in draw order.
+function drawSites(mesh, origin, frustum) {
+  const { sites, lotIndices } = mesh.userData;
+  let count = 0,
+    dirty = false;
+  for (const index of sites) {
+    const [x, z, k] = townLots[index];
+    if (frustum) {
+      bounds.copy(mesh.geometry.boundingSphere);
+      bounds.center.multiplyScalar(k);
+      bounds.center.x += x;
+      bounds.center.y += 0.05;
+      bounds.center.z += z;
+      bounds.radius *= k;
+      if (!frustum.intersectsSphere(bounds)) continue;
     }
-    lot.visible = true;
-    if (lot.userData.building === id) continue;
-    for (const child of lot.children) {
-      child.geometry.dispose();
-      child.material.dispose();
+    if (lotIndices[count] !== index) {
+      lotIndices[count] = index;
+      matrix.makeScale(k, k, k).setPosition(x - origin.x, 0.05 - origin.y, z - origin.z);
+      mesh.setMatrixAt(count, matrix);
+      dirty = true;
     }
-    lot.clear();
-    lot.userData.building = id;
-    lot.name = signs.get(id) || 'House';
-    const house = detail(lot, (add) => buildLot(add, id, i));
-    house.userData.interact = { kind: 'zone', skill: 'township', label: lot.name, sub: 'Open Township' };
+    count++;
   }
-  for (let i = plan.length; i < group.children.length; i++) group.children[i].visible = false;
-  group.userData.plan = key;
+  lotIndices.length = mesh.count = count;
+  if (dirty) mesh.instanceMatrix.needsUpdate = true;
+}
+
+export function cullTown(group, camera, sunDir) {
+  if (!group.children.length) return;
+  camera.updateMatrixWorld();
+  view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  // Keep offscreen casters whose shadows can reach a visible surface. Match
+  // the sun/moon switch and minimum light elevation in Climate.
+  if (sunDir) {
+    shadow.copy(sunDir).multiplyScalar(sunDir.y < 0 ? 1 : -1);
+    shadow.y = -Math.max(0.19, Math.abs(shadow.y));
+    shadow.multiplyScalar(group.userData.height / -shadow.y);
+    for (const plane of view.planes) plane.constant += Math.max(0, plane.normal.dot(shadow));
+  }
+  const origin = group.parent?.position ?? group.position;
+  for (const mesh of group.children) drawSites(mesh, origin, view);
+}
+
+export function settleTown(group, buildings = emptyCounts, order = emptyOrder) {
+  // Game state mutates both structures in place. Compare against the last
+  // snapshot before allocating a plan or touching instance buffers.
+  if (!Array.isArray(order)) order = emptyOrder;
+  const previous = snapshots.get(group);
+  if (previous && sameCounts(previous.counts, buildings) && sameOrder(previous.order, order)) return;
+  const ids = buildingOrder(buildings, order);
+  snapshots.set(group, { counts: { ...buildings }, order: order.slice() });
+  if (group.userData.ids && sameOrder(group.userData.ids, ids)) return;
+
+  const addresses = new Map();
+  ids.forEach((id, i) => {
+    if (!addresses.has(id)) addresses.set(id, []);
+    addresses.get(id).push(i);
+  });
+  const existing = new Map(group.children.map((mesh) => [mesh.userData.building, mesh]));
+  const origin = group.parent?.position ?? group.position;
+  for (const [id, sites] of addresses) {
+    let mesh = existing.get(id);
+    if (!mesh || mesh.instanceMatrix.count < sites.length) {
+      mesh = makeBatch(id, sites.length);
+      group.add(mesh);
+    } else {
+      existing.delete(id);
+      if (sameOrder(mesh.userData.sites, sites)) continue;
+    }
+    mesh.userData.sites = sites;
+    drawSites(mesh, origin, null);
+    // Use full bounds for Three's own main-camera and shadow-camera tests.
+    mesh.computeBoundingSphere();
+    mesh.computeBoundingBox();
+  }
+  for (const mesh of existing.values()) {
+    mesh.removeFromParent();
+    mesh.dispose();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  group.userData.height = group.children.reduce((h, m) => Math.max(h, m.boundingBox.max.y), 0);
+  group.userData.ids = ids;
 }
 
 function buildLot(add, id, index) {

@@ -64,7 +64,12 @@ export function weather(scene) {
       z = r * Math.cos(a);
     return { x, z, base: surface(x, z), speed: 11 + 2 * Math.sin(i * 36), offset: (i * 0.75487766) % 1 };
   });
-  return function update(t, env) {
+  return function update(t, env, focus) {
+    const south = focus && focus.z > 30;
+    for (const layer of [streaks, splashes, wisps]) {
+      if (south) layer.position.set(focus.x,0,focus.z);
+      else layer.position.set(0,0,0);
+    }
     const { rain, mist, night, wind, cloud } = env;
     const gust = wind * (1 + 0.28 * Math.sin(t * 1.4) + 0.13 * Math.cos(t * 2.34));
     streaks.visible = splashes.visible = rain > 0.012;
@@ -75,7 +80,8 @@ export function weather(scene) {
       const n = Math.ceil(count * (0.4 + 0.6 * rain));
       // Interleave radii so a light shower still covers the whole island.
       for (let j = 0; j < n; j++) {
-        const { x, z, base, speed, offset } = seeds[(j * 503) % count];
+        const { x, z, base: height, speed, offset } = seeds[(j * 503) % count];
+        const base = south ? .067 : height;
         const f = ((t * speed) / 14 + offset) % 1;
         const y = (1 - f) * 14;
         const dx = 0.08 + 0.29 * gust + 0.028 * Math.sin(z * 0.45 + t);

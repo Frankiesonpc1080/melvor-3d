@@ -146,3 +146,26 @@
   font-weight:bold; color:#472c1b; background:linear-gradient(#fff0bf,#edb661);
 }
 .gallery .preview-attack:hover {filter:brightness(1.1)}
+
+.town-guide {
+  background: #e7edd8;
+  border: 1px solid #a1ae81;
+  color: #214d44;
+  padding: 9px 12px;
+  border-radius: 12px;
+  margin: 8px 0;
+}
+.town-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#panel-body #town-district { margin: 7px 0 4px; width: 100%; cursor: pointer; }
+.town-find {
+  background: none;
+  color: #21645a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 5px 0;
+  border: 0;
+  cursor: pointer;
+}

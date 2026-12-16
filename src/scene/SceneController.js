@@ -1,3 +1,6 @@
+import { TownView } from './TownView.js';
+import { townHit } from './Workshops.js';
+import { walkTown, townExit } from './TownPlan.js';
 import { LevelFestival } from './LevelFestival.js';
 import { footShadows } from './IslandFinish.js';
 import { SpeechBubble } from './SpeechBubble.js';
@@ -31,7 +34,7 @@ export class SceneController {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
 
-    this.camera = new THREE.PerspectiveCamera(46, w / h, 0.5, 300);
+    this.camera = new THREE.PerspectiveCamera(46, w / h, 0.5, 2200);
     this.camera.position.copy(CAMERA_PRESETS.overview.pos);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -53,10 +56,13 @@ export class SceneController {
 
     this.camFlight = null;
     this.controls.addEventListener('start', () => {
+      this.town.map = false;
       this.camFlight = null;
     });
 
     this.world = new WorldBuilder(this.scene);
+    this.world.focus = this.controls.target;
+    this.town = new TownView(this);
     this.updateClimate = climate(this.scene,this.world,this.renderer);
     this.hero = new CharacterBuilder(this.scene, false);
     this.handwork = new Handwork(this.hero);
@@ -96,6 +102,7 @@ export class SceneController {
       this.chatBounds.bottom = bottom;
       this.camera.zoom = sheet ? Math.min(.68,Math.max(.43,w/h*1.12)) : Math.min(1,w/h*1.54);
       this.camera.setViewOffset(w,h,0,sheet?(h-bottom-58)/2:0,w,h);
+      if(this.town.map)this.town.fit();
       return;
     }
     const leftW = w <= 920 ? 0 : sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
@@ -104,6 +111,7 @@ export class SceneController {
     const centerInGap = leftW + (w - leftW - rightW) / 2;
     const offsetX = w / 2 - centerInGap;
     this.camera.setViewOffset(w, h, offsetX, 0, w, h);
+    if(this.town.map)this.town.fit();
   }
 
   bindEvents() {
@@ -214,7 +222,9 @@ export class SceneController {
     for (const h of hits) {
       let parent = h.object;
       while(parent && parent.visible)parent=parent.parent;
-      if (!parent && h.object.userData.interact) return h.object.userData.interact;
+      if (parent) continue;
+      const meta = townHit(h) || h.object.userData.interact;
+      if (meta) return meta;
     }
     return null;
   }
@@ -292,6 +302,7 @@ export class SceneController {
     button.setAttribute('aria-label', button.title);
     button.setAttribute('aria-pressed', String(enabled));
     if (enabled) {
+      this.town.clear();
       this.atGate = false;
       const target = this.hero.root.position.clone();
       target.y += 1.1;
@@ -305,13 +316,17 @@ export class SceneController {
     const f = keys.has('KeyW') - keys.has('KeyS'), r = keys.has('KeyD') - keys.has('KeyA');
     const hero = this.hero, pos = hero.root.position;
     hero.manual = null;
-    if ((!f && !r) || this.combat || this.cue) return;
+    if ((!f && !r) || this.combat || this.cue) {
+      if (this.world.districts.length && !this.roaming && pos.z > 19.55) {
+        hero.manual = townExit(pos, hero.targetPos, this.motion);
+      }
+      return;
+    }
     const angle = this.controls.getAzimuthalAngle();
     const x = Math.cos(angle)*r - Math.sin(angle)*f;
     const z = -Math.sin(angle)*r - Math.cos(angle)*f;
     const next = this.motion.set(x,0,z).normalize().multiplyScalar(6*Math.min(.08,dt)).add(pos);
-    const radius = Math.hypot(next.x,next.z);
-    if (radius > 33) { next.x *= 33/radius; next.z *= 33/radius; }
+    walkTown(pos,next,this.world.districts,this.world.occupied);
     for (const {home} of this.world.residents.values()) {
       if (Math.abs(next.x-home.x)<1.72 && Math.abs(next.z-home.z)<1.72) {
         if(Math.abs(pos.x-home.x)>=1.72) next.x=pos.x;
@@ -322,6 +337,7 @@ export class SceneController {
     if (summit<7.5) next.y=1.1*THREE.MathUtils.smoothstep(7.5-summit,0,2);
     else if(Math.hypot(next.x+18,next.z+14)<11)next.y=.275;
     else if(Math.hypot(next.x-18,next.z+14)<11)next.y=.355;
+    else if(next.z>29 && next.z<40 && Math.abs(next.x+10)<2)next.y=.08;
     else if(next.x<-18 && next.z>16 && Math.abs(next.x+next.z+1)<2)next.y=.52;
     else next.y=.05;
     hero.manual = next;
@@ -344,6 +360,8 @@ export class SceneController {
 
   flyToPreset(presetKey) {
     if (this.following || this.cue?.pet) return;
+    if(presetKey==='township')return this.town.overview();
+    this.town.clear();
     const preset = CAMERA_PRESETS[presetKey] || CAMERA_PRESETS.overview;
     this.camFlight = { pos: preset.pos.clone(), target: preset.target.clone() };
     // Include the marshal outside the western gates until the fight begins.
@@ -434,7 +452,19 @@ export class SceneController {
 
     this.world.syncMiningRocks(s.miningRocks);
     this.world.syncFarmingPlots(s.farmingPlots);
+    const previousBlocks = this.world.districts.length;
     this.world.syncTownshipBuildings(s.township);
+    // A reset or imported save can remove the ground under the previous player.
+    if (previousBlocks > this.world.districts.length) {
+      this.town.clear();
+      if (this.hero.root.position.z > 29) {
+        this.roaming = false;
+        this.hero.root.position.copy(ZONE_SPOTS.township);
+      }
+      if (this.controls.target.z > 29 && !this.following) this.town.overview();
+    }
+    this.controls.maxDistance = this.world.districts.length ? 1800 : 80;
+    if(this.town.selected>=this.world.occupied.length)this.town.clear();
     this.world.syncBonfire(s.bonfire);
 
     if (!act) {
@@ -679,7 +709,8 @@ export class SceneController {
 
     this.controls.update();
     this.environment = this.updateClimate(this.elapsedTime, this.camera);
-    this.world.update(this.elapsedTime, dt, this.environment);
+    this.world.update(this.elapsedTime, dt, this.environment, this.camera, this.hero.root.position);
+    this.town.update(this.elapsedTime);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
     this.hero.windup = active ? Math.max(0,1-(this.combatStats.attackSpeed-this.combat.playerTimer)/.36) : 0;
     const action = this.activity?.trees?.[0] ?? this.activity;
