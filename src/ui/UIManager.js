@@ -622,6 +622,45 @@ export class UIManager {
     const bankCount = `${this.game.getBankUsedSlots()}/${this.game.state.maxBankSlots}`;
     const onlineCount = this.mp ? this.mp.getOnlineCount() : 1;
 
+    const OSRS_SKILL_ORDER = [
+      'attack', 'hitpoints', 'mining',
+      'strength', 'agility', 'smithing',
+      'defence', 'herblore', 'fishing',
+      'ranged', 'thieving', 'cooking',
+      'prayer', 'crafting', 'firemaking',
+      'magic', 'fletching', 'woodcutting',
+      'runecrafting', 'slayer', 'farming',
+      'township', 'summoning', 'astrology',
+    ];
+
+    const osrsTile = (skillId) => {
+      const meta = SKILLS_META[skillId];
+      const p = this.game.getSkillProgress(skillId);
+      const curLvl = skillId === 'hitpoints'
+        ? Math.max(0, Math.ceil(this.game.state.playerHp / 10))
+        : p.level;
+      const isStyleSel =
+        ['attack', 'strength', 'defence', 'ranged', 'magic'].includes(skillId) &&
+        this.currentView === 'combat' &&
+        this.game.state.combatStyle === skillId;
+      const sel = this.currentView === skillId || isStyleSel ? 'selected' : '';
+      const activeCls = isActive(skillId) ? 'training' : '';
+      const nextMsg = p.level < 120 ? ` • Next: ${p.nextXp.toLocaleString()} XP (${p.pct.toFixed(1)}%)` : ' • Maxed';
+      const title = `${meta.name} — Lv ${p.level}/120 • ${p.xp.toLocaleString()} XP${nextMsg}`;
+      return `
+        <button class="osrs-skill-tile ${sel} ${activeCls}" data-nav="${skillId}" title="${this.esc(title)}" ${sel ? 'aria-current="page"' : ''}>
+          <span class="nav-label sr-only">${meta.name}</span>
+          ${isActive(skillId) ? '<span class="osrs-active-dot" aria-hidden="true"></span>' : ''}
+          <span class="osrs-skill-ico">${svgIcon(meta.iconKey, meta.color, 16)}</span>
+          <span class="osrs-lvls" aria-hidden="true">
+            <span class="osrs-lvl-top">${curLvl}</span>
+            <span class="osrs-lvl-bot">${p.level}</span>
+          </span>
+          <span class="osrs-tile-xp" aria-hidden="true"><span class="osrs-tile-xp-fill" style="width:${p.pct.toFixed(1)}%"></span></span>
+        </button>
+      `;
+    };
+
     const canAdmin = this.game.isAdminAuthorized();
     this.navEl.innerHTML = `
       <div class="nav-quick">
@@ -631,39 +670,21 @@ export class UIManager {
         ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} online`)}
       </div>
       ${canAdmin && this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}
-      <div class="nav-section-label">Combat</div>
-      ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
-      ${item('equipment', 'shield', '#60a5fa', 'Equipment')}
-      ${item('attack', 'sword', '#ef4444', 'Attack', 'attack')}
-      ${item('strength', 'strength', '#f97316', 'Strength', 'strength')}
-      ${item('defence', 'shield', '#60a5fa', 'Defence', 'defence')}
-      ${item('hitpoints', 'heart', '#ec4899', 'Hitpoints', 'hitpoints')}
-      ${item('ranged', 'bow', '#22c55e', 'Ranged', 'ranged')}
-      ${item('magic', 'magic', '#a855f7', 'Magic', 'magic')}
-      ${item('prayer', 'prayer', '#fde047', 'Prayer', 'prayer')}
-      ${item('slayer', 'skull', '#cbd5e1', 'Slayer', 'slayer')}
-      <div class="nav-section-label">Gathering</div>
-      ${item('woodcutting', 'axe', '#22c55e', 'Woodcutting', 'woodcutting')}
-      ${item('fishing', 'fish', '#38bdf8', 'Fishing', 'fishing')}
-      ${item('mining', 'pickaxe', '#f59e0b', 'Mining', 'mining')}
-      ${item('thieving', 'thieving', '#a78bfa', 'Thieving', 'thieving')}
-      ${item('farming', 'farming', '#84cc16', 'Farming', 'farming')}
-      <div class="nav-section-label">Artisan</div>
-      ${item('firemaking', 'fire', '#f97316', 'Firemaking', 'firemaking')}
-      ${item('cooking', 'cooking', '#fb923c', 'Cooking', 'cooking')}
-      ${item('smithing', 'anvil', '#94a3b8', 'Smithing', 'smithing')}
-      ${item('fletching', 'arrow', '#10b981', 'Fletching', 'fletching')}
-      ${item('crafting', 'gem', '#eab308', 'Crafting', 'crafting')}
-      ${item('runecrafting', 'rune', '#818cf8', 'Runecrafting', 'runecrafting')}
-      ${item('herblore', 'potion', '#34d399', 'Herblore', 'herblore')}
-      <div class="nav-section-label">Support & Town</div>
-      ${item('agility', 'agility', '#38bdf8', 'Agility', 'agility')}
-      ${item('summoning', 'summoning', '#fb7185', 'Summoning', 'summoning')}
-      ${item('astrology', 'star', '#c084fc', 'Astrology', 'astrology')}
-      ${item('township', 'town', '#fbbf24', 'Township', 'township')}
-      <div class="nav-section-label">Storage & Trade</div>
-      ${item('bank', 'bank', '#fbbf24', 'Bank', null, bankCount)}
-      ${item('shop', 'shop', '#f59e0b', 'Shop')}
+      <div class="nav-utility-grid">
+        ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
+        ${item('equipment', 'shield', '#60a5fa', 'Equipment')}
+        ${item('bank', 'bank', '#fbbf24', 'Bank', null, bankCount)}
+        ${item('shop', 'shop', '#f59e0b', 'Shop')}
+      </div>
+      <div class="osrs-skills-panel" aria-label="Skills">
+        <div class="osrs-skills-grid">
+          ${OSRS_SKILL_ORDER.map(osrsTile).join('')}
+        </div>
+        <div class="osrs-total-bar">
+          <span>Total level: <strong>${this.game.getTotalLevel()}</strong></span>
+          <span class="osrs-total-cb">CB ${cbLvl}</span>
+        </div>
+      </div>
     `;
     if (this.navFilter.value) this.filterNav();
   }

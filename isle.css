@@ -947,3 +947,173 @@ body.osrs-chat-collapsed .toast-container {
   #auth-overlay.village-view .tour-controls { left:12px; bottom:14px }
   #auth-overlay.village-view #tour-watch { bottom:14px; right:12px }
 }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.nav-utility-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+#sidebar .nav-utility-grid .nav-item {
+  padding: 4px 6px;
+  border-radius: 9px;
+}
+#sidebar .nav-utility-grid .nav-item-top {
+  min-height: 22px;
+  font-size: 11px;
+  gap: 5px;
+}
+#sidebar .nav-utility-grid .nav-icon,
+#sidebar .nav-utility-grid .nav-icon .trade-icon {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+}
+#sidebar .nav-utility-grid .nav-lvl {
+  font-size: 10px;
+}
+
+.osrs-skills-panel {
+  background: #3d362c;
+  border: 2px solid #26211a;
+  box-shadow: inset 1px 1px 0 #6e6454, inset -1px -1px 0 #1f1b15;
+  border-radius: 5px;
+  padding: 3px;
+  margin-top: 2px;
+}
+.osrs-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+.osrs-skill-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 3px 5px 4px;
+  min-height: 34px;
+  min-width: 0;
+  border-radius: 3px;
+  border: 1px solid #252019;
+  background: linear-gradient(180deg, #5c5346, #474035);
+  box-shadow: inset 1px 1px 0 #736858, inset -1px -1px 0 #2e2921;
+  color: #ffff00;
+  cursor: pointer;
+  overflow: hidden;
+  transition: filter 0.12s ease, transform 0.08s ease;
+}
+.osrs-skill-tile[hidden] {
+  display: none;
+}
+.osrs-skill-tile:hover {
+  background: linear-gradient(180deg, #6a6051, #524a3d);
+  transform: translateY(-1px);
+}
+.osrs-skill-tile.selected {
+  border-color: #ffdc89;
+  box-shadow: inset 0 0 0 1px #ffdc89;
+  background: linear-gradient(180deg, #6d6251, #554c3e);
+}
+.osrs-skill-tile.training {
+  box-shadow: inset 0 0 0 1px #86efac, inset 1px 1px 0 #736858;
+}
+.osrs-active-dot {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+}
+.osrs-skill-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.75));
+}
+.osrs-lvls {
+  position: relative;
+  width: 30px;
+  height: 22px;
+  flex: none;
+}
+.osrs-lvls::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 15px;
+  height: 1px;
+  background: #1b1711;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16);
+  transform: translate(-50%, -50%) rotate(-42deg);
+}
+.osrs-lvl-top,
+.osrs-lvl-bot {
+  position: absolute;
+  font: 700 9.5px/1 'Trebuchet MS', 'Segoe UI', sans-serif;
+  color: #ffff00;
+  text-shadow: 1px 1px 0 #000;
+  font-variant-numeric: tabular-nums;
+}
+.osrs-lvl-top {
+  top: 1px;
+  left: 0;
+}
+.osrs-lvl-bot {
+  bottom: 1px;
+  right: 0;
+}
+.osrs-tile-xp {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(15, 12, 9, 0.72);
+  overflow: hidden;
+}
+.osrs-tile-xp-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+.osrs-total-bar {
+  background: #0c0b09;
+  border: 1px solid #252019;
+  border-radius: 3px;
+  padding: 4px 7px;
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 700 11px 'Trebuchet MS', 'Segoe UI', sans-serif;
+  color: #ffff00;
+  text-shadow: 1px 1px 0 #000;
+}
+.osrs-total-cb {
+  color: #facc15;
+  font-size: 10.5px;
+}
+
+@media (max-width: 1100px) and (min-width: 921px) {
+  .osrs-skill-tile { padding: 3px 3px 5px 4px; }
+  .osrs-lvls { width: 30px; height: 22px; }
+  .osrs-lvl-top, .osrs-lvl-bot { font-size: 9.5px; }
+}
