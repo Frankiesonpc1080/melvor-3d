@@ -183,7 +183,22 @@ export function cloudSaves(game,ui) {
     await renew();
     return client===slot;
   };
-  async function upload() {
+  // Serialize checkpoints with trade preparation and logout. A later request
+  // needs a fresh snapshot even if another write was already in flight.
+  let inFlight, followUp;
+  function upload() {
+    const slot=client;
+    if(inFlight){
+      return followUp ??= inFlight.then(ok=>{
+        followUp=null;
+        if(ok && client===slot && enabled && !game.state.tradeEscrow)return upload();
+        return false;
+      });
+    }
+    inFlight=writeSnapshot().finally(()=>{inFlight=null});
+    return inFlight;
+  }
+  async function writeSnapshot() {
     if (writing || !client || game.saveKey!==client.deviceKey) return;
     const session=client;
     writing=true;
@@ -228,11 +243,40 @@ export function cloudSaves(game,ui) {
   setInterval(checkSession,45000);
   document.addEventListener('visibilitychange',checkSession);
   const sync=()=>{if(enabled && !game.state.tradeEscrow) return upload()};
-  setInterval(()=>{if(!document.hidden)sync()},30000);
+  // Save the activity before the first reward so another device can replay
+  // elapsed time. Multi-tree selection can change without replacing the object.
+  let activity=null, trees, queued=false;
+  game.on('state_changed',()=>{
+    const next=game.state.activeActivity;
+    const ids=next?.trees?.map(t=>t.id).join(',');
+    if(activity===next && trees===ids)return;
+    activity=next;
+    trees=ids;
+    if(!enabled || queued || game.loadingSave || game.saveKey!==client?.deviceKey)return;
+    queued=true;
+    const slot=client;
+    queueMicrotask(()=>{
+      queued=false;
+      if(client===slot && !ui.savingLogout && !ui.tradeSession?.preparing)sync();
+    });
+  });
+  let idleTicks=0;
+  setInterval(()=>{
+    if(document.hidden)return;
+    if(game.state.activeActivity || ++idleTicks>=3){
+      idleTicks=0;
+      sync();
+    }
+  },10000);
+  window.addEventListener('offline',()=>{
+    if(!enabled || document.hidden)return;
+    game.save();
+    ui.showToast('Offline. Reconnect here before switching devices to sync recent changes.', 'warn');
+  });
   document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});
   window.addEventListener('online',()=>{
     if(game.state.tradeEscrow?.cloud)ui.retryTrade();
-    else sync();
+    else if(!document.hidden)sync();
   });
   ui.flushCloud=sync;
   ui.finishCloudSession=async()=>{
@@ -242,7 +286,7 @@ export function cloudSaves(game,ui) {
       return false;
     }
     if(!enabled)return true;
-    if(writing || !await upload()){
+    if(!await upload()){
       ui.showToast('Save not confirmed. Please retry Log Out after syncing.','warn');
       return false;
     }
@@ -333,7 +377,9 @@ export function cloudSaves(game,ui) {
     const revisionKey=next.deviceKey+':revision';
     const known=Number(localStorage.getItem(revisionKey));
     const pending=local?.tradeEscrow?.cloud;
-    const superseded=pending && row.revision>pending.revision+1;
+    // Even one revision may be a different device's checkpoint. The server
+    // already applied any committed swap atomically to both inventories.
+    const superseded=pending && row.revision>pending.revision;
     const newerLocal=local && local.lastSavedAt>data.lastSavedAt;
     const restoreNewRevision = row.revision>known && (known || !newerLocal || local?.tradeEscrow ||
       confirm('This browser has a newer backup from before revision tracking. Restore the cloud save? Cancel keeps local progress.'));

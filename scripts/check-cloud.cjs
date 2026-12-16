@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
  try {
   let busy=false,row,profile,verified=false;
   const errors=[];
-  let dropResponse=false;
+  let dropResponse=false, holdWrite;
   async function device(){
     const p=await b.newPage({viewport:{width:1360,height:850}});
     p.on('pageerror',e=>errors.push(e.message));
@@ -48,6 +48,7 @@ const assert=require('node:assert/strict');
       if(req.method()==='PATCH' && u.searchParams.get('revision')!=='eq.'+row.revision)
         return route.fulfill({json:[]});
       row={slot:req.postDataJSON().slot||row?.slot,payload:req.postDataJSON().payload,revision:(row?.revision||0)+1,updated_at:new Date().toISOString()};
+      if(holdWrite)await holdWrite;
       if(dropResponse){dropResponse=false;return route.abort()}
       await route.fulfill({json:[row]});
     });
@@ -131,6 +132,19 @@ const assert=require('node:assert/strict');
   await q.click('#btn-auth-login');
   await q.waitForSelector('#auth-overlay',{state:'hidden'});
   assert.equal(await q.evaluate(()=>game.state.gp),472);
+  // Start and stop must reach the cloud without a periodic autosave.
+  const until=async test=>{
+    for(let i=0;i<100 && !test();i++)await q.waitForTimeout(50);
+    assert.ok(test());
+  };
+  let release;
+  holdWrite=new Promise(resolve=>{release=resolve});
+  await q.evaluate(()=>game.startWoodcutting('normal_tree'));
+  await until(()=>row.payload.activeActivity?.type==='woodcutting');
+  await q.evaluate(()=>game.stopActivity());
+  release();
+  holdWrite=null;
+  await until(()=>!row.payload.activeActivity);
   dropResponse=true;
   await q.evaluate(async()=>{game.state.gp=490;await ui.flushCloud()});
   assert.equal(row.payload.gp,490);
@@ -139,9 +153,16 @@ const assert=require('node:assert/strict');
   await p.evaluate(()=>ui.flushCloud());
   assert.equal(row.payload.gp,501);
   assert.match(await p.locator('#cloud-status').textContent(),/another device/);
+  // A newer device saved once while this browser held an unresolved offer.
+  await q.evaluate(revision=>{
+    game.state.gp=490;
+    game.state.tradeEscrow={cloud:{revision},myOffer:{},theirOffer:{}};
+    game.save();
+  },row.revision-1);
   await q.reload();
   await q.waitForFunction(()=>!!window.ui?.cloudClient());
   assert.equal(await q.evaluate(()=>game.state.gp),501);
+  assert.ok(!await q.evaluate(()=>game.state.tradeEscrow));
   await q.click('#btn-settings');
   await q.click('#account-settings summary');
   await q.waitForSelector('#device-list button');
