@@ -65,6 +65,8 @@ function enterAccount(account, isNew = false) {
   sceneCtrl.syncState(game);
   syncNameplateAndBroadcast(true);
   ui.setView('overview', true);
+  ui.clearOsrsChat();
+  ui.pushOsrsMessage({ channel: 'game', text: 'Welcome to Melvor 3D.' });
   if (isNew) {
     ui.showToast(`Welcome to Melvor Isle, ${account.username}! (${game.getDifficultyConfig().short})`, 'levelup');
   } else if (offlineSummary) {
@@ -204,6 +206,11 @@ game.on('enemy_defeated', (payload) => {
 });
 
 game.on('level_up', (event) => {
+  const skillName = SKILLS_META[event.skillId]?.name || event.skillId;
+  ui.pushOsrsMessage({
+    channel: 'game',
+    text: `Congratulations, you just advanced a ${skillName} level! You are now level ${event.level}.`,
+  });
   sceneCtrl.afterImpact(event.skillId, () => {
     sceneCtrl.onLevelUp(event);
     sound.play('level');
@@ -252,9 +259,16 @@ mp.on('status_changed', () => {
 
 mp.on('chat_message', (msg) => {
   sceneCtrl.showPeerChat(msg.id, msg.text, msg.isSelf);
+  ui.pushOsrsMessage({
+    channel: 'public',
+    name: msg.name,
+    text: msg.text,
+    isAdmin: msg.isAdmin,
+    isSelf: msg.isSelf,
+  });
   if (ui.currentView === 'multiplayer') {
     ui.updateMultiplayerLists();
-  } else if (!msg.isSelf) {
+  } else if (!msg.isSelf && ui.osrsChatCollapsed) {
     ui.showToast(`${msg.name}: ${msg.text}`, 'info');
   }
 });

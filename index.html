@@ -35,7 +35,7 @@
   <link rel="stylesheet" href="./cozy-panels.css?v=20261216x" />
   <link rel="stylesheet" href="./cozy-overlays.css?v=20261216x" />
   <link rel="stylesheet" href="./village.css?v=20261216x" />
-  <link rel="stylesheet" href="./isle.css?v=20261216y" />
+  <link rel="stylesheet" href="./isle.css?v=20261216z" />
   <script type="importmap">
     {
       "imports": {
@@ -157,10 +157,10 @@
         "./src/ui/Turntable.js": "./src/ui/Turntable.js?v=20261216x",
         "three": "./vendor/three/three.module.js",
         "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
-        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216y",
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216z",
         "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216y",
         "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216x",
-        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216x",
+        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216z",
         "./src/state/gameState.js": "./src/state/gameState.js?v=20261216x",
         "./src/state/authManager.js": "./src/state/authManager.js?v=20261216x"
       }
@@ -255,6 +255,23 @@
         <span><kbd>Drag</kbd> Orbit</span>
         <span><kbd>Scroll</kbd> Zoom</span>
         <span><kbd>WASD</kbd> Walk</span>
+      </div>
+
+      <div id="osrs-chat" class="osrs-chat" aria-label="Live Island Chat">
+        <div id="osrs-chat-body" class="osrs-chat-body">
+          <div id="osrs-chat-messages" class="osrs-chat-messages" role="log" aria-live="polite"></div>
+          <form id="osrs-chat-form" class="osrs-input-row" onsubmit="return false">
+            <span id="osrs-chat-prompt" class="osrs-prompt">Hero:</span>
+            <input id="osrs-chat-input" class="osrs-input" type="text" maxlength="140" autocomplete="off" placeholder="*" aria-label="Chat message" />
+          </form>
+        </div>
+        <div id="osrs-chat-tabs" class="osrs-chat-tabs" role="tablist" aria-label="Chat channels">
+          <button type="button" class="osrs-tab active" data-osrs-tab="all" role="tab" aria-selected="true">All</button>
+          <button type="button" class="osrs-tab" data-osrs-tab="game" role="tab" aria-selected="false"><span>Game</span><small>On</small></button>
+          <button type="button" class="osrs-tab" data-osrs-tab="public" role="tab" aria-selected="false"><span>Public</span><small>On</small></button>
+          <button type="button" class="osrs-tab" data-osrs-tab="trade" role="tab" aria-selected="false"><span>Trade</span><small>On</small></button>
+          <button type="button" id="osrs-chat-toggle" class="osrs-tab osrs-tab-red" aria-expanded="true" title="Hide / Show chatbox">Hide</button>
+        </div>
       </div>
     </div>
 
@@ -423,6 +440,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261216y"></script>
+  <script type="module" src="./src/main.js?v=20261216z"></script>
 </body>
 </html>

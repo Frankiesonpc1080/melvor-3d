@@ -60,6 +60,9 @@ export class UIManager {
     this.tradeSession = null;
     this.incomingTrade = null;
     this.activeModalKind = null;
+    this.osrsChatTab = 'all';
+    this.osrsChatCollapsed = false;
+    this.osrsChatFeed = [];
 
     this.navEl = document.getElementById('skill-nav');
     this.panelHeaderEl = document.getElementById('panel-header');
@@ -92,6 +95,13 @@ export class UIManager {
     this.regUserEl = document.getElementById('reg-username');
     this.regPassEl = document.getElementById('reg-password');
     this.regPass2El = document.getElementById('reg-password2');
+    this.osrsChatEl = document.getElementById('osrs-chat');
+    this.osrsMsgsEl = document.getElementById('osrs-chat-messages');
+    this.osrsPromptEl = document.getElementById('osrs-chat-prompt');
+    this.osrsFormEl = document.getElementById('osrs-chat-form');
+    this.osrsInputEl = document.getElementById('osrs-chat-input');
+    this.osrsTabsEl = document.getElementById('osrs-chat-tabs');
+    this.osrsToggleEl = document.getElementById('osrs-chat-toggle');
 
     this.navFilter = document.getElementById('nav-filter');
     celebrateFinds(this);
@@ -160,6 +170,49 @@ export class UIManager {
         );
       });
     }
+
+    if (this.osrsFormEl && this.osrsInputEl) {
+      this.osrsFormEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = this.osrsInputEl.value.trim();
+        if (text && this.mp) {
+          this.mp.sendChat(text, this.game.isAdminAuthorized());
+        }
+        this.osrsInputEl.value = '';
+        this.osrsInputEl.blur();
+      });
+      this.osrsInputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          this.osrsInputEl.blur();
+        }
+      });
+    }
+
+    if (this.osrsTabsEl) {
+      this.osrsTabsEl.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('#osrs-chat-toggle');
+        if (toggleBtn) {
+          this.setOsrsChatCollapsed(!this.osrsChatCollapsed);
+          return;
+        }
+        const tabBtn = e.target.closest('[data-osrs-tab]');
+        if (!tabBtn) return;
+        this.osrsChatTab = tabBtn.dataset.osrsTab;
+        if (this.osrsChatCollapsed) this.setOsrsChatCollapsed(false);
+        this.renderOsrsChat();
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')) return;
+      const active = document.activeElement;
+      if (active && (active.matches('input,textarea,select,button,a,[contenteditable]') || active.closest('button,a'))) return;
+      if (!this.osrsInputEl) return;
+      e.preventDefault();
+      if (this.osrsChatCollapsed) this.setOsrsChatCollapsed(false);
+      this.osrsInputEl.focus();
+    });
 
     document.getElementById('btn-save-now').addEventListener('click', () => {
       this.game.save();
@@ -357,7 +410,7 @@ export class UIManager {
         case 'mp-send-chat': {
           const inp = document.getElementById('mp-chat-input');
           if (inp && this.mp && inp.value.trim()) {
-            this.mp.sendChat(inp.value, this.game.state.isAdmin);
+            this.mp.sendChat(inp.value, this.game.isAdminAuthorized());
             inp.value = '';
             this.updateMultiplayerLists();
           }
@@ -398,7 +451,7 @@ export class UIManager {
     this.panelBodyEl.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       if (e.target.id === 'mp-chat-input' && this.mp && e.target.value.trim()) {
-        this.mp.sendChat(e.target.value, this.game.state.isAdmin);
+        this.mp.sendChat(e.target.value, this.game.isAdminAuthorized());
         e.target.value = '';
         this.updateMultiplayerLists();
       } else if (e.target.id === 'mp-name-input' && this.mp) {
@@ -483,6 +536,7 @@ export class UIManager {
       this.adminBtnEl.textContent = adm ? '[ADMIN] ON' : 'Admin';
     }
     this.renderNav();
+    this.updateOsrsChatPrompt();
     const typingInMp =
       this.currentView === 'multiplayer' &&
       document.activeElement &&
@@ -801,8 +855,76 @@ export class UIManager {
       return '<div class="card-meta">No island messages yet. Say hello to your friends!</div>';
     }
     return this.mp.chatLog
-      .map((m) => `<div class="chat-line"><span class="chat-author ${m.isSelf ? 'self' : 'peer'}">${this.esc(m.name)}${m.isAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}:</span><span>${this.esc(m.text)}</span></div>`)
+      .map((m) => `<div class="chat-line"><span class="chat-author ${m.isSelf ? 'self' : 'peer'}">${m.isAdmin ? this.osrsCrownHtml() : ''}${this.esc(m.name)}:</span><span>${this.esc(m.text)}</span></div>`)
       .join('');
+  }
+
+  osrsCrownHtml() {
+    return `<span class="osrs-crown" title="Admin" aria-label="Admin"><svg width="13" height="11" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 10L0.5 3.5L4 6.5L7 2L10 6.5L13.5 3.5L13 10H1Z" fill="#facc15" stroke="#422006" stroke-width="1" stroke-linejoin="round"/><rect x="1.5" y="10" width="11" height="1.5" fill="#d97706"/></svg></span>`;
+  }
+
+  setOsrsChatCollapsed(collapsed) {
+    this.osrsChatCollapsed = Boolean(collapsed);
+    if (this.osrsChatEl) this.osrsChatEl.classList.toggle('collapsed', this.osrsChatCollapsed);
+    document.body.classList.toggle('osrs-chat-collapsed', this.osrsChatCollapsed);
+    if (this.osrsToggleEl) {
+      this.osrsToggleEl.textContent = this.osrsChatCollapsed ? 'Show' : 'Hide';
+      this.osrsToggleEl.setAttribute('aria-expanded', String(!this.osrsChatCollapsed));
+    }
+  }
+
+  clearOsrsChat() {
+    this.osrsChatFeed = [];
+    this.renderOsrsChat();
+  }
+
+  updateOsrsChatPrompt() {
+    if (!this.osrsPromptEl) return;
+    const crown = this.game.isAdminAuthorized() ? this.osrsCrownHtml() : '';
+    const name = this.esc(this.mp?.name || this.game.state.playerName || 'Adventurer');
+    this.osrsPromptEl.innerHTML = `${crown}${name}:`;
+  }
+
+  pushOsrsMessage({ channel = 'game', name = '', text = '', isAdmin = false, isSelf = false } = {}) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    this.osrsChatFeed.push({
+      channel,
+      name: String(name || ''),
+      text: clean,
+      isAdmin: Boolean(isAdmin),
+      isSelf: Boolean(isSelf),
+      ts: Date.now(),
+    });
+    if (this.osrsChatFeed.length > 120) {
+      this.osrsChatFeed.splice(0, this.osrsChatFeed.length - 120);
+    }
+    this.renderOsrsChat();
+  }
+
+  renderOsrsChat() {
+    this.updateOsrsChatPrompt();
+    if (this.osrsTabsEl) {
+      this.osrsTabsEl.querySelectorAll('[data-osrs-tab]').forEach((btn) => {
+        const active = btn.dataset.osrsTab === this.osrsChatTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+    }
+    if (!this.osrsMsgsEl) return;
+    const visible = this.osrsChatTab === 'all'
+      ? this.osrsChatFeed
+      : this.osrsChatFeed.filter((m) => m.channel === this.osrsChatTab);
+    this.osrsMsgsEl.innerHTML = visible.map((m) => {
+      if (m.channel === 'public') {
+        return `<div class="osrs-msg">${m.isAdmin ? this.osrsCrownHtml() : ''}<span class="osrs-sender">${this.esc(m.name)}:</span> <span class="osrs-pub-text">${this.esc(m.text)}</span></div>`;
+      }
+      if (m.channel === 'trade') {
+        return `<div class="osrs-msg"><span class="osrs-trade-text">${this.esc(m.text)}</span></div>`;
+      }
+      return `<div class="osrs-msg"><span class="osrs-game-text">${this.esc(m.text)}</span></div>`;
+    }).join('');
+    this.osrsMsgsEl.scrollTop = this.osrsMsgsEl.scrollHeight;
   }
 
   updateMultiplayerLists() {
@@ -2344,6 +2466,7 @@ export class UIManager {
       completed: false,
     };
     this.mp.sendDirect(peerId, { type: 'trade_invite', tradeId });
+    this.pushOsrsMessage({ channel: 'trade', text: `Sending trade offer to ${peer.name || 'Friend'}...` });
 
     this.activeModalKind = 'trade-invite';
     this.modalCardEl.classList.remove('modal-card-wide');
@@ -2466,6 +2589,7 @@ export class UIManager {
     this.closeModal();
     if (res.ok) {
       this.sound?.play('buy');
+      this.pushOsrsMessage({ channel: 'trade', text: `Accepted trade with ${peerName}.` });
       this.showToast(`Trade completed with ${peerName}!`, 'levelup');
     } else {
       this.showToast(res.error || 'Trade failed.', 'warn');
@@ -2723,6 +2847,7 @@ export class UIManager {
         peerName: msg.fromName || 'Friend',
       };
       this.sound?.play('buy');
+      this.pushOsrsMessage({ channel: 'trade', text: `${msg.fromName || 'Friend'} wishes to trade with you.` });
       this.openIncomingTradeModal();
       return;
     }
