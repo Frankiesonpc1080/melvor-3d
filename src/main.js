@@ -258,7 +258,7 @@ mp.on('peer_left', (peerId) => {
 });
 
 mp.on('direct_message', (msg) => {
-  if(msg.type==='winter_snowball')return;
+  if (msg.type === 'winter_snowball' || msg.type === 'isle_social') return;
   ui.handleDirectMessage(msg);
 });
 

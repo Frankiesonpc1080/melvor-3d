@@ -14,7 +14,7 @@ export function spectate(sc) {
   const style = document.createElement('style');
   style.textContent = `
     #watch-player:not([hidden]){
-      box-sizing:border-box;position:fixed;transform:translateX(-50%);z-index:18;
+      box-sizing:border-box;position:fixed;transform:translateX(-50%);z-index:28;
       display:flex;align-items:center;gap:14px;border:1px solid #efbf73;
       background:linear-gradient(#165450fa,#0b3436fa);color:#fff1d1;padding:9px 11px 9px 15px;
       border-radius:15px;box-shadow:0 3px 0 #573521,0 5px 16px #0e24395c;
@@ -163,18 +163,18 @@ export function spectate(sc) {
     const text = String(data.detail || data.activity || data.mode || 'Idle').slice(0, 110);
     if (label.textContent !== title) label.textContent = title;
     if (detail.textContent !== text) detail.textContent = text;
-    const { left, right, bottom = innerHeight } = sc.chatBounds;
+    const { left, right } = sc.chatBounds;
     const width = Math.min(395, right - left - 14);
     const x = (left + right) / 2;
-    const y = innerHeight - bottom + (bottom < innerHeight ? 12 : 65);
+    const y = innerWidth < 640 ? 64 : 82;
     if (
       bar.hidden ||
       bar.style.left !== x + 'px' ||
-      bar.style.bottom !== y + 'px' ||
+      bar.style.top !== y + 'px' ||
       bar.style.width !== width + 'px'
     ) {
       bar.hidden = false;
-      Object.assign(bar.style, { left: x + 'px', bottom: y + 'px', width: width + 'px' });
+      Object.assign(bar.style, { left: x + 'px', top: y + 'px', width: width + 'px' });
     }
   }
   return {
