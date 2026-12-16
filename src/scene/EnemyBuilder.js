@@ -1,3 +1,5 @@
+import { fauna, wings } from './Fauna.js';
+import { creature } from './Art.js';
 import * as THREE from 'three';
 import { MONSTERS } from '../data/gameData.js';
 import { ENEMY_SPAWN_POS } from './WorldBuilder.js';
@@ -13,7 +15,27 @@ function flatMat(color, opts = {}) {
   });
 }
 
+function sculpt(w,h,d) {
+  const geo = new THREE.BoxGeometry(w,h,d,3,3,3);
+  const pos = geo.attributes.position;
+  const radius = Math.min(w,h,d)*.23;
+  const extent = new THREE.Vector3(w,h,d).multiplyScalar(.5).addScalar(-radius);
+  const min = extent.clone().negate();
+  const v = new THREE.Vector3(), inner = new THREE.Vector3();
+  for(let i=0;i<pos.count;i++) {
+    v.fromBufferAttribute(pos,i);
+    inner.copy(v).clamp(min,extent);
+    if(v.distanceToSquared(inner)>0) v.sub(inner).setLength(radius).add(inner);
+    pos.setXYZ(i,v.x,v.y,v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function hashColor(str) {
+  const palette = {green:0x3d995b,blue:0x3372c4,red:0xb6373a,black:0x333549,purple:0x8c57cf,ice:0x95dafa,frozen:0x92ccde,fire:0xcf542f,crimson:0xbe2d47,earth:0x98705a,moss:0x60944e};
+  const shade = palette[str.toLowerCase().split(' ')[0]];
+  if(shade) return shade;
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
@@ -26,15 +48,15 @@ function hashColor(str) {
 function classifyMonster(monster) {
   const low = monster.name.toLowerCase();
   if (/chicken|chick|bird|seagull|penguin|eagle|griffin|phoenix/.test(low)) return 'bird';
-  if (/dragon|wyvern|drake/.test(low)) return 'dragon';
+  if (/dragon|wyvern|drake|malcs/.test(low)) return 'dragon';
   if (/spider|scorpion|crab|beetle|crawler/.test(low)) return 'spider';
   if (/golem|elemental|rock|stone|titan|colossus/.test(low)) return 'golem';
   if (/demon|imp|devil|fiend|malice|bane|herald/.test(low)) return 'demon';
   if (/skeleton|ghost|zombie|mummy|lich|ghoul|wraith|spirit|undead|vampire/.test(low)) return 'undead';
-  if (/cow|wolf|bear|leech|tentacle|eye|plant|slime|goo|beast|shark/.test(low)) return 'beast';
+  if (/cow|wolf|bear|hound|mammoth|beast|shark|cerberus|manticore|pegasus|croc|toad/.test(low)) return 'beast';
+  if (/golbin|goblin|orc|troll/.test(low)) return 'goblin';
   if (/wizard|mage|necromancer|acolyte|priest|cultist|witch/.test(low) || monster.attackStyle === 'magic') return 'wizard';
   if (/knight|guard|paladin|giant|warrior|king|queen|gladiator|archer|ranger/.test(low)) return 'knight';
-  if (/golbin|goblin|orc|troll/.test(low)) return 'goblin';
   return 'humanoid';
 }
 
@@ -56,6 +78,10 @@ export class EnemyBuilder {
   setEnemy(monsterId) {
     if (this.currentMonsterId === monsterId && this.root.children.length > 0) return;
     this.currentMonsterId = monsterId;
+    for (const mesh of this.meshParts) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
     this.root.clear();
     this.meshParts = [];
     this.dead = false;
@@ -83,15 +109,17 @@ export class EnemyBuilder {
     const col = hashColor(monster.name);
     const g = new THREE.Group();
 
+    if (type !== 'dragon' && fauna(g,monster.name.toLowerCase(),col)) return g;
+    creature(g, type, col);
     if (type === 'bird') {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.78), flatMat(0xf8fafc));
+      const body = new THREE.Mesh(sculpt(0.65, 0.55, 0.78), flatMat(0xf8fafc));
       body.position.y = 0.52;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.36), flatMat(0xf8fafc));
+      const head = new THREE.Mesh(sculpt(0.36, 0.38, 0.36), flatMat(0xf8fafc));
       head.position.set(0, 0.92, 0.32);
       const beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 4), flatMat(0xf59e0b));
       beak.rotation.x = Math.PI / 2;
       beak.position.set(0, 0.88, 0.56);
-      const comb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.22), flatMat(0xef4444));
+      const comb = new THREE.Mesh(sculpt(0.1, 0.16, 0.22), flatMat(0xef4444));
       comb.position.set(0, 1.15, 0.32);
       g.add(body, head, beak, comb);
       return g;
@@ -100,27 +128,20 @@ export class EnemyBuilder {
     if (type === 'spider') {
       const body = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), flatMat(0x1f2937));
       body.position.y = 0.65;
-      const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.15), flatMat(0xef4444, { emissive: 0xef4444, emissiveIntensity: 0.9 }));
+      const eyes = new THREE.Mesh(sculpt(0.35, 0.12, 0.15), flatMat(0xef4444, { emissive: 0xef4444, emissiveIntensity: 0.9 }));
       eyes.position.set(0, 0.72, 0.56);
       g.add(body, eyes);
-      for (let i = 0; i < 6; i++) {
-        const side = i < 3 ? -1 : 1;
-        const zOff = ((i % 3) - 1) * 0.45;
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.1, 0.1), flatMat(0x374151));
-        leg.position.set(side * 0.72, 0.4, zOff);
-        leg.rotation.z = side * -0.45;
-        g.add(leg);
-      }
+
       return g;
     }
 
     if (type === 'beast') {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 1.35), flatMat(col));
+      const body = new THREE.Mesh(sculpt(0.95, 0.75, 1.35), flatMat(col));
       body.position.y = 0.82;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.52, 0.58), flatMat(col));
+      const head = new THREE.Mesh(sculpt(0.55, 0.52, 0.58), flatMat(col));
       head.position.set(0, 1.05, 0.75);
       for (const [lx, lz] of [[-0.3, -0.45], [0.3, -0.45], [-0.3, 0.45], [0.3, 0.45]]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, 0.2), flatMat(0x334155));
+        const leg = new THREE.Mesh(sculpt(0.2, 0.55, 0.2), flatMat(0x334155));
         leg.position.set(lx, 0.28, lz);
         g.add(leg);
       }
@@ -133,7 +154,7 @@ export class EnemyBuilder {
       torso.position.y = 1.45;
       const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), flatMat(col, { emissive: col, emissiveIntensity: 1.0 }));
       core.position.set(0, 1.45, 0.65);
-      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.42), flatMat(0x334155));
+      const armL = new THREE.Mesh(sculpt(0.42, 1.1, 0.42), flatMat(0x334155));
       armL.position.set(-1.1, 1.2, 0);
       const armR = armL.clone();
       armR.position.x = 1.1;
@@ -142,20 +163,15 @@ export class EnemyBuilder {
     }
 
     if (type === 'dragon') {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 1.8), flatMat(col));
+      const body = new THREE.Mesh(sculpt(1.1, 0.9, 1.8), flatMat(col));
       body.position.y = 1.15;
-      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.9, 0.52), flatMat(col));
+      const neck = new THREE.Mesh(sculpt(0.52, 0.9, 0.52), flatMat(col));
       neck.position.set(0, 1.9, 0.8);
       neck.rotation.x = 0.35;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.52, 0.88), flatMat(col));
+      const head = new THREE.Mesh(sculpt(0.7, 0.52, 0.88), flatMat(col));
       head.position.set(0, 2.32, 1.2);
-      const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.95), flatMat(0xf97316, { emissive: 0x7c2d12, emissiveIntensity: 0.35 }));
-      wingL.position.set(-1.2, 1.6, -0.1);
-      wingL.rotation.z = 0.35;
-      const wingR = wingL.clone();
-      wingR.position.x = 1.2;
-      wingR.rotation.z = -0.35;
-      g.add(body, neck, head, wingL, wingR);
+      wings(g, col, 1.36, 1);
+      g.add(body, neck, head);
       return g;
     }
 
@@ -168,15 +184,15 @@ export class EnemyBuilder {
       knight: 0x64748b,
       humanoid: 0xf0be91,
     };
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.84, 0.42), flatMat(col));
+    const torso = new THREE.Mesh(sculpt(0.72, 0.84, 0.42), flatMat(col));
     torso.position.y = 1.12;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), flatMat(skinMap[type] || 0xf0be91));
+    const head = new THREE.Mesh(sculpt(0.5, 0.5, 0.5), flatMat(skinMap[type] || 0xf0be91));
     head.position.y = 1.84;
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.24), flatMat(0x1e293b));
+    const legL = new THREE.Mesh(sculpt(0.24, 0.68, 0.24), flatMat(0x1e293b));
     legL.position.set(-0.18, 0.34, 0);
     const legR = legL.clone();
     legR.position.x = 0.18;
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.65, 0.22), flatMat(col));
+    const armL = new THREE.Mesh(sculpt(0.22, 0.65, 0.22), flatMat(col));
     armL.position.set(-0.48, 1.12, 0);
     const armR = armL.clone();
     armR.position.x = 0.48;

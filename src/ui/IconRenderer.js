@@ -51,33 +51,69 @@ export function svgIcon(key, color = '#f59e0b', size = 18) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0">${body}</svg>`;
 }
 
-export function itemIconHtml(item, size = 18) {
-  if (!item) return svgIcon('star', '#94a3b8', size);
-  const col = item.tierColor || '#94a3b8';
-  const cat = item.category;
-  const low = (item.name || '').toLowerCase();
+// Silhouette, lit facet and inset ornament in a shared 24-unit grid.
+const designs = {
+  gem: ['M2 9 7 3H17L22 9 12 22Z','M2 9 7 3H12L8 9 12 22Z','M2 9H22L12 22 16 9 12 3 8 9'],
+  logs:['M3 13 13 3Q22 1 22 11L11 21Z','M5 14 16 3 19 4 8 16Z','M4 13C10 10 16 18 10 22 4 24 0 17 4 13M6 15Q12 16 8 20L6 18'],
+  ore:['M2 18 5 9 10 6 16 6 22 15 19 21H6Z','M2 18 5 9 10 6 13 12Z','M6 14 7 7 11 3 13 9ZM14 16 17 9 20 12Z'],
+  bar:['M2 12 14 4 21 6 23 13 11 21 1 18Z','M2 12 14 4 21 6 10 15Z','M1 18 2 12 10 15 11 21Z'],
+  raw_fish:['M2 12Q10 2 17 10L22 6 21 17 17 14Q8 22 2 12','M3 13Q11 12 16 14Q9 20 3 13','M8 8 12 4 15 8M9 12 14 11 11 15Z'],
+  food:['M3 16Q2 5 15 4Q24 3 21 14Q16 23 6 20Z','M3 16Q13 20 21 10Q19 21 6 20Z','M7 11 10 7M11 13 15 7M15 14 18 10'],
+  herb:['M11 20Q0 17 2 7Q12 7 11 20M12 17Q9 4 22 2Q23 14 12 17','M12 17 20 5Q22 14 12 17','M11 22 13 15 18 8M12 19 6 12'],
+  seed:['M4 17 9 8 6 3 17 3 15 8Q26 22 13 22Q3 22 4 17','M6 18 10 9H12L9 20Z','M8 8H16M12 18Q10 13 16 12Q17 17 12 18'],
+  potion:['M9 5H15V9C25 15 19 22 12 22S0 15 9 9Z','M5 13Q12 10 19 13L15 9V5H9V9Z','M8 2H16V6H8ZM8 14V17'],
+  chest:['M2 20V8Q2 4 7 4H17Q22 4 22 8V20Z','M2 10V7Q2 4 7 4H17Q22 4 22 7V10Z','M2 11H22M6 5V20M18 5V20M10 10H14V14H10Z'],
+  rune:['M2 13 6 4 16 2 22 12 17 21 6 22Z','M2 13 6 4 16 2 9 8 6 22Z','M12 18 8 11 13 6 16 12 12 14Z'],
+  bone:['M3 16Q0 11 6 12L12 6Q11 0 17 3Q22 0 21 6Q24 11 18 11L11 18Q13 24 7 21Q0 23 3 16','M4 16 16 4 17 6 5 18Z',''],
+  body:['M2 9 4 4 9 3Q12 9 15 3L20 4 22 9 18 11 17 21H7L6 11Z','M4 4 12 9V20H7L6 11 2 9Z','M6 10 12 14 18 10M7 18H17'],
+  helmet:['M3 19V11C3 0 21 0 21 11V19L15 22V16H9V22Z','M3 12Q3 3 12 3V10Z','M3 12 12 10 21 12M12 3V16'],
+  shield:['M3 6 12 2 21 6Q21 18 12 22Q3 18 3 6','M3 6 12 2V22Q3 18 3 6','M12 6 16 11 12 17 8 11Z'],
+  legs:['M5 3H19L21 21H14L12 10 10 21H3Z','M6 5H10L7 21H3Z','M5 6H19M4 16H10M14 16H20'],
+  cape:['M8 3H16L22 20 14 18 10 22 2 20Z','M8 3H12L7 21 2 20Z','M7 6H17L12 10Z'],
+  boots:['M9 3H20L18 21H3Q1 16 9 14Z','M10 6H14L12 16 3 19 9 14Z','M8 4H21V7H8ZM8 14 18 15'],
+  gloves:['M7 22 6 16 2 11 4 9 8 11V4L18 3 20 11 17 17V22Z','M8 4H13L11 16 8 11Z','M7 17H17M11 4V9M15 4V9'],
+  ring:['M12 5a8 8 0 1 0 .01 0M12 9a4 4 0 1 0 .01 0','M5 13Q5 6 12 6L9 9Z','M7 5 12 1 17 5 12 10Z'],
+  amulet:['M2 2 12 11 22 2 12 15Z','M2 2 12 11V15Z','M6 15 12 9 18 15 12 22Z'],
+  weapon:['M6 14 16 3 22 2 21 8 10 18Z','M6 14 16 3 22 2 8 16Z','M3 12 12 21M8 16 3 21'],
+  quiver:['M2 22 15 7 13 5 22 2 19 11 17 9Z','M2 22 15 7 22 2Z','M3 20V15L8 11V16H13L8 21Z'],
+  bow:['M3 3Q25 1 21 21L18 13 11 6Z','M3 3Q25 1 21 21L16 8Z','M3 3 21 21M4 20 18 6'],
+  staff:['M2 21 15 5 19 9 4 23Z','M2 21 15 5 16 7Z','M11 6 17 1 23 6 17 12Z'],
+  axes:['M8 4 21 15Q22 7 16 4Z','M16 4 21 15 19 8Z','M3 21 16 4'],
+  pickaxes:['M3 3Q20 1 21 21L15 9Z','M3 3Q18 1 20 15L15 7Z','M3 21 16 4'],
+  rods:['M2 21Q7 5 21 3L11 10 5 22Z','M2 21 10 9 21 3Z','M21 3 20 17Q17 22 15 16'],
+};
 
-  if (cat === 'logs') return svgIcon('logs', '#a16207', size);
-  if (cat === 'ore') return svgIcon('rock', '#94a3b8', size);
-  if (cat === 'bar') return svgIcon('bar', item.tierColor || '#cbd5e1', size);
-  if (cat === 'gem') return svgIcon('gem', '#38bdf8', size);
-  if (cat === 'raw_fish') return svgIcon('fish', '#38bdf8', size);
-  if (cat === 'food') return svgIcon('cooking', '#fb923c', size);
-  if (cat === 'herb') return svgIcon('farming', '#22c55e', size);
-  if (cat === 'seed') return svgIcon('farming', '#84cc16', size);
-  if (cat === 'rune') return svgIcon('rune', '#818cf8', size);
-  if (cat === 'potion') return svgIcon('potion', '#34d399', size);
-  if (cat === 'bone') return svgIcon('bone', '#e2e8f0', size);
-  if (cat === 'chest') return svgIcon('chest', '#fbbf24', size);
-  if (cat === 'familiar' || cat === 'shard') return svgIcon('summoning', '#fb7185', size);
-  if (cat === 'equipment') {
-    if (item.slot === 'helmet') return svgIcon('helmet', col, size);
-    if (item.slot === 'body' || item.slot === 'legs') return svgIcon('body', col, size);
-    if (item.slot === 'shield') return svgIcon('shield', col, size);
-    if (item.slot === 'quiver') return svgIcon('arrow', col, size);
-    if (low.includes('bow')) return svgIcon('bow', col, size);
-    if (low.includes('staff') || low.includes('wand')) return svgIcon('magic', col, size);
-    return svgIcon('sword', col, size);
-  }
-  return svgIcon('gem', '#cbd5e1', size);
+const materials = {
+  ruby:'#ef4052', sapphire:'#4779fa', emerald:'#2dc88d', diamond:'#bbf4ff', topaz:'#ffa736',
+  bronze:'#ce7841', iron:'#a7b0bc', copper:'#dd7a54', silver:'#dceaf8', gold:'#ffc441',
+  mithril:'#568ee3', adamant:'#42ac7a', dragon:'#ef4848', rune:'#4ad2e7', oak:'#bc793d',
+  logs:'#b87645', herb:'#73bd43', food:'#ef8655', bone:'#e4dabd', chest:'#ad6534', seed:'#be8049',
+};
+
+export function itemIconHtml(item, size = 24) {
+  if (!item) return svgIcon('star', '#94a3b8', size);
+  const name = item.name.toLowerCase();
+  let key = item.slot || item.category;
+  if (/herring|swordfish/.test(name)) key = name.startsWith('raw') ? 'raw_fish' : 'food';
+  else if (/bow/.test(name)) key = 'bow';
+  else if (/staff|wand/.test(name)) key = 'staff';
+  else if (/hammer|axe/.test(name) && key === 'weapon') key = 'axes';
+  else if (/blade|sword/.test(name)) key = 'weapon';
+  else if (/bag|pouch|purse/.test(name)) key = 'seed';
+  else if (key === 'ingredient') key = 'food';
+  else if (key === 'familiar') key = 'rune';
+  else if (key === 'loot') key = 'chest';
+  let hash = 0;
+  for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  const metal = name.split(' ').find(word => Object.hasOwn(materials, word));
+  const color = materials[metal] || item.tierColor || materials[key] || `hsl(${hash%360},68%,60%)`;
+  const [outline, light, trim] = designs[key] || designs.gem;
+  const accent = item.slot || key === 'chest' ? '#ffcb63' : '#fff1cd';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill-rule="evenodd" stroke-linejoin="round" stroke-linecap="round">
+    <path d="${outline}" fill="${color}" stroke="#151727" stroke-width="1.6"/>
+    <path d="${light}" fill="#fff" opacity=".43"/>
+    ${trim ? `<path d="${trim}" fill="none" stroke="#302134" stroke-width="2.5"/><path d="${trim}" fill="none" stroke="${accent}" stroke-width="1.25"/>` : ''}
+    ${key === 'raw_fish' ? '<circle cx="6" cy="11" r="1" fill="#142033"/>' : ''}
+    <circle cx="12" cy="5" r=".85" fill="white" opacity=".85"/>
+  </svg>`;
 }

@@ -837,7 +837,7 @@ export class UIManager {
           return `
             <div class="action-card ${activeEntry ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
               <div class="card-top">
-                <div class="card-icon">${svgIcon('tree', '#22c55e', 18)}</div>
+                <div class="card-icon">${itemIconHtml(ITEMS[t.itemId], 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${t.name}</div>
                   <div class="card-meta">Lv ${t.level} • ${dur.toFixed(1)}s • ${t.xp} XP • M.${mastery}</div>
@@ -878,7 +878,7 @@ export class UIManager {
           return `
             <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''} ${rock.depleted ? 'depleted' : ''}">
               <div class="card-top">
-                <div class="card-icon">${svgIcon('rock', '#f59e0b', 18)}</div>
+                <div class="card-icon">${itemIconHtml(ITEMS[o.itemId], 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${o.name}</div>
                   <div class="card-meta">Lv ${o.level} • ${dur.toFixed(1)}s • ${o.xp} XP • M.${mastery}</div>
@@ -916,7 +916,7 @@ export class UIManager {
           return `
             <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
               <div class="card-top">
-                <div class="card-icon">${svgIcon('fish', '#38bdf8', 18)}</div>
+                <div class="card-icon">${itemIconHtml(ITEMS[f.itemId], 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${f.name}</div>
                   <div class="card-meta">Lv ${f.level} • ${dur.toFixed(1)}s • ${f.xp} XP</div>
@@ -953,7 +953,7 @@ export class UIManager {
           return `
             <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
               <div class="card-top">
-                <div class="card-icon">${svgIcon('fire', '#f97316', 18)}</div>
+                <div class="card-icon">${itemIconHtml(ITEMS[l.itemId], 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${l.name}</div>
                   <div class="card-meta">Lv ${l.level} • ${dur.toFixed(1)}s • ${l.xp} XP • Bonfire +${Math.round(l.bonfireBonus * 100)}%</div>
@@ -991,7 +991,7 @@ export class UIManager {
           return `
             <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
               <div class="card-top">
-                <div class="card-icon">${svgIcon('cooking', '#fb923c', 18)}</div>
+                <div class="card-icon">${itemIconHtml(ITEMS[r.itemId], 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${r.name}</div>
                   <div class="card-meta">Lv ${r.level} • ${dur.toFixed(1)}s • ${r.xp} XP • Heals ${r.heal} HP</div>
@@ -1038,7 +1038,7 @@ export class UIManager {
           return `
             <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
               <div class="card-top">
-                <div class="card-icon">${itemIconHtml(ITEMS[r.itemId], 18)}</div>
+                <div class="card-icon">${itemIconHtml(ITEMS[r.itemId], 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${r.name}${r.qty > 1 ? ` (×${r.qty})` : ''}</div>
                   <div class="card-meta">Lv ${r.level} • ${dur.toFixed(1)}s • ${r.xp} XP</div>
@@ -1075,7 +1075,7 @@ export class UIManager {
         return `
           <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
             <div class="card-top">
-              <div class="card-icon">${svgIcon('summoning', '#fb7185', 18)}</div>
+              <div class="card-icon">${itemIconHtml(ITEMS[f.itemId], 24)}</div>
               <div class="card-title-col">
                 <div class="card-name">${f.name} (Tier ${f.tier})</div>
                 <div class="card-meta">Lv ${f.level} • Marks: ${marks} • Found in: ${f.discoveredIn}</div>
@@ -1526,7 +1526,7 @@ export class UIManager {
               return `
                 <div class="bank-item">
                   <div class="bank-item-head">
-                    <div class="card-icon" style="width:28px;height:28px">${itemIconHtml(it, 16)}</div>
+                    <div class="card-icon" style="width:28px;height:28px">${itemIconHtml(it, 24)}</div>
                     <div class="card-title-col">
                       <div class="card-name" style="font-size:12px">${it.name}</div>
                       <div class="bank-qty">×${qty.toLocaleString()} • ${it.value} GP</div>
@@ -1562,6 +1562,7 @@ export class UIManager {
           return `
             <div class="action-card ${owned ? 'active' : ''}">
               <div class="card-top">
+                <div class="card-icon">${itemIconHtml({...up, category}, 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${up.name}</div>
                   <div class="card-meta">${up.desc}</div>
@@ -1601,7 +1602,7 @@ export class UIManager {
         ${SHOP_UPGRADES.materials.map((m) => `
           <div class="action-card">
             <div class="card-top">
-              <div class="card-title-col"><div class="card-name">${m.qty}× ${ITEMS[m.itemId]?.name || m.itemId}</div><div class="card-meta">${m.desc}</div></div>
+              <div class="card-icon">${itemIconHtml(ITEMS[m.itemId], 24)}</div><div class="card-title-col"><div class="card-name">${m.qty}× ${ITEMS[m.itemId]?.name || m.itemId}</div><div class="card-meta">${m.desc}</div></div>
               <button class="btn btn-primary btn-sm" data-action="buy-mat" data-id="${m.itemId}" ${this.game.state.gp >= m.cost ? '' : 'disabled'}>${m.cost} GP</button>
             </div>
           </div>
@@ -1658,7 +1659,7 @@ export class UIManager {
             <div class="equip-slot">
               <div class="card-meta">${s.label}</div>
               <div class="card-top">
-                <div class="card-icon">${itemIconHtml(it, 16)}</div>
+                <div class="card-icon">${itemIconHtml(it, 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name" style="font-size:11px">${it ? it.name : 'Empty'}</div>
                 </div>
@@ -1675,7 +1676,7 @@ export class UIManager {
           return `
             <div class="action-card">
               <div class="card-top">
-                <div class="card-icon">${itemIconHtml(it, 16)}</div>
+                <div class="card-icon">${itemIconHtml(it, 24)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${it.name} (×${q})</div>
                   <div class="card-meta">Slot: ${it.slot} • Req Lv ${it.reqLevel || 1}</div>

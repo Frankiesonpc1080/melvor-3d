@@ -1,5 +1,6 @@
+import { adventurer } from './Art.js';
 import * as THREE from 'three';
-import { ITEMS } from '../data/gameData.js';
+import { outfit, clearGear } from './GearArt.js';
 
 function flatMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -29,6 +30,7 @@ export class CharacterBuilder {
     this.nameplateKey = '';
 
     this.buildBody();
+    adventurer(this);
     this.buildGearSlots();
     this.buildNameplate();
   }
@@ -49,7 +51,7 @@ export class CharacterBuilder {
 
     this.baseTorso = new THREE.Mesh(
       new THREE.BoxGeometry(0.68, 0.76, 0.38),
-      flatMat(this.isRemote ? 0x0284c7 : 0x2563eb)
+      flatMat(this.isRemote ? 0x0284c7 : 0x17787e)
     );
     this.baseTorso.position.y = 0.38;
     this.baseTorso.castShadow = true;
@@ -71,7 +73,7 @@ export class CharacterBuilder {
     this.torsoGroup.add(this.headGroup);
 
     const armGeo = new THREE.BoxGeometry(0.22, 0.66, 0.22);
-    const sleeveMat = flatMat(0x1d4ed8);
+    const sleeveMat = flatMat(0x19596a);
 
     this.leftArmPivot = new THREE.Group();
     this.leftArmPivot.position.set(-0.46, 0.68, 0);
@@ -92,15 +94,6 @@ export class CharacterBuilder {
   }
 
   buildGearSlots() {
-    this.helmetGroup = new THREE.Group();
-    this.headGroup.add(this.helmetGroup);
-
-    this.platebodyGroup = new THREE.Group();
-    this.torsoGroup.add(this.platebodyGroup);
-
-    this.capeGroup = new THREE.Group();
-    this.torsoGroup.add(this.capeGroup);
-
     this.shieldGroup = new THREE.Group();
     this.shieldGroup.position.set(-0.16, -0.34, 0.12);
     this.leftArmPivot.add(this.shieldGroup);
@@ -111,117 +104,7 @@ export class CharacterBuilder {
   }
 
   syncAppearance(equipment, activeActivity, toolColors, combatStyle = 'attack') {
-    this.helmetGroup.clear();
-    const helm = equipment.helmet ? ITEMS[equipment.helmet] : null;
-    if (helm) {
-      const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(0.56, 0.28, 0.56),
-        flatMat(helm.tierColor || '#94a3b8', { metalness: 0.55, roughness: 0.35 })
-      );
-      cap.position.y = 0.42;
-      cap.castShadow = true;
-      this.helmetGroup.add(cap);
-    } else {
-      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.52), flatMat(0x5c3a1e));
-      hair.position.y = 0.48;
-      this.helmetGroup.add(hair);
-    }
-
-    this.platebodyGroup.clear();
-    const body = equipment.body ? ITEMS[equipment.body] : null;
-    if (body) {
-      const armor = new THREE.Mesh(
-        new THREE.BoxGeometry(0.76, 0.72, 0.46),
-        flatMat(body.tierColor || '#94a3b8', { metalness: 0.55, roughness: 0.35 })
-      );
-      armor.position.y = 0.38;
-      armor.castShadow = true;
-      this.platebodyGroup.add(armor);
-    }
-
-    this.capeGroup.clear();
-    const cape = equipment.cape ? ITEMS[equipment.cape] : null;
-    if (cape) {
-      const cloak = new THREE.Mesh(
-        new THREE.BoxGeometry(0.62, 0.85, 0.08),
-        flatMat(cape.tierColor || '#dc2626')
-      );
-      cloak.position.set(0, 0.3, -0.26);
-      cloak.rotation.x = 0.12;
-      this.capeGroup.add(cloak);
-    }
-
-    this.shieldGroup.clear();
-    const shield = equipment.shield ? ITEMS[equipment.shield] : null;
-    if (shield) {
-      const board = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.66, 0.52),
-        flatMat(shield.tierColor || '#94a3b8', { metalness: 0.55, roughness: 0.35 })
-      );
-      this.shieldGroup.add(board);
-    }
-
-    this.handItemGroup.clear();
-    const actType = activeActivity?.type || 'idle';
-
-    if (actType === 'woodcutting') {
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), flatMat(0x6b4423));
-      handle.rotation.x = Math.PI / 2;
-      handle.position.z = 0.28;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.26), flatMat(toolColors.axe, { metalness: 0.65 }));
-      blade.position.set(0, 0.12, 0.62);
-      this.handItemGroup.add(handle, blade);
-    } else if (actType === 'mining') {
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.95, 6), flatMat(0x6b4423));
-      handle.rotation.x = Math.PI / 2;
-      handle.position.z = 0.3;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.12, 0.12), flatMat(toolColors.pickaxe, { metalness: 0.65 }));
-      head.position.set(0, 0, 0.68);
-      this.handItemGroup.add(handle, head);
-    } else if (actType === 'fishing') {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 1.85, 6), flatMat(0x8b5a2b));
-      rod.rotation.x = Math.PI / 2.3;
-      rod.position.set(0, 0.35, 0.75);
-      const bobber = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), flatMat(0xef4444));
-      bobber.position.set(0, -0.7, 1.48);
-      this.handItemGroup.add(rod, bobber);
-    } else if (actType === 'smithing' || actType === 'crafting') {
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.65, 6), flatMat(0x6b4423));
-      handle.rotation.x = Math.PI / 2;
-      handle.position.z = 0.22;
-      const hammer = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.36), flatMat(0x64748b, { metalness: 0.75 }));
-      hammer.position.set(0, 0, 0.5);
-      this.handItemGroup.add(handle, hammer);
-    } else if (actType === 'herblore') {
-      const flask = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.38, 7), flatMat(0x34d399, { emissive: 0x10b981, emissiveIntensity: 0.6 }));
-      flask.position.z = 0.22;
-      this.handItemGroup.add(flask);
-    } else if (actType === 'runecrafting' || actType === 'summoning' || (actType === 'combat' && combatStyle === 'magic')) {
-      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6), flatMat(0x5c3a1e));
-      staff.rotation.x = Math.PI / 2;
-      staff.position.z = 0.45;
-      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), flatMat(0xa855f7, { emissive: 0xa855f7, emissiveIntensity: 0.9 }));
-      orb.position.z = 1.15;
-      this.handItemGroup.add(staff, orb);
-    } else if (actType === 'fletching' || (actType === 'combat' && combatStyle === 'ranged')) {
-      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 5, 10, Math.PI), flatMat(0x85582f));
-      bow.rotation.y = Math.PI / 2;
-      bow.position.z = 0.32;
-      this.handItemGroup.add(bow);
-    } else {
-      const weapon = equipment.weapon ? ITEMS[equipment.weapon] : null;
-      if (weapon) {
-        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.28, 6), flatMat(0x451a03));
-        handle.rotation.x = Math.PI / 2;
-        handle.position.z = 0.08;
-        const blade = new THREE.Mesh(
-          new THREE.BoxGeometry(0.11, 0.06, 0.92),
-          flatMat(weapon.tierColor || '#cbd5e1', { metalness: 0.7, roughness: 0.25 })
-        );
-        blade.position.z = 0.68;
-        this.handItemGroup.add(handle, blade);
-      }
-    }
+    outfit(this, equipment, activeActivity?.type || 'idle', toolColors, combatStyle);
   }
 
   setTarget(pos, lookPos, mode) {
@@ -440,6 +323,12 @@ export class CharacterBuilder {
   }
 
   dispose() {
+    clearGear(this);
+    this.root.traverse(part => {
+      if (!part.isMesh) return;
+      part.geometry.dispose();
+      part.material.dispose();
+    });
     if (this.nameTex) this.nameTex.dispose();
     if (this.nameSprite?.material) this.nameSprite.material.dispose();
     if (this.root && this.scene) this.scene.remove(this.root);
