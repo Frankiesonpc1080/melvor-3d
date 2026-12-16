@@ -1,3 +1,5 @@
+import { quests } from '../data/VillageQuests.js';
+import { stories } from '../data/VillageStories.js';
 import {
   ADMIN_ALLOWED_NAMES,
   AGILITY_OBSTACLES,
@@ -38,6 +40,28 @@ import {
 const SAVE_KEY = 'melvor3d_save_v2';
 const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 
+const questGivers = Object.create(null);
+for (const [skill, quest] of Object.entries(quests)) (questGivers[quest.task] ??= []).push(skill);
+
+// Store decisions and quest milestones only. Friendship is derived, never farmed by replay.
+function loadFriends(saved) {
+  const friends = {};
+  for (const [skill, quest] of Object.entries(quests)) {
+    const raw = saved?.[skill];
+    const status = ['active', 'ready', 'claimed'].includes(raw?.status) ? raw.status : 'new';
+    const progress = status === 'new' ? 0 : status === 'active'
+      ? Math.min(quest.count - 1, Math.max(0, Math.floor(Number(raw.progress) || 0))) : quest.count;
+    const choices = [];
+    for (const topic of stories[skill]) {
+      const pick = raw?.choices?.[choices.length];
+      if (!Number.isInteger(pick) || !topic.choices[pick] || (choices.length === 2 && status !== 'claimed')) break;
+      choices.push(pick);
+    }
+    friends[skill] = { status, progress, choices };
+  }
+  return friends;
+}
+
 function createInitialState() {
   const skills = {};
   for (const id of Object.keys(SKILLS_META)) {
@@ -76,6 +100,7 @@ function createInitialState() {
     goldenStardust: 0,
     maxBankSlots: 60,
     skills,
+    friendships: loadFriends(),
     mastery: {},
     masteryPool: {},
     bank: {
@@ -164,6 +189,61 @@ export class GameState {
     const set = this.listeners.get(event);
     if (!set) return;
     for (const fn of set) fn(payload);
+  }
+
+  friend(skill) {
+    if (!Object.hasOwn(quests, skill)) return null;
+    const f = this.state.friendships[skill];
+    return { ...f, choices: [...f.choices], points: 20 * f.choices.length + (f.status === 'claimed' ? 40 : 0) };
+  }
+
+  saveFriendship() {
+    this.save();
+    this.emit('state_changed');
+    return true;
+  }
+
+  answerFriend(skill, index) {
+    const f = this.friend(skill);
+    if (!f || !Number.isInteger(index)) return false;
+    const topic = stories[skill][f.choices.length];
+    if (!topic?.choices[index] || f.points < [0, 20, 60][f.choices.length]) return false;
+    this.state.friendships[skill].choices.push(index);
+    return this.saveFriendship();
+  }
+
+  acceptQuest(skill) {
+    if (this.friend(skill)?.status !== 'new') return false;
+    this.state.friendships[skill].status = 'active';
+    return this.saveFriendship();
+  }
+
+  advanceQuest(task, amount = 1, silent = false) {
+    for (const skill of questGivers[task] || []) {
+      const f = this.state.friendships[skill];
+      if (f.status !== 'active') continue;
+      const quest = quests[skill];
+      f.progress = Math.min(quest.count, f.progress + amount);
+      if (f.progress === quest.count) {
+        f.status = 'ready';
+        if (!silent) this.emit('toast', { text: quest.title + ' complete! Collect your reward in Villagers.', kind: 'levelup' });
+      }
+      if (!silent) this.emit('quest_progress', skill);
+    }
+  }
+
+  claimQuest(skill) {
+    if (this.friend(skill)?.status !== 'ready') return false;
+    const { item, qty, gp } = quests[skill];
+    if (!this.addItem(item, qty)) return false;
+    this.state.friendships[skill].status = 'claimed';
+    this.state.gp += gp;
+    return this.saveFriendship();
+  }
+
+  completeAction(action, silent) {
+    if (!action.burnt) this.advanceQuest(action.skill, 1, silent);
+    if (!silent) this.emit('action_complete', action);
   }
 
   getSkillLevel(skillId) {
@@ -1047,6 +1127,7 @@ export class GameState {
       return;
     }
     this.removeItem(crop.seedId, 1);
+    this.advanceQuest('plant');
     plot.cropId = crop.id;
     plot.elapsed = 0;
     plot.duration = crop.growSec;
@@ -1179,6 +1260,7 @@ export class GameState {
     } else {
       if (this.state.activePrayers.length >= 2) this.state.activePrayers.shift();
       this.state.activePrayers.push(prayerId);
+      this.advanceQuest('prayer');
     }
     this.emit('skill_cue', 'prayer');
     this.emit('state_changed');
@@ -1193,6 +1275,7 @@ export class GameState {
     const pts = item.prayerPoints * count;
     this.state.prayerPoints += pts;
     this.addXp('prayer', pts * 3);
+    this.advanceQuest('prayer');
     this.emit('skill_cue', 'prayer');
     this.emit('toast', { text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
     this.emit('state_changed');
@@ -1338,6 +1421,7 @@ export class GameState {
     this.removeItem(itemId, count);
     const earned = count * item.value;
     this.state.gp += earned;
+    this.advanceQuest('sell');
     this.emit('toast', { text: `Sold ${count}× ${item.name} for ${earned.toLocaleString()} GP.`, kind: 'gp' });
     this.emit('state_changed');
   }
@@ -1360,6 +1444,7 @@ export class GameState {
     }
     this.state.gp -= item.cost;
     this.state.upgrades[stateKey] = tier;
+    this.advanceQuest('buy');
     this.emit('equipment_changed');
     this.emit('toast', { text: `Purchased ${item.name}!`, kind: 'gp' });
     this.emit('state_changed');
@@ -1374,6 +1459,7 @@ export class GameState {
     }
     if (!this.addItem(pack.itemId, pack.qty)) return;
     this.state.gp -= pack.cost;
+    this.advanceQuest('buy');
     this.emit('toast', { text: `Bought ${pack.qty}× ${ITEMS[pack.itemId]?.name || pack.itemId}!`, kind: 'gp' });
     this.emit('state_changed');
   }
@@ -1386,6 +1472,7 @@ export class GameState {
       return;
     }
     this.state.slayerCoins -= item.costSC;
+    this.advanceQuest('buy');
     if (item.kind === 'bundle') {
       this.addItem('lobster', 15);
       this.state.prayerPoints += 30;
@@ -1404,6 +1491,7 @@ export class GameState {
     }
     this.state.gp -= SHOP_UPGRADES.multiTreeCost;
     this.state.upgrades.multiTree = true;
+    this.advanceQuest('buy');
     this.emit('toast', { text: 'Multi-Tree Cutting unlocked!', kind: 'gp' });
     this.emit('state_changed');
   }
@@ -1415,6 +1503,7 @@ export class GameState {
     }
     this.state.gp -= SHOP_UPGRADES.bankSlotCost;
     this.state.maxBankSlots += 12;
+    this.advanceQuest('buy');
     this.emit('toast', { text: `Bank expanded to ${this.state.maxBankSlots} slots!`, kind: 'gp' });
     this.emit('state_changed');
   }
@@ -1515,7 +1604,7 @@ export class GameState {
               offlineSummary.items[tree.itemId] = (offlineSummary.items[tree.itemId] || 0) + qty;
               offlineSummary.xp += gainedXp;
             }
-            if (!silent) this.emit('action_complete', { skill: 'woodcutting', targetId: tree.id, qty, xp: gainedXp });
+            this.completeAction({ skill: 'woodcutting', targetId: tree.id, qty, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'mining') {
@@ -1551,7 +1640,7 @@ export class GameState {
               offlineSummary.items[ore.itemId] = (offlineSummary.items[ore.itemId] || 0) + qty;
               offlineSummary.xp += gainedXp;
             }
-            if (!silent) this.emit('action_complete', { skill: 'mining', targetId: ore.id, qty, xp: gainedXp });
+            this.completeAction({ skill: 'mining', targetId: ore.id, qty, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'fishing') {
@@ -1574,7 +1663,7 @@ export class GameState {
             offlineSummary.items[fish.itemId] = (offlineSummary.items[fish.itemId] || 0) + qty;
             offlineSummary.xp += gainedXp;
           }
-          if (!silent) this.emit('action_complete', { skill: 'fishing', targetId: fish.id, qty, xp: gainedXp });
+          this.completeAction({ skill: 'fishing', targetId: fish.id, qty, xp: gainedXp }, silent);
         }
       } else if (act.type === 'firemaking') {
         const log = FIREMAKING_LOGS.find((l) => l.id === act.logId);
@@ -1595,7 +1684,7 @@ export class GameState {
             this.maybeDiscoverMark('Firemaking', silent);
             this.state.stats.totalActions += 1;
             dirty = true;
-            if (!silent) this.emit('action_complete', { skill: 'firemaking', targetId: log.id, qty: 1, xp: gainedXp });
+            this.completeAction({ skill: 'firemaking', targetId: log.id, qty: 1, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'cooking') {
@@ -1619,7 +1708,7 @@ export class GameState {
             this.maybeDiscoverMark('Cooking', silent);
             this.state.stats.totalActions += 1;
             dirty = true;
-            if (!silent) this.emit('action_complete', { skill: 'cooking', targetId: rec.id, qty, xp: gainedXp, burnt });
+            this.completeAction({ skill: 'cooking', targetId: rec.id, qty, xp: gainedXp, burnt }, silent);
           }
         }
       } else if (['smithing', 'fletching', 'crafting', 'runecrafting', 'herblore', 'summoning'].includes(act.type)) {
@@ -1653,7 +1742,7 @@ export class GameState {
               offlineSummary.items[rec.itemId] = (offlineSummary.items[rec.itemId] || 0) + qty;
               offlineSummary.xp += gainedXp;
             }
-            if (!silent) this.emit('action_complete', { skill: act.type, targetId: rec.id, qty, xp: gainedXp });
+            this.completeAction({ skill: act.type, targetId: rec.id, qty, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'thieving') {
@@ -1671,7 +1760,7 @@ export class GameState {
             const gainedXp = this.addXp('thieving', npc.xp, silent);
             this.addMasteryXp('thieving', npc.id, 14 + npc.level);
             this.maybeDiscoverMark('Thieving', silent);
-            if (!silent) this.emit('action_complete', { skill: 'thieving', targetId: npc.id, qty: gp, xp: gainedXp });
+            this.completeAction({ skill: 'thieving', targetId: npc.id, qty: gp, xp: gainedXp }, silent);
           } else {
             const dmg = Math.max(1, Math.round(npc.maxHit * 0.15));
             this.state.playerHp = Math.max(1, this.state.playerHp - dmg);
@@ -1691,7 +1780,7 @@ export class GameState {
           if (Math.random() < 0.12) this.state.goldenStardust += 1;
           this.maybeDiscoverMark('Astrology', silent);
           dirty = true;
-          if (!silent) this.emit('action_complete', { skill: 'astrology', targetId: c.id, qty: 1, xp: gainedXp });
+          this.completeAction({ skill: 'astrology', targetId: c.id, qty: 1, xp: gainedXp }, silent);
         }
       } else if (act.type === 'agility') {
         const obs = AGILITY_OBSTACLES.find((o) => o.id === act.obsId);
@@ -1702,7 +1791,7 @@ export class GameState {
             this.state.gp += obs.gp;
             const gainedXp = this.addXp('agility', obs.xp, silent);
             this.addMasteryXp('agility', obs.id, 12 + obs.level);
-            if (!silent) this.emit('action_complete', { skill: 'agility', targetId: obs.id, qty: obs.gp, xp: gainedXp });
+            this.completeAction({ skill: 'agility', targetId: obs.id, qty: obs.gp, xp: gainedXp }, silent);
           }
           const built = this.state.agilityCourse.filter(Boolean);
           if (built.length > 0) {
@@ -1834,6 +1923,7 @@ export class GameState {
   }
 
   handleMonsterDefeated(monster, silent, offlineSummary) {
+    this.advanceQuest('kill', 1, silent);
     const c = this.state.combat;
     this.state.stats.totalKills += 1;
 
@@ -1977,6 +2067,7 @@ export class GameState {
     this.state = {
       ...fresh,
       ...parsed,
+      friendships: loadFriends(parsed.friendships),
       accountCreated: true,
       difficulty: DIFFICULTY_MODES[parsed.difficulty] ? parsed.difficulty : 'medium',
       skills: { ...fresh.skills, ...(parsed.skills || {}) },

@@ -19,7 +19,7 @@ let ui = null;
 
 const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   if (!meta) return;
-  if (meta.npc) sceneCtrl.chat.visit(meta.npc);
+  if (meta.npc) return ui.openVillage(meta.npc);
   if (meta.kind === 'player') {
     ui.openPlayerActionModal(meta.peerId);
     return;
@@ -106,6 +106,9 @@ if (sessionAccount) {
 }
 
 // Game events
+game.on('quest_progress', skill => {
+  if (ui.activeModalKind === 'village') ui.refreshVillage?.(skill);
+});
 
 game.on('state_changed', () => {
   sceneCtrl.syncState(game);

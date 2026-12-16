@@ -163,7 +163,7 @@ export function villagers(scene, residents) {
       ...meta,
       npc: meta.skill,
       label: castLines[meta.skill].name,
-      sub: meta.sub + ' • Say hello',
+      sub: 'Talk • Friendship and quests',
     });
     residents.set(meta.skill, rig);
     routines.push(schedule(rig, meta.skill, routines.length));

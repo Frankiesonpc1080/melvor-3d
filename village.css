@@ -1,0 +1,182 @@
+.village-journal {
+  font-size: 14px;
+  color: #412d27;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.village-journal h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font:
+    bold 23px Georgia,
+    serif;
+  color: #174a42;
+}
+.village-journal small {
+  font-size: 12px;
+  color: #74523a;
+}
+.vj-head,
+.vj-actions,
+.vj-tabs,
+.vj-friend,
+.vj-reward {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vj-head {
+  padding-bottom: 11px;
+  border-bottom: 3px double #c79e66;
+  flex-wrap: nowrap;
+}
+.vj-head .vj-close {
+  margin-left: auto;
+  font-size: 19px;
+}
+.vj-actions {
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.vj-friend {
+  color: #993e38;
+  font-size: 12px;
+  font-weight: bold;
+}
+.vj-friend progress {
+  flex: 1;
+  min-width: 32px;
+  width: 50px;
+  height: 10px;
+  accent-color: #b94743;
+}
+.vj-tabs {
+  margin: 12px 0 6px;
+  gap: 4px;
+}
+.vj-tabs .btn {
+  flex: 1;
+  padding: 7px 3px;
+  font-size: 12px;
+}
+.vj-story,
+.vj-quest,
+.vj-person {
+  border: 1px solid #d7b376;
+  border-radius: 13px;
+  padding: 13px;
+  background: #fffaf0;
+  box-shadow: 0 2px #6c46161c;
+}
+.vj-story p,
+.vj-quest p {
+  margin: 5px 0 10px;
+}
+.vj-story p:first-child {
+  font:
+    bold 16px/1.4 Georgia,
+    serif;
+  color: #174a42;
+}
+.vj-choices {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.vj-choices .btn {
+  text-align: left;
+  line-height: 1.4;
+  white-space: normal;
+}
+.vj-quest {
+  margin-top: 13px;
+  background: #f8e9c7;
+}
+.vj-quest strong,
+.vj-person strong {
+  font:
+    bold 16px Georgia,
+    serif;
+  color: #66361e;
+}
+.vj-reward {
+  margin: 8px 0;
+  font-size: 12px;
+  color: #684518;
+  font-weight: bold;
+}
+.vj-icon {
+  background: #174a42;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 2px solid #c59b52;
+  flex: none;
+}
+.vj-grid {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+  padding-top: 12px;
+}
+.vj-person {
+  cursor: pointer;
+  display: grid;
+  align-items: center;
+  text-align: left;
+  grid-template-columns: 1fr auto;
+  gap: 5px 6px;
+  padding: 10px;
+}
+.vj-person .vj-icon {
+  grid-column: 2;
+  grid-row: 1;
+}
+.vj-person strong,
+.vj-person small {
+  display: block;
+}
+.vj-person .vj-friend {
+  grid-column: 1/-1;
+}
+.vj-person:hover,
+.vj-choices .btn:hover {
+  border-color: #246055;
+  background: #edf1d9;
+}
+.village-journal .vj-tag {
+  color: #714615;
+  font-size: 11px;
+  font-weight: bold;
+}
+.village-journal .ready,
+.village-journal .claimed {
+  color: #22624b;
+}
+.vj-error {
+  color: #923c3a;
+  font-weight: bold;
+}
+@media (max-width: 420px) {
+  .vj-actions .btn {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .vj-story,
+  .vj-quest {
+    padding: 10px;
+  }
+}
+
+.vj-person .vj-objective {
+  grid-column: 1 / -1;
+  color: #174a42;
+}
+.vj-person:has(.ready) {
+  background: #ecf5df;
+  border-color: #4d865c;
+}

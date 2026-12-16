@@ -1,3 +1,4 @@
+import { openVillage } from './VillagePanel.js';
 import {
   ADMIN_ALLOWED_NAMES,
   AGILITY_OBSTACLES,
@@ -195,6 +196,10 @@ export class UIManager {
       const navId = btn.dataset.nav;
       this.panelSearch = '';
       toggleMenu(false);
+      if (navId === 'village') {
+        this.openVillage();
+        return;
+      }
       if (['attack', 'strength', 'defence', 'ranged', 'magic'].includes(navId)) {
         this.game.setCombatStyle(navId);
         this.setView('combat');
@@ -472,12 +477,16 @@ export class UIManager {
     };
 
     const cbLvl = this.game.getCombatStats().combatLevel;
+    const friends = Object.values(this.game.state.friendships);
+    const ready = friends.filter(f => f.status === 'ready').length;
+    const active = friends.filter(f => f.status === 'active').length;
     const bankCount = `${this.game.getBankUsedSlots()}/${this.game.state.maxBankSlots}`;
     const onlineCount = this.mp ? this.mp.getOnlineCount() : 1;
 
     const canAdmin = this.game.isAdminAuthorized();
     this.navEl.innerHTML = `
       ${item('overview', 'island', '#22c55e', 'Island Overview')}
+      ${item('village', 'heart', '#f08d80', 'Villagers', null, ready ? ready + ' ready' : active ? active + ' active' : 'Quests')}
       ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} On`)}
       ${canAdmin && this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}
       <div class="nav-section-label">Combat</div>
@@ -2603,7 +2612,14 @@ export class UIManager {
     }
   }
 
+  openVillage(skill = null) {
+    this.sceneCtrl.chat?.stop();
+    openVillage(this, skill);
+  }
+
   closeModal() {
+    this.sound.stopSpeech();
+    this.refreshVillage = null;
     this.activeModalKind = null;
     this.modalCardEl.classList.remove('modal-card-wide');
     this.modalOverlayEl.classList.add('hidden');
