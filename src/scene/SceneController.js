@@ -121,18 +121,84 @@ export class SceneController {
     });
 
     this.canvas.addEventListener('pointerup', (e) => {
+      if (e.button !== 0) return;
       const moved = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-      if (moved > 6) return;
+      if (moved > 10) return;
       const hitMeta = this.pickInteractable(e);
       if (hitMeta && this.onWorldInteract) this.onWorldInteract(hitMeta);
     });
   }
 
+  buildPeerInteractMeta(peerId, entry) {
+    const p = entry.data || {};
+    const isAdmin = Boolean(p.isAdmin || p.accountRole === 'admin');
+    return {
+      kind: 'player',
+      peerId,
+      label: `${isAdmin ? '[ADMIN] ' : ''}${p.name || 'Friend'}`,
+      sub: `CB ${p.combatLvl || 3} • HP ${p.hp ?? 100}/${p.maxHp ?? 100} • Click to Trade / Interact`,
+    };
+  }
+
   pickInteractable(e) {
     const rect = this.canvas.getBoundingClientRect();
-    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    this.pointer.x = (mx / rect.width) * 2 - 1;
+    this.pointer.y = -(my / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
+
+    let closestPeerId = null;
+    let closestEntry = null;
+    let closestDist = Infinity;
+    for (const [peerId, entry] of this.remotePlayers.entries()) {
+      const peerHits = this.raycaster.intersectObject(entry.char.root, true);
+      if (peerHits.length > 0 && peerHits[0].distance < closestDist) {
+        closestDist = peerHits[0].distance;
+        closestPeerId = peerId;
+        closestEntry = entry;
+      }
+    }
+    if (closestPeerId && closestEntry) {
+      return this.buildPeerInteractMeta(closestPeerId, closestEntry);
+    }
+
+    // Fallback screen-space projection on overhead nameplate & body center so distant players stay easy to click
+    let projBestId = null;
+    let projBestEntry = null;
+    let projBestScore = Infinity;
+    const probe = new THREE.Vector3();
+    for (const [peerId, entry] of this.remotePlayers.entries()) {
+      const base = entry.char.root.position;
+      probe.set(base.x, base.y + 2.75, base.z).project(this.camera);
+      if (probe.z >= -1 && probe.z <= 1) {
+        const sx = (probe.x + 1) * 0.5 * rect.width;
+        const sy = (-probe.y + 1) * 0.5 * rect.height;
+        if (Math.abs(mx - sx) <= 68 && Math.abs(my - sy) <= 26) {
+          const score = Math.hypot(mx - sx, my - sy);
+          if (score < projBestScore) {
+            projBestScore = score;
+            projBestId = peerId;
+            projBestEntry = entry;
+          }
+        }
+      }
+      probe.set(base.x, base.y + 1.3, base.z).project(this.camera);
+      if (probe.z >= -1 && probe.z <= 1) {
+        const bx = (probe.x + 1) * 0.5 * rect.width;
+        const by = (-probe.y + 1) * 0.5 * rect.height;
+        const dist = Math.hypot(mx - bx, my - by);
+        if (dist <= 26 && dist < projBestScore) {
+          projBestScore = dist;
+          projBestId = peerId;
+          projBestEntry = entry;
+        }
+      }
+    }
+    if (projBestId && projBestEntry) {
+      return this.buildPeerInteractMeta(projBestId, projBestEntry);
+    }
+
     const hits = this.raycaster.intersectObjects(this.world.interactables, true);
     for (const h of hits) {
       if (h.object.visible && h.object.userData.interact) return h.object.userData.interact;
@@ -148,7 +214,12 @@ export class SceneController {
       return;
     }
     this.canvas.style.cursor = 'pointer';
-    this.tooltipEl.innerHTML = `<strong>${meta.label}</strong><br><span style="color:#94a3b8">${meta.sub}</span>`;
+    const strongEl = document.createElement('strong');
+    strongEl.textContent = meta.label;
+    const subEl = document.createElement('span');
+    subEl.style.color = '#94a3b8';
+    subEl.textContent = meta.sub;
+    this.tooltipEl.replaceChildren(strongEl, document.createElement('br'), subEl);
     this.tooltipEl.style.left = `${e.clientX + 14}px`;
     this.tooltipEl.style.top = `${e.clientY + 14}px`;
     this.tooltipEl.classList.remove('hidden');

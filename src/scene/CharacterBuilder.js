@@ -33,6 +33,19 @@ export class CharacterBuilder {
     adventurer(this);
     this.buildGearSlots();
     this.buildNameplate();
+
+    if (this.isRemote) {
+      const hitGeo = new THREE.CylinderGeometry(1.05, 1.05, 3.4, 10);
+      const hitMat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.hitboxMesh = new THREE.Mesh(hitGeo, hitMat);
+      this.hitboxMesh.position.set(0, 1.7, 0);
+      this.root.add(this.hitboxMesh);
+    }
   }
 
   buildBody() {

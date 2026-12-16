@@ -1,4 +1,5 @@
 import {
+  ADMIN_ALLOWED_NAMES,
   AGILITY_OBSTACLES,
   ASTROLOGY_CONSTELLATIONS,
   COMBAT_AREAS,
@@ -49,6 +50,9 @@ export class UIManager {
     this.adminSubTab = 'stats';
     this.adminGearSlot = 'all';
     this.adminSpawnQty = 100;
+    this.tradeSession = null;
+    this.incomingTrade = null;
+    this.activeModalKind = null;
 
     this.navEl = document.getElementById('skill-nav');
     this.panelHeaderEl = document.getElementById('panel-header');
@@ -164,14 +168,31 @@ export class UIManager {
     });
 
     this.modalOverlayEl.addEventListener('click', (e) => {
-      if (e.target === this.modalOverlayEl) this.closeModal();
+      if (e.target === this.modalOverlayEl && this.activeModalKind !== 'trade' && this.activeModalKind !== 'trade-invite') {
+        this.closeModal();
+      }
     });
 
     this.navEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-nav]');
       if (!btn) return;
+      const navId = btn.dataset.nav;
       this.panelSearch = '';
-      this.setView(btn.dataset.nav);
+      if (['attack', 'strength', 'defence', 'ranged', 'magic'].includes(navId)) {
+        this.game.setCombatStyle(navId);
+        this.setView('combat');
+        return;
+      }
+      if (navId === 'hitpoints') {
+        this.setView('combat');
+        return;
+      }
+      if (navId === 'slayer') {
+        this.combatTab = 'slayer';
+        this.setView('combat');
+        return;
+      }
+      this.setView(navId);
     });
 
     this.panelBodyEl.addEventListener('click', (e) => {
@@ -258,6 +279,10 @@ export class UIManager {
         }
         case 'mp-locate': {
           this.sceneCtrl.flyToPeer(d.id);
+          break;
+        }
+        case 'mp-interact': {
+          this.openPlayerActionModal(d.id);
           break;
         }
         case 'mp-send-chat': {
@@ -386,7 +411,20 @@ export class UIManager {
 
   renderNav() {
     const act = this.game.state.activeActivity;
-    const isActive = (id) => act && (id === 'combat' ? act.type === 'combat' : act.type === id);
+    const isCombat = act?.type === 'combat';
+    const isActive = (id) => {
+      if (!act) return false;
+      if (id === 'combat' || id === 'hitpoints') return isCombat;
+      if (['attack', 'strength', 'defence', 'ranged', 'magic'].includes(id)) {
+        return isCombat && this.game.state.combatStyle === id;
+      }
+      if (id === 'prayer') return isCombat && this.game.state.activePrayers.length > 0;
+      if (id === 'slayer') {
+        const st = this.game.state.slayerTask;
+        return isCombat && Boolean(st && this.game.state.combat?.monsterId === st.monsterId);
+      }
+      return act.type === id;
+    };
 
     const item = (id, iconKey, color, label, skillId = null, rightText = '') => {
       const sel = this.currentView === id ? 'selected' : '';
@@ -423,7 +461,14 @@ export class UIManager {
       <div class="nav-section-label">Combat</div>
       ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
       ${item('equipment', 'shield', '#60a5fa', 'Equipment')}
+      ${item('attack', 'sword', '#ef4444', 'Attack', 'attack')}
+      ${item('strength', 'strength', '#f97316', 'Strength', 'strength')}
+      ${item('defence', 'shield', '#60a5fa', 'Defence', 'defence')}
+      ${item('hitpoints', 'heart', '#ec4899', 'Hitpoints', 'hitpoints')}
+      ${item('ranged', 'bow', '#22c55e', 'Ranged', 'ranged')}
+      ${item('magic', 'magic', '#a855f7', 'Magic', 'magic')}
       ${item('prayer', 'prayer', '#fde047', 'Prayer', 'prayer')}
+      ${item('slayer', 'skull', '#cbd5e1', 'Slayer', 'slayer')}
       <div class="nav-section-label">Gathering</div>
       ${item('woodcutting', 'axe', '#22c55e', 'Woodcutting', 'woodcutting')}
       ${item('fishing', 'fish', '#38bdf8', 'Fishing', 'fishing')}
@@ -607,18 +652,24 @@ export class UIManager {
       </div>
       ${peers.length === 0
         ? '<div class="action-card"><div class="card-meta">No friends on this island yet. Share your Invite Link above!</div></div>'
-        : peers.map((p) => `
+        : peers.map((p) => {
+          const isPeerAdmin = Boolean(p.isAdmin || p.accountRole === 'admin');
+          return `
           <div class="action-card">
             <div class="card-top">
-              <div class="card-icon">${svgIcon('users', '#38bdf8', 18)}</div>
-              <div class="card-title-col">
-                <div class="card-name">${this.esc(p.name || 'Friend')}${p.isAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}</div>
+              <div class="card-icon" style="cursor:pointer" data-action="mp-interact" data-id="${this.esc(p.id)}">${svgIcon('users', '#38bdf8', 18)}</div>
+              <div class="card-title-col" style="cursor:pointer" data-action="mp-interact" data-id="${this.esc(p.id)}">
+                <div class="card-name">${this.esc(p.name || 'Friend')}${isPeerAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}</div>
                 <div class="card-meta">CB ${p.combatLvl || 3} • HP ${p.hp ?? 100}/${p.maxHp ?? 100} • ${this.esc(p.activity || 'Idle')}</div>
               </div>
-              <button class="btn btn-primary btn-sm" data-action="mp-locate" data-id="${this.esc(p.id)}">Locate</button>
+              <div class="mp-peer-actions">
+                <button class="btn btn-emerald btn-sm" data-action="mp-interact" data-id="${this.esc(p.id)}">Trade / Actions</button>
+                <button class="btn btn-primary btn-sm" data-action="mp-locate" data-id="${this.esc(p.id)}">Locate</button>
+              </div>
             </div>
           </div>
-        `).join('')
+        `;
+        }).join('')
       }
     `;
   }
@@ -1933,7 +1984,565 @@ export class UIManager {
     });
   }
 
+  openPlayerActionModal(peerId) {
+    if (!this.mp) return;
+    const peer = this.mp.peers.get(peerId);
+    if (!peer) {
+      this.showToast('Player is no longer online.', 'warn');
+      return;
+    }
+    const isPeerAdmin = Boolean(peer.isAdmin || peer.accountRole === 'admin');
+    const peerUserLower = String(peer.username || peer.name || '').trim().toLowerCase();
+    const isBuiltInAdmin = ADMIN_ALLOWED_NAMES.includes(peerUserLower);
+    const canLocalAdmin = this.game.isAdminAuthorized();
+
+    this.activeModalKind = 'player-actions';
+    this.modalCardEl.classList.remove('modal-card-wide');
+    this.modalCardEl.innerHTML = `
+      <div class="card-top">
+        <div class="card-icon">${svgIcon('users', '#38bdf8', 22)}</div>
+        <div class="card-title-col">
+          <h2 style="margin:0;font-size:18px">${this.esc(peer.name || 'Friend')}${isPeerAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}</h2>
+          <div class="card-meta">Combat Lv ${peer.combatLvl || 3} • HP ${peer.hp ?? 100}/${peer.maxHp ?? 100} • ${this.esc(peer.activity || 'Idle')}</div>
+        </div>
+      </div>
+      <div class="player-action-grid">
+        <button id="pa-trade-btn" class="btn btn-emerald">Trade Items / GP</button>
+        <button id="pa-locate-btn" class="btn btn-primary">Locate on Island</button>
+        ${canLocalAdmin && !isPeerAdmin ? `<button id="pa-set-admin-btn" class="btn btn-reset-account" style="grid-column:1 / -1">Set Admin</button>` : ''}
+        ${canLocalAdmin && isPeerAdmin && !isBuiltInAdmin ? `<button id="pa-revoke-admin-btn" class="btn btn-danger" style="grid-column:1 / -1">Revoke Admin</button>` : ''}
+      </div>
+      <div class="modal-actions">
+        <button id="modal-close-btn" class="btn">Close</button>
+      </div>
+    `;
+    this.modalOverlayEl.classList.remove('hidden');
+
+    document.getElementById('pa-trade-btn').addEventListener('click', () => this.initiateTrade(peerId));
+    document.getElementById('pa-locate-btn').addEventListener('click', () => {
+      this.sceneCtrl.flyToPeer(peerId);
+      this.closeModal();
+    });
+    const setAdminBtn = document.getElementById('pa-set-admin-btn');
+    if (setAdminBtn) setAdminBtn.addEventListener('click', () => this.sendSetAdmin(peerId, true));
+    const revokeAdminBtn = document.getElementById('pa-revoke-admin-btn');
+    if (revokeAdminBtn) revokeAdminBtn.addEventListener('click', () => this.sendSetAdmin(peerId, false));
+    document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
+  }
+
+  sendSetAdmin(peerId, grant) {
+    if (!this.mp || !this.game.isAdminAuthorized()) return;
+    const peer = this.mp.peers.get(peerId);
+    if (!peer) {
+      this.showToast('Player went offline.', 'warn');
+      this.closeModal();
+      return;
+    }
+    const targetName = peer.username || peer.name;
+    const newRole = grant ? 'admin' : 'player';
+    this.mp.sendDirect(peerId, {
+      type: 'set_admin',
+      grant: Boolean(grant),
+      targetUsername: targetName,
+    });
+    if (this.auth && targetName) {
+      this.auth.setAccountRole(targetName, newRole);
+    }
+    peer.accountRole = newRole;
+    this.closeModal();
+    this.updateMultiplayerLists();
+    this.showToast(
+      grant ? `Granted Admin rights to ${peer.name}!` : `Revoked Admin rights from ${peer.name}.`,
+      grant ? 'levelup' : 'info'
+    );
+  }
+
+  offerSignature(offer) {
+    const cleanGp = Math.max(0, Math.floor(Number(offer?.gp) || 0));
+    const entries = Object.entries(offer?.items || {})
+      .map(([id, q]) => [id, Math.max(0, Math.floor(Number(q) || 0))])
+      .filter(([, q]) => q > 0)
+      .sort((a, b) => a[0].localeCompare(b[0]));
+    return JSON.stringify({ gp: cleanGp, items: entries });
+  }
+
+  sanitizeOffer(rawOffer) {
+    const gp = Math.max(0, Math.floor(Number(rawOffer?.gp) || 0));
+    const items = {};
+    if (rawOffer?.items && typeof rawOffer.items === 'object') {
+      for (const [id, q] of Object.entries(rawOffer.items)) {
+        const qty = Math.max(0, Math.floor(Number(q) || 0));
+        if (qty > 0 && ITEMS[id]) items[id] = qty;
+      }
+    }
+    return { gp, items };
+  }
+
+  initiateTrade(peerId) {
+    if (!this.mp) return;
+    if (this.tradeSession) {
+      this.showToast('Finish or cancel your current trade first.', 'warn');
+      return;
+    }
+    const peer = this.mp.peers.get(peerId);
+    if (!peer) {
+      this.showToast('Player is no longer online.', 'warn');
+      return;
+    }
+    const tradeId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    this.tradeSession = {
+      tradeId,
+      peerId,
+      peerName: peer.name || 'Friend',
+      status: 'pending',
+      myOffer: { gp: 0, items: {} },
+      theirOffer: { gp: 0, items: {} },
+      myConfirmed: false,
+      theirConfirmed: false,
+      search: '',
+      addQty: 1,
+      completed: false,
+    };
+    this.mp.sendDirect(peerId, { type: 'trade_invite', tradeId });
+
+    this.activeModalKind = 'trade-invite';
+    this.modalCardEl.classList.remove('modal-card-wide');
+    this.modalCardEl.innerHTML = `
+      <h2>Trade Request Sent</h2>
+      <div class="card-meta">Waiting for <strong>${this.esc(peer.name || 'Friend')}</strong> to accept your trade request...</div>
+      <div class="modal-actions">
+        <button id="trade-cancel-pending-btn" class="btn btn-danger">Cancel Request</button>
+      </div>
+    `;
+    this.modalOverlayEl.classList.remove('hidden');
+    document.getElementById('trade-cancel-pending-btn').addEventListener('click', () => this.cancelActiveTrade());
+  }
+
+  openIncomingTradeModal() {
+    const req = this.incomingTrade;
+    if (!req) return;
+    this.activeModalKind = 'trade-invite';
+    this.modalCardEl.classList.remove('modal-card-wide');
+    this.modalCardEl.innerHTML = `
+      <h2>Incoming Trade Request</h2>
+      <div class="card-meta"><strong>${this.esc(req.peerName)}</strong> wants to trade items &amp; GP with you.</div>
+      <div class="modal-actions">
+        <button id="trade-decline-btn" class="btn btn-danger">Decline</button>
+        <button id="trade-accept-btn" class="btn btn-emerald">Accept Trade</button>
+      </div>
+    `;
+    this.modalOverlayEl.classList.remove('hidden');
+
+    document.getElementById('trade-decline-btn').addEventListener('click', () => {
+      if (this.incomingTrade && this.mp) {
+        this.mp.sendDirect(this.incomingTrade.peerId, { type: 'trade_decline', tradeId: this.incomingTrade.tradeId });
+      }
+      this.incomingTrade = null;
+      this.closeModal();
+    });
+
+    document.getElementById('trade-accept-btn').addEventListener('click', () => {
+      const accepted = this.incomingTrade;
+      if (!accepted || !this.mp) return;
+      this.incomingTrade = null;
+      this.tradeSession = {
+        tradeId: accepted.tradeId,
+        peerId: accepted.peerId,
+        peerName: accepted.peerName,
+        status: 'active',
+        myOffer: { gp: 0, items: {} },
+        theirOffer: { gp: 0, items: {} },
+        myConfirmed: false,
+        theirConfirmed: false,
+        search: '',
+        addQty: 1,
+        completed: false,
+      };
+      this.mp.sendDirect(accepted.peerId, { type: 'trade_accept', tradeId: accepted.tradeId });
+      this.renderTradeModal();
+    });
+  }
+
+  cancelActiveTrade(notifyPeer = true) {
+    if (notifyPeer && this.tradeSession && this.mp) {
+      this.mp.sendDirect(this.tradeSession.peerId, {
+        type: 'trade_cancel',
+        tradeId: this.tradeSession.tradeId,
+      });
+    }
+    this.tradeSession = null;
+    this.closeModal();
+  }
+
+  pushTradeOfferUpdate() {
+    const s = this.tradeSession;
+    if (!s || s.status !== 'active' || s.completed || !this.mp) return;
+    s.myConfirmed = false;
+    s.theirConfirmed = false;
+    this.mp.sendDirect(s.peerId, {
+      type: 'trade_offer',
+      tradeId: s.tradeId,
+      offer: s.myOffer,
+    });
+    this.refreshTradeModalParts();
+  }
+
+  confirmActiveTrade() {
+    const s = this.tradeSession;
+    if (!s || s.status !== 'active' || s.completed || !this.mp) return;
+    if (s.myOffer.gp > this.game.state.gp) {
+      this.showToast('You do not have enough GP!', 'warn');
+      return;
+    }
+    for (const [id, q] of Object.entries(s.myOffer.items)) {
+      if ((this.game.state.bank[id] || 0) < q) {
+        this.showToast(`Not enough ${ITEMS[id]?.name || id} in bank!`, 'warn');
+        return;
+      }
+    }
+    s.myConfirmed = true;
+    this.mp.sendDirect(s.peerId, {
+      type: 'trade_confirm',
+      tradeId: s.tradeId,
+      mySig: this.offerSignature(s.myOffer),
+      theirSig: this.offerSignature(s.theirOffer),
+    });
+    this.refreshTradeModalParts();
+    this.tryFinalizeTrade();
+  }
+
+  tryFinalizeTrade() {
+    const s = this.tradeSession;
+    if (!s || s.completed || !s.myConfirmed || !s.theirConfirmed) return;
+    s.completed = true;
+    const peerName = s.peerName;
+    const res = this.game.executeTrade({
+      giveItems: s.myOffer.items,
+      giveGp: s.myOffer.gp,
+      receiveItems: s.theirOffer.items,
+      receiveGp: s.theirOffer.gp,
+    });
+    this.tradeSession = null;
+    this.closeModal();
+    if (res.ok) {
+      this.sound?.playCoin();
+      this.showToast(`Trade completed with ${peerName}!`, 'levelup');
+    } else {
+      this.showToast(res.error || 'Trade failed.', 'warn');
+    }
+  }
+
+  renderTradeModal() {
+    const s = this.tradeSession;
+    if (!s || s.status !== 'active') return;
+    this.activeModalKind = 'trade';
+    this.modalCardEl.classList.add('modal-card-wide');
+
+    this.modalCardEl.innerHTML = `
+      <div class="panel-title-row">
+        <h2 style="margin:0;font-size:18px">Trading with ${this.esc(s.peerName)}</h2>
+        <span class="badge badge-gold" id="trade-gp-avail">Your GP: ${this.game.state.gp.toLocaleString()}</span>
+      </div>
+      <div class="trade-grid">
+        <div class="trade-col">
+          <div class="trade-col-head">
+            <strong>Your Offer</strong>
+            <span id="trade-my-status" class="trade-status-badge">Editing</span>
+          </div>
+          <div class="trade-gp-box">
+            <label class="card-meta" for="trade-gp-input">Add Currency (GP)</label>
+            <div class="mp-row">
+              <input id="trade-gp-input" class="search-input" type="number" min="0" max="${this.game.state.gp}" value="${s.myOffer.gp}" style="width:120px" />
+              <button type="button" class="btn btn-sm" data-trade-gp="100">+100</button>
+              <button type="button" class="btn btn-sm" data-trade-gp="1000">+1k</button>
+              <button type="button" class="btn btn-sm" data-trade-gp="10000">+10k</button>
+              <button type="button" class="btn btn-sm" data-trade-gp="clear">0</button>
+            </div>
+          </div>
+          <div id="trade-my-items" class="trade-offer-box"></div>
+          <div class="trade-picker-head">
+            <input id="trade-bank-search" class="search-input" type="text" placeholder="Search bank items to offer..." value="${this.esc(s.search)}" />
+            <div id="trade-qty-row" class="combat-controls-row" style="margin-top:6px">
+              ${[1, 10, 100, 'all'].map((q) => `
+                <button type="button" class="style-pill ${s.addQty === q ? 'active' : ''}" data-trade-qty="${q}">${q === 'all' ? 'All' : `×${q}`}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div id="trade-bank-list" class="trade-bank-list"></div>
+        </div>
+
+        <div class="trade-col">
+          <div class="trade-col-head">
+            <strong>${this.esc(s.peerName)}'s Offer</strong>
+            <span id="trade-their-status" class="trade-status-badge">Editing</span>
+          </div>
+          <div class="trade-gp-display">
+            <span>Offered Currency</span>
+            <strong id="trade-their-gp">0 GP</strong>
+          </div>
+          <div id="trade-their-items" class="trade-offer-box trade-offer-box-tall"></div>
+          <div class="card-meta">Both players must click <strong>Confirm Trade</strong> after the final change. Changing either offer resets both confirmations.</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="trade-cancel-btn" class="btn btn-danger">Cancel Trade</button>
+        <button type="button" id="trade-confirm-btn" class="btn btn-emerald">Confirm Trade</button>
+      </div>
+    `;
+    this.modalOverlayEl.classList.remove('hidden');
+
+    const gpInput = document.getElementById('trade-gp-input');
+    gpInput.addEventListener('input', () => {
+      if (!this.tradeSession) return;
+      const val = Math.max(0, Math.min(this.game.state.gp, Math.floor(Number(gpInput.value) || 0)));
+      this.tradeSession.myOffer.gp = val;
+      this.pushTradeOfferUpdate();
+    });
+
+    this.modalCardEl.querySelectorAll('[data-trade-gp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!this.tradeSession) return;
+        const raw = btn.dataset.tradeGp;
+        if (raw === 'clear') {
+          this.tradeSession.myOffer.gp = 0;
+        } else {
+          this.tradeSession.myOffer.gp = Math.min(this.game.state.gp, this.tradeSession.myOffer.gp + Number(raw));
+        }
+        gpInput.value = String(this.tradeSession.myOffer.gp);
+        this.pushTradeOfferUpdate();
+      });
+    });
+
+    const searchInput = document.getElementById('trade-bank-search');
+    searchInput.addEventListener('input', () => {
+      if (!this.tradeSession) return;
+      this.tradeSession.search = searchInput.value;
+      this.refreshTradeModalParts();
+    });
+
+    document.getElementById('trade-qty-row').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-trade-qty]');
+      if (!btn || !this.tradeSession) return;
+      this.tradeSession.addQty = btn.dataset.tradeQty === 'all' ? 'all' : Number(btn.dataset.tradeQty);
+      document.querySelectorAll('#trade-qty-row [data-trade-qty]').forEach((el) => {
+        el.classList.toggle('active', el.dataset.tradeQty === btn.dataset.tradeQty);
+      });
+    });
+
+    document.getElementById('trade-my-items').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-trade-remove]');
+      if (!btn || !this.tradeSession) return;
+      const id = btn.dataset.tradeRemove;
+      delete this.tradeSession.myOffer.items[id];
+      this.pushTradeOfferUpdate();
+    });
+
+    document.getElementById('trade-bank-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-trade-add]');
+      if (!btn || !this.tradeSession) return;
+      const id = btn.dataset.tradeAdd;
+      const owned = this.game.state.bank[id] || 0;
+      const already = this.tradeSession.myOffer.items[id] || 0;
+      const avail = Math.max(0, owned - already);
+      if (avail <= 0) return;
+      const add = this.tradeSession.addQty === 'all' ? avail : Math.min(avail, Number(this.tradeSession.addQty) || 1);
+      this.tradeSession.myOffer.items[id] = already + add;
+      this.pushTradeOfferUpdate();
+    });
+
+    document.getElementById('trade-cancel-btn').addEventListener('click', () => this.cancelActiveTrade(true));
+    document.getElementById('trade-confirm-btn').addEventListener('click', () => this.confirmActiveTrade());
+
+    this.refreshTradeModalParts();
+  }
+
+  refreshTradeModalParts() {
+    const s = this.tradeSession;
+    if (!s || this.activeModalKind !== 'trade') return;
+
+    const myItemsEl = document.getElementById('trade-my-items');
+    const bankListEl = document.getElementById('trade-bank-list');
+    const theirGpEl = document.getElementById('trade-their-gp');
+    const theirItemsEl = document.getElementById('trade-their-items');
+    const myStatusEl = document.getElementById('trade-my-status');
+    const theirStatusEl = document.getElementById('trade-their-status');
+    const confirmBtn = document.getElementById('trade-confirm-btn');
+    const gpAvailEl = document.getElementById('trade-gp-avail');
+
+    if (gpAvailEl) gpAvailEl.textContent = `Your GP: ${this.game.state.gp.toLocaleString()}`;
+
+    if (myItemsEl) {
+      const myEntries = Object.entries(s.myOffer.items).filter(([, q]) => q > 0);
+      myItemsEl.innerHTML = myEntries.length === 0
+        ? '<div class="card-meta">No items added yet. Pick items from your Bank below.</div>'
+        : myEntries.map(([id, qty]) => {
+          const it = ITEMS[id];
+          return `
+            <div class="trade-item-row">
+              <span>${itemIconHtml(it, 20)}</span>
+              <span class="trade-item-name">${this.esc(it?.name || id)} ×${qty.toLocaleString()}</span>
+              <button type="button" class="btn btn-danger btn-sm" data-trade-remove="${this.esc(id)}">Remove</button>
+            </div>
+          `;
+        }).join('');
+    }
+
+    if (bankListEl) {
+      const q = s.search.trim().toLowerCase();
+      const bankEntries = Object.entries(this.game.state.bank)
+        .filter(([id, qty]) => {
+          if (qty <= 0) return false;
+          const avail = qty - (s.myOffer.items[id] || 0);
+          if (avail <= 0) return false;
+          if (!q) return true;
+          return (ITEMS[id]?.name || id).toLowerCase().includes(q);
+        });
+      bankListEl.innerHTML = bankEntries.length === 0
+        ? '<div class="card-meta">No matching available items in Bank.</div>'
+        : bankEntries.slice(0, 60).map(([id, qty]) => {
+          const it = ITEMS[id];
+          const avail = qty - (s.myOffer.items[id] || 0);
+          return `
+            <div class="trade-item-row">
+              <span>${itemIconHtml(it, 20)}</span>
+              <span class="trade-item-name">${this.esc(it?.name || id)} <small style="color:var(--text-muted)">(${avail.toLocaleString()} avail)</small></span>
+              <button type="button" class="btn btn-primary btn-sm" data-trade-add="${this.esc(id)}">Add</button>
+            </div>
+          `;
+        }).join('');
+    }
+
+    if (theirGpEl) theirGpEl.textContent = `${s.theirOffer.gp.toLocaleString()} GP`;
+
+    if (theirItemsEl) {
+      const theirEntries = Object.entries(s.theirOffer.items).filter(([, q]) => q > 0);
+      theirItemsEl.innerHTML = theirEntries.length === 0
+        ? `<div class="card-meta">Waiting for ${this.esc(s.peerName)} to add items or GP...</div>`
+        : theirEntries.map(([id, qty]) => {
+          const it = ITEMS[id];
+          return `
+            <div class="trade-item-row">
+              <span>${itemIconHtml(it, 20)}</span>
+              <span class="trade-item-name">${this.esc(it?.name || id)} ×${qty.toLocaleString()}</span>
+            </div>
+          `;
+        }).join('');
+    }
+
+    if (myStatusEl) {
+      myStatusEl.textContent = s.myConfirmed ? 'Confirmed ✓' : 'Editing';
+      myStatusEl.classList.toggle('confirmed', s.myConfirmed);
+    }
+    if (theirStatusEl) {
+      theirStatusEl.textContent = s.theirConfirmed ? 'Confirmed ✓' : 'Editing';
+      theirStatusEl.classList.toggle('confirmed', s.theirConfirmed);
+    }
+    if (confirmBtn) {
+      confirmBtn.disabled = s.myConfirmed;
+      confirmBtn.textContent = s.myConfirmed ? 'Waiting for Partner...' : 'Confirm Trade';
+    }
+  }
+
+  handlePeerLeft(peerId) {
+    if (this.tradeSession && this.tradeSession.peerId === peerId) {
+      this.tradeSession = null;
+      this.closeModal();
+      this.showToast('Trade cancelled: player disconnected.', 'warn');
+    }
+    if (this.incomingTrade && this.incomingTrade.peerId === peerId) {
+      this.incomingTrade = null;
+      this.closeModal();
+      this.showToast('Trade request cancelled: player disconnected.', 'warn');
+    }
+  }
+
+  handleDirectMessage(msg) {
+    if (!msg || !msg.type) return;
+
+    if (msg.type === 'set_admin') {
+      const sender = this.mp?.peers.get(msg.from);
+      if (!sender || !(sender.isAdmin || sender.accountRole === 'admin')) return;
+      const newRole = msg.grant ? 'admin' : 'player';
+      if (this.auth) this.auth.setCurrentAccountRole(newRole);
+      this.game.setAccountRole(newRole);
+      this.showToast(
+        msg.grant ? `${sender.name} granted you [ADMIN] status!` : `${sender.name} revoked your Admin status.`,
+        msg.grant ? 'levelup' : 'warn'
+      );
+      return;
+    }
+
+    if (msg.type === 'trade_invite') {
+      if (this.tradeSession || this.incomingTrade) {
+        this.mp?.sendDirect(msg.from, { type: 'trade_decline', tradeId: msg.tradeId, reason: 'busy' });
+        return;
+      }
+      this.incomingTrade = {
+        tradeId: msg.tradeId,
+        peerId: msg.from,
+        peerName: msg.fromName || 'Friend',
+      };
+      this.sound?.playCoin();
+      this.openIncomingTradeModal();
+      return;
+    }
+
+    if (msg.type === 'trade_accept') {
+      if (this.tradeSession && this.tradeSession.tradeId === msg.tradeId && this.tradeSession.peerId === msg.from) {
+        this.tradeSession.status = 'active';
+        this.renderTradeModal();
+      }
+      return;
+    }
+
+    if (msg.type === 'trade_decline') {
+      if (this.tradeSession && this.tradeSession.tradeId === msg.tradeId && this.tradeSession.peerId === msg.from) {
+        const name = this.tradeSession.peerName;
+        this.tradeSession = null;
+        this.closeModal();
+        this.showToast(msg.reason === 'busy' ? `${name} is busy in another trade.` : `${name} declined the trade.`, 'warn');
+      }
+      return;
+    }
+
+    if (msg.type === 'trade_offer') {
+      const s = this.tradeSession;
+      if (!s || s.tradeId !== msg.tradeId || s.peerId !== msg.from || s.completed) return;
+      s.theirOffer = this.sanitizeOffer(msg.offer);
+      s.myConfirmed = false;
+      s.theirConfirmed = false;
+      this.refreshTradeModalParts();
+      return;
+    }
+
+    if (msg.type === 'trade_confirm') {
+      const s = this.tradeSession;
+      if (!s || s.tradeId !== msg.tradeId || s.peerId !== msg.from || s.completed) return;
+      if (msg.mySig === this.offerSignature(s.theirOffer) && msg.theirSig === this.offerSignature(s.myOffer)) {
+        s.theirConfirmed = true;
+        this.refreshTradeModalParts();
+        this.tryFinalizeTrade();
+      }
+      return;
+    }
+
+    if (msg.type === 'trade_cancel') {
+      if (this.tradeSession && this.tradeSession.tradeId === msg.tradeId && this.tradeSession.peerId === msg.from) {
+        const name = this.tradeSession.peerName;
+        this.tradeSession = null;
+        this.closeModal();
+        this.showToast(`${name} cancelled the trade.`, 'warn');
+      } else if (this.incomingTrade && this.incomingTrade.tradeId === msg.tradeId && this.incomingTrade.peerId === msg.from) {
+        this.incomingTrade = null;
+        this.closeModal();
+        this.showToast('Trade request was cancelled.', 'info');
+      }
+    }
+  }
+
   closeModal() {
+    this.activeModalKind = null;
+    this.modalCardEl.classList.remove('modal-card-wide');
     this.modalOverlayEl.classList.add('hidden');
   }
 }

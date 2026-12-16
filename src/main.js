@@ -18,6 +18,10 @@ let ui = null;
 
 const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   if (!meta) return;
+  if (meta.kind === 'player') {
+    ui.openPlayerActionModal(meta.peerId);
+    return;
+  }
   if (meta.kind === 'tree') {
     ui.setView('woodcutting', true);
     game.startWoodcutting(meta.id);
@@ -60,6 +64,8 @@ function buildLocalMpSnapshot() {
 
   return {
     name: mp.name,
+    username: auth.currentAccount?.username || game.state.playerName || mp.name,
+    accountRole: game.accountRole,
     isAdmin: Boolean(game.state.isAdmin) && game.isAdminAuthorized(),
     hp: game.state.playerHp,
     maxHp,
@@ -160,8 +166,13 @@ mp.on('peer_update', (peer) => {
 
 mp.on('peer_left', (peerId) => {
   sceneCtrl.removeRemotePeer(peerId);
+  ui.handlePeerLeft(peerId);
   ui.renderNav();
   if (ui.currentView === 'multiplayer') ui.updateMultiplayerLists();
+});
+
+mp.on('direct_message', (msg) => {
+  ui.handleDirectMessage(msg);
 });
 
 mp.on('status_changed', () => {

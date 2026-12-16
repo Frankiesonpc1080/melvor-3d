@@ -512,6 +512,50 @@ export class GameState {
     return this.accountRole === 'admin';
   }
 
+  setAccountRole(role) {
+    this.accountRole = role === 'admin' ? 'admin' : 'player';
+    if (this.accountRole !== 'admin') {
+      this.state.isAdmin = false;
+    }
+    this.save();
+    this.emit('state_changed');
+  }
+
+  executeTrade({ giveItems = {}, giveGp = 0, receiveItems = {}, receiveGp = 0 } = {}) {
+    const cleanGiveGp = Math.max(0, Math.floor(Number(giveGp) || 0));
+    const cleanReceiveGp = Math.max(0, Math.floor(Number(receiveGp) || 0));
+    if (this.state.gp < cleanGiveGp) {
+      return { ok: false, error: 'Insufficient GP for this trade.' };
+    }
+
+    const giveEntries = Object.entries(giveItems || {})
+      .map(([id, q]) => [id, Math.max(0, Math.floor(Number(q) || 0))])
+      .filter(([, q]) => q > 0);
+    for (const [itemId, qty] of giveEntries) {
+      if ((this.state.bank[itemId] || 0) < qty) {
+        return { ok: false, error: 'Insufficient items in bank for this trade.' };
+      }
+    }
+
+    this.state.gp -= cleanGiveGp;
+    for (const [itemId, qty] of giveEntries) {
+      this.removeItem(itemId, qty);
+    }
+
+    this.state.gp += cleanReceiveGp;
+    for (const [itemId, rawQty] of Object.entries(receiveItems || {})) {
+      const qty = Math.max(0, Math.floor(Number(rawQty) || 0));
+      if (qty > 0 && ITEMS[itemId]) {
+        this.state.bank[itemId] = (this.state.bank[itemId] || 0) + qty;
+      }
+    }
+    this.state.maxBankSlots = Math.max(this.state.maxBankSlots, this.getBankUsedSlots());
+
+    this.save();
+    this.emit('state_changed');
+    return { ok: true };
+  }
+
   setPlayerName(name) {
     const cleanName = String(name || '').trim().slice(0, 16) || 'Adventurer';
     this.state.playerName = cleanName;

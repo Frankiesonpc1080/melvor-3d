@@ -231,6 +231,7 @@ export class MultiplayerClient {
     this.peers = new Map(); // peerId -> { ...data, lastSeen }
     this.chatLog = [];
     this.seenChatKeys = new Set();
+    this.seenDirectIds = new Set();
     this.status = 'connecting';
     this.bc = null;
     this.mqtt = null;
@@ -330,7 +331,7 @@ export class MultiplayerClient {
       (topic, payloadStr) => {
         try {
           const data = JSON.parse(payloadStr);
-          const kind = topic.endsWith('/chat') ? 'chat' : 'state';
+          const kind = topic.endsWith('/chat') ? 'chat' : (topic.endsWith('/direct') ? 'direct' : 'state');
           this.handleIncoming(kind, data);
         } catch {}
       },
@@ -342,7 +343,7 @@ export class MultiplayerClient {
         }
       }
     );
-    this.mqtt.connect([`${baseTopic}/state`, `${baseTopic}/chat`]);
+    this.mqtt.connect([`${baseTopic}/state`, `${baseTopic}/chat`, `${baseTopic}/direct`]);
   }
 
   handleIncoming(kind, data) {
@@ -373,6 +374,37 @@ export class MultiplayerClient {
         this.seenChatKeys.delete(first);
       }
       this.pushChat(data.id, data.name, data.text, false, Boolean(data.isAdmin));
+    } else if (kind === 'direct') {
+      if (data.to !== this.peerId) return;
+      const msgId = data.msgId || `${data.id}:${data.type}:${data.ts || 0}`;
+      if (this.seenDirectIds.has(msgId)) return;
+      this.seenDirectIds.add(msgId);
+      if (this.seenDirectIds.size > 200) {
+        const first = this.seenDirectIds.values().next().value;
+        this.seenDirectIds.delete(first);
+      }
+      this.emit('direct_message', data);
+    }
+  }
+
+  sendDirect(targetPeerId, payload) {
+    if (!targetPeerId) return;
+    const msgId = `${this.peerId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const packet = {
+      id: this.peerId,
+      from: this.peerId,
+      fromName: this.name,
+      to: targetPeerId,
+      msgId,
+      ts: Date.now(),
+      ...payload,
+    };
+    const json = JSON.stringify(packet);
+    if (this.bc) {
+      try { this.bc.postMessage({ kind: 'direct', data: packet }); } catch {}
+    }
+    if (this.mqtt) {
+      this.mqtt.publish(`melvor3d/v1/${this.room}/direct`, json);
     }
   }
 

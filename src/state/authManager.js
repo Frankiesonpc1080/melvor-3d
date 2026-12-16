@@ -116,7 +116,7 @@ export class AuthManager {
     if (checkHash !== record.passwordHash) {
       throw new Error('Incorrect password.');
     }
-    record.role = this.isAdminUsername(lower) ? 'admin' : 'player';
+    record.role = (record.role === 'admin' || this.isAdminUsername(lower)) ? 'admin' : 'player';
     record.lastLoginAt = Date.now();
     accounts[lower] = record;
     this.writeAccounts(accounts);
@@ -139,12 +139,33 @@ export class AuthManager {
       const accounts = this.readAccounts();
       const record = accounts[lower];
       if (!record) return null;
-      record.role = this.isAdminUsername(lower) ? 'admin' : 'player';
+      record.role = (record.role === 'admin' || this.isAdminUsername(lower)) ? 'admin' : 'player';
       this.currentAccount = record;
       return record;
     } catch {
       return null;
     }
+  }
+
+  setAccountRole(username, role) {
+    const lower = String(username || '').trim().toLowerCase();
+    if (!lower) return null;
+    const accounts = this.readAccounts();
+    const record = accounts[lower];
+    if (!record) return null;
+    const resolvedRole = (role === 'admin' || this.isAdminUsername(lower)) ? 'admin' : 'player';
+    record.role = resolvedRole;
+    accounts[lower] = record;
+    this.writeAccounts(accounts);
+    if (this.currentAccount?.usernameLower === lower) {
+      this.currentAccount.role = resolvedRole;
+    }
+    return resolvedRole;
+  }
+
+  setCurrentAccountRole(role) {
+    if (!this.currentAccount) return null;
+    return this.setAccountRole(this.currentAccount.usernameLower, role);
   }
 
   logout() {
