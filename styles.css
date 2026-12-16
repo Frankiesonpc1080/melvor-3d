@@ -689,10 +689,25 @@ body.panel-collapsed .action-panel { transform: translateX(calc(100% + 14px)); }
 .chat-author.self { color: #fcd34d; }
 .chat-author.peer { color: #7dd3fc; }
 
-/* Red Reset Account Button */
-.sidebar-reset-wrap {
-  padding: 6px 10px 2px;
+/* Account Actions (Log Out + Red Reset Account) */
+.sidebar-account-actions {
+  padding: 6px 10px 4px;
   border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 6px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-pwd-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 .btn-reset-account {

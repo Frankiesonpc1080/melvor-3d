@@ -1,11 +1,13 @@
 import { SKILLS_META } from './data/gameData.js';
 import { GameState } from './state/gameState.js';
+import { AuthManager } from './state/authManager.js';
 import { SceneController } from './scene/SceneController.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { UIManager } from './ui/UIManager.js';
 import { MultiplayerClient } from './net/MultiplayerClient.js';
 
 const game = new GameState();
+const auth = new AuthManager();
 const sound = new SoundEngine();
 const mp = new MultiplayerClient();
 
@@ -27,7 +29,27 @@ const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   }
 });
 
-ui = new UIManager(game, sceneCtrl, sound, mp);
+function enterAccount(account, isNew = false) {
+  const offlineSummary = game.loadForAccount(account, auth.getSaveKey(account.usernameLower));
+  mp.setName(game.state.playerName || account.username);
+  sceneCtrl.syncState(game);
+  syncNameplateAndBroadcast(true);
+  ui.setView('overview', true);
+  if (isNew) {
+    ui.showToast(`Welcome to Melvor Isle, ${account.username}! (${game.getDifficultyConfig().short})`, 'levelup');
+  } else if (offlineSummary) {
+    ui.openOfflineModal(offlineSummary);
+  }
+}
+
+ui = new UIManager(game, sceneCtrl, sound, mp, auth, {
+  onAccountReady: (account, isNew) => enterAccount(account, isNew),
+  onLogout: () => {
+    game.unloadForLogout();
+    auth.logout();
+    ui.showAuthScreen('login');
+  },
+});
 
 function buildLocalMpSnapshot() {
   const act = game.state.activeActivity;
@@ -38,7 +60,7 @@ function buildLocalMpSnapshot() {
 
   return {
     name: mp.name,
-    isAdmin: Boolean(game.state.isAdmin),
+    isAdmin: Boolean(game.state.isAdmin) && game.isAdminAuthorized(),
     hp: game.state.playerHp,
     maxHp,
     combatLvl: cStats.combatLevel,
@@ -63,34 +85,17 @@ function syncNameplateAndBroadcast(pushNetwork = false) {
   if (pushNetwork) mp.broadcastState(snap);
 }
 
-const offlineSummary = game.load();
-if (game.state.playerName) {
-  mp.setName(game.state.playerName);
-}
-sceneCtrl.syncState(game);
-syncNameplateAndBroadcast(true);
-ui.renderAll();
-
-if (!game.state.accountCreated) {
-  ui.showWelcomePage();
-} else if (offlineSummary) {
-  ui.openOfflineModal(offlineSummary);
+const sessionAccount = auth.restoreSession();
+if (sessionAccount) {
+  enterAccount(sessionAccount, false);
+} else {
+  sceneCtrl.syncState(game);
+  syncNameplateAndBroadcast(false);
+  ui.renderAll();
+  ui.showAuthScreen(auth.hasAnyAccounts() ? 'login' : 'register');
 }
 
 // Game events
-game.on('account_created', ({ name, difficulty }) => {
-  mp.setName(name);
-  syncNameplateAndBroadcast(true);
-  ui.hideWelcomePage();
-  ui.renderAll();
-  ui.showToast(`Welcome to Melvor Isle, ${name}! (${game.getDifficultyConfig().short})`, 'levelup');
-});
-
-game.on('account_reset', () => {
-  mp.setName('Hero-' + Math.random().toString(36).slice(2, 6).toUpperCase());
-  syncNameplateAndBroadcast(true);
-  ui.showWelcomePage();
-});
 
 game.on('state_changed', () => {
   sceneCtrl.syncState(game);

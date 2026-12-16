@@ -2,6 +2,8 @@ import { WIKI_DATA } from './wikiData.js';
 
 export const MAX_LEVEL = 120;
 
+export const ADMIN_ALLOWED_NAMES = ['frankiesonpc1080', 'frankie', 'berty', 'brett0x0'];
+
 export const DIFFICULTY_MODES = {
   easy: {
     id: 'easy',

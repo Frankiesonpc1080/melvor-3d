@@ -1,4 +1,5 @@
 import {
+  ADMIN_ALLOWED_NAMES,
   AGILITY_OBSTACLES,
   ASTROLOGY_CONSTELLATIONS,
   BONES,
@@ -149,6 +150,8 @@ export class GameState {
     this.listeners = new Map();
     this.state = createInitialState();
     this.saveAccumulator = 0;
+    this.saveKey = null;
+    this.accountRole = 'player';
   }
 
   on(event, fn) {
@@ -505,12 +508,26 @@ export class GameState {
     return DIFFICULTY_MODES[this.state.difficulty] || DIFFICULTY_MODES.medium;
   }
 
+  isAdminAuthorized() {
+    return this.accountRole === 'admin';
+  }
+
+  setPlayerName(name) {
+    const cleanName = String(name || '').trim().slice(0, 16) || 'Adventurer';
+    this.state.playerName = cleanName;
+    this.save();
+    this.emit('state_changed');
+  }
+
   completeAccountSetup(name, difficulty) {
     const cleanName = String(name || '').trim().slice(0, 16) || 'Adventurer';
     const diff = DIFFICULTY_MODES[difficulty] ? difficulty : 'medium';
     this.state.playerName = cleanName;
     this.state.difficulty = diff;
     this.state.accountCreated = true;
+    if (!this.isAdminAuthorized(cleanName)) {
+      this.state.isAdmin = false;
+    }
     this.save();
     this.emit('account_created', { name: cleanName, difficulty: diff });
     this.emit('state_changed');
@@ -526,6 +543,11 @@ export class GameState {
   }
 
   toggleAdmin() {
+    if (!this.isAdminAuthorized()) {
+      this.state.isAdmin = false;
+      this.emit('state_changed');
+      return false;
+    }
     this.state.isAdmin = !this.state.isAdmin;
     this.save();
     this.emit('toast', {
@@ -537,7 +559,7 @@ export class GameState {
   }
 
   adminSetSkillLevel(skillId, level) {
-    if (!SKILLS_META[skillId]) return;
+    if (!this.isAdminAuthorized() || !SKILLS_META[skillId]) return;
     const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(level) || 1)));
     this.state.skills[skillId] = xpForLevel(lvl);
     if (skillId === 'hitpoints') {
@@ -549,6 +571,7 @@ export class GameState {
   }
 
   adminMaxAllSkills(level = 99) {
+    if (!this.isAdminAuthorized()) return;
     const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(level) || 99)));
     const xp = xpForLevel(lvl);
     for (const id of Object.keys(SKILLS_META)) {
@@ -561,6 +584,7 @@ export class GameState {
   }
 
   adminSetCurrency(key, val) {
+    if (!this.isAdminAuthorized()) return;
     const allowed = ['gp', 'slayerCoins', 'prayerPoints', 'stardust', 'goldenStardust'];
     if (!allowed.includes(key)) return;
     this.state[key] = Math.max(0, Math.floor(Number(val) || 0));
@@ -569,6 +593,7 @@ export class GameState {
   }
 
   adminAddCurrency(key, delta) {
+    if (!this.isAdminAuthorized()) return;
     const allowed = ['gp', 'slayerCoins', 'prayerPoints', 'stardust', 'goldenStardust'];
     if (!allowed.includes(key)) return;
     this.state[key] = Math.max(0, (this.state[key] || 0) + Math.floor(Number(delta) || 0));
@@ -578,6 +603,7 @@ export class GameState {
   }
 
   adminUnlockAllUpgrades() {
+    if (!this.isAdminAuthorized()) return;
     this.state.upgrades.axeTier = SHOP_UPGRADES.axes.length;
     this.state.upgrades.pickaxeTier = SHOP_UPGRADES.pickaxes.length;
     this.state.upgrades.rodTier = SHOP_UPGRADES.rods.length;
@@ -592,6 +618,7 @@ export class GameState {
   }
 
   adminSpawnItem(itemId, qty = 1, autoEquip = false) {
+    if (!this.isAdminAuthorized()) return;
     const item = ITEMS[itemId];
     const count = Math.max(1, Math.floor(Number(qty) || 1));
     if (!item) return;
@@ -1830,18 +1857,64 @@ export class GameState {
   }
 
   save() {
+    if (!this.saveKey) return false;
     this.state.lastSavedAt = Date.now();
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+      localStorage.setItem(this.saveKey, JSON.stringify(this.state));
       return true;
     } catch {
       return false;
     }
   }
 
+  loadForAccount(account, saveKey) {
+    this.saveKey = saveKey;
+    this.accountRole = account?.role === 'admin' ? 'admin' : 'player';
+
+    let offlineSummary = null;
+    try {
+      const raw = localStorage.getItem(saveKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        offlineSummary = this.applyLoadedData(parsed);
+      } else {
+        const fresh = createInitialState();
+        fresh.accountCreated = true;
+        fresh.playerName = account.username;
+        fresh.difficulty = DIFFICULTY_MODES[account.difficulty] ? account.difficulty : 'medium';
+        fresh.isAdmin = false;
+        this.state = fresh;
+        this.save();
+      }
+    } catch {
+      const fresh = createInitialState();
+      fresh.accountCreated = true;
+      fresh.playerName = account.username;
+      fresh.difficulty = DIFFICULTY_MODES[account.difficulty] ? account.difficulty : 'medium';
+      this.state = fresh;
+      this.save();
+    }
+
+    if (!this.isAdminAuthorized()) {
+      this.state.isAdmin = false;
+    }
+    this.emit('equipment_changed');
+    this.emit('state_changed');
+    return offlineSummary;
+  }
+
+  unloadForLogout() {
+    this.save();
+    this.saveKey = null;
+    this.accountRole = 'player';
+    this.state = createInitialState();
+    this.emit('equipment_changed');
+    this.emit('state_changed');
+  }
+
   load() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('melvor3d_save_v1');
+      const raw = this.saveKey ? localStorage.getItem(this.saveKey) : null;
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       return this.applyLoadedData(parsed);
@@ -1855,7 +1928,7 @@ export class GameState {
     this.state = {
       ...fresh,
       ...parsed,
-      accountCreated: parsed.accountCreated ?? true,
+      accountCreated: true,
       difficulty: DIFFICULTY_MODES[parsed.difficulty] ? parsed.difficulty : 'medium',
       skills: { ...fresh.skills, ...(parsed.skills || {}) },
       mastery: { ...(parsed.mastery || {}) },
@@ -1867,6 +1940,9 @@ export class GameState {
       township: { ...fresh.township, ...(parsed.township || {}) },
       stats: { ...fresh.stats, ...(parsed.stats || {}) },
     };
+    if (!this.isAdminAuthorized()) {
+      this.state.isAdmin = false;
+    }
 
     const now = Date.now();
     const elapsedSec = Math.min(8 * 3600, Math.max(0, (now - (parsed.lastSavedAt || now)) / 1000));
@@ -1896,16 +1972,18 @@ export class GameState {
     this.emit('state_changed');
   }
 
-  resetSave() {
-    try {
-      localStorage.removeItem(SAVE_KEY);
-      localStorage.removeItem('melvor3d_save_v1');
-      localStorage.removeItem('melvor3d_player_name');
-    } catch {}
+  resetSave(newDifficulty = null) {
+    const keepName = this.state.playerName || 'Adventurer';
+    const diff = DIFFICULTY_MODES[newDifficulty] ? newDifficulty : (this.state.difficulty || 'medium');
+    if (this.saveKey) {
+      try { localStorage.removeItem(this.saveKey); } catch {}
+    }
     this.state = createInitialState();
+    this.state.accountCreated = true;
+    this.state.playerName = keepName;
+    this.state.difficulty = diff;
     this.save();
     this.emit('equipment_changed');
     this.emit('state_changed');
-    this.emit('account_reset');
   }
 }

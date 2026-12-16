@@ -29,11 +29,13 @@ import {
 import { itemIconHtml, svgIcon } from './IconRenderer.js';
 
 export class UIManager {
-  constructor(game, sceneCtrl, sound, mp = null) {
+  constructor(game, sceneCtrl, sound, mp = null, auth = null, hooks = {}) {
     this.game = game;
     this.sceneCtrl = sceneCtrl;
     this.sound = sound;
     this.mp = mp;
+    this.auth = auth;
+    this.hooks = hooks;
 
     this.currentView = 'overview';
     this.combatTab = 'areas'; // areas | slayer | dungeons | spells | prayers
@@ -68,9 +70,17 @@ export class UIManager {
     this.modalCardEl = document.getElementById('modal-card');
     this.brandSubEl = document.getElementById('brand-sub');
     this.adminBtnEl = document.getElementById('btn-admin-toggle');
-    this.welcomeOverlayEl = document.getElementById('welcome-overlay');
-    this.welcomeNameEl = document.getElementById('welcome-name-input');
-    this.welcomeErrorEl = document.getElementById('welcome-error');
+    this.authOverlayEl = document.getElementById('auth-overlay');
+    this.authErrorEl = document.getElementById('auth-error');
+    this.authTabLoginEl = document.getElementById('auth-tab-login');
+    this.authTabRegEl = document.getElementById('auth-tab-register');
+    this.authLoginFormEl = document.getElementById('auth-login-form');
+    this.authRegFormEl = document.getElementById('auth-register-form');
+    this.loginUserEl = document.getElementById('login-username');
+    this.loginPassEl = document.getElementById('login-password');
+    this.regUserEl = document.getElementById('reg-username');
+    this.regPassEl = document.getElementById('reg-password');
+    this.regPass2El = document.getElementById('reg-password2');
 
     this.injectChromeIcons();
     this.bindStaticEvents();
@@ -115,6 +125,9 @@ export class UIManager {
     });
 
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
+    document.getElementById('btn-logout').addEventListener('click', () => {
+      if (this.hooks.onLogout) this.hooks.onLogout();
+    });
     document.getElementById('btn-reset-account').addEventListener('click', () => this.openResetConfirmModal());
     this.adminBtnEl.addEventListener('click', () => {
       const enabled = this.game.toggleAdmin();
@@ -126,6 +139,9 @@ export class UIManager {
       }
     });
 
+    this.authTabLoginEl.addEventListener('click', () => this.setAuthTab('login'));
+    this.authTabRegEl.addEventListener('click', () => this.setAuthTab('register'));
+
     document.getElementById('welcome-diff-grid').addEventListener('click', (e) => {
       const card = e.target.closest('[data-diff]');
       if (!card) return;
@@ -135,12 +151,16 @@ export class UIManager {
       });
     });
 
-    document.getElementById('welcome-start-btn').addEventListener('click', () => this.submitWelcome());
-    this.welcomeNameEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') this.submitWelcome();
+    this.authLoginFormEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.submitLogin();
     });
-    this.welcomeNameEl.addEventListener('input', () => {
-      this.welcomeErrorEl.classList.add('hidden');
+    this.authRegFormEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.submitRegister();
+    });
+    [this.loginUserEl, this.loginPassEl, this.regUserEl, this.regPassEl, this.regPass2El].forEach((el) => {
+      el.addEventListener('input', () => this.authErrorEl.classList.add('hidden'));
     });
 
     this.modalOverlayEl.addEventListener('click', (e) => {
@@ -208,10 +228,8 @@ export class UIManager {
           const inp = document.getElementById('mp-name-input');
           if (inp && this.mp) {
             this.mp.setName(inp.value);
-            this.game.state.playerName = this.mp.name;
-            this.game.save();
+            this.game.setPlayerName(this.mp.name);
             this.showToast(`Name updated to ${this.mp.name}!`, 'info');
-            this.renderPanel();
           }
           break;
         }
@@ -291,10 +309,8 @@ export class UIManager {
         this.updateMultiplayerLists();
       } else if (e.target.id === 'mp-name-input' && this.mp) {
         this.mp.setName(e.target.value);
-        this.game.state.playerName = this.mp.name;
-        this.game.save();
+        this.game.setPlayerName(this.mp.name);
         this.showToast(`Name updated to ${this.mp.name}!`, 'info');
-        this.renderPanel();
       } else if (e.target.id === 'mp-room-input' && this.mp) {
         this.sceneCtrl.clearRemotePeers();
         this.mp.setRoom(e.target.value);
@@ -340,11 +356,17 @@ export class UIManager {
     this.ppEl.textContent = this.game.state.prayerPoints.toLocaleString();
     if (this.brandSubEl) {
       const diff = this.game.getDifficultyConfig();
-      this.brandSubEl.textContent = `${diff.short} XP`;
+      const acct = this.auth?.currentAccount?.username || this.game.state.playerName || 'Guest';
+      this.brandSubEl.textContent = `${acct} • ${diff.short}`;
       this.brandSubEl.style.color = diff.color;
     }
+    const canAdmin = this.game.isAdminAuthorized();
+    if (!canAdmin && this.currentView === 'admin') {
+      this.currentView = 'overview';
+    }
     if (this.adminBtnEl) {
-      const adm = Boolean(this.game.state.isAdmin);
+      this.adminBtnEl.classList.toggle('hidden', !canAdmin);
+      const adm = canAdmin && Boolean(this.game.state.isAdmin);
       this.adminBtnEl.classList.toggle('active', adm);
       this.adminBtnEl.textContent = adm ? '[ADMIN] ON' : 'Admin';
     }
@@ -393,10 +415,11 @@ export class UIManager {
     const bankCount = `${this.game.getBankUsedSlots()}/${this.game.state.maxBankSlots}`;
     const onlineCount = this.mp ? this.mp.getOnlineCount() : 1;
 
+    const canAdmin = this.game.isAdminAuthorized();
     this.navEl.innerHTML = `
       ${item('overview', 'island', '#22c55e', 'Island Overview')}
       ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} On`)}
-      ${this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}
+      ${canAdmin && this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}
       <div class="nav-section-label">Combat</div>
       ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
       ${item('equipment', 'shield', '#60a5fa', 'Equipment')}
@@ -478,7 +501,12 @@ export class UIManager {
     switch (this.currentView) {
       case 'overview':     this.renderOverview(); break;
       case 'multiplayer':  this.renderMultiplayer(); break;
-      case 'admin':        this.renderAdmin(); break;
+      case 'admin': {
+        const canAdmin = this.game.isAdminAuthorized();
+        if (canAdmin && this.game.state.isAdmin) this.renderAdmin();
+        else this.renderOverview();
+        break;
+      }
       case 'woodcutting':  this.renderWoodcutting(); break;
       case 'mining':       this.renderMining(); break;
       case 'fishing':      this.renderFishing(); break;
@@ -1770,46 +1798,96 @@ export class UIManager {
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
   }
 
-  showWelcomePage() {
-    this.welcomeDiff = this.game.state.difficulty || 'medium';
-    this.welcomeNameEl.value = this.game.state.playerName || '';
-    this.welcomeErrorEl.classList.add('hidden');
+  setAuthTab(tab) {
+    const isLogin = tab === 'login';
+    this.authTabLoginEl.classList.toggle('active', isLogin);
+    this.authTabRegEl.classList.toggle('active', !isLogin);
+    this.authLoginFormEl.classList.toggle('hidden', !isLogin);
+    this.authRegFormEl.classList.toggle('hidden', isLogin);
+    this.authErrorEl.classList.add('hidden');
+    setTimeout(() => (isLogin ? this.loginUserEl : this.regUserEl).focus(), 40);
+  }
+
+  showAuthScreen(defaultTab = 'login') {
+    this.welcomeDiff = 'medium';
+    this.loginPassEl.value = '';
+    this.regPassEl.value = '';
+    this.regPass2El.value = '';
     document.querySelectorAll('#welcome-diff-grid .diff-card').forEach((el) => {
       el.classList.toggle('selected', el.dataset.diff === this.welcomeDiff);
     });
-    this.welcomeOverlayEl.classList.remove('hidden');
-    setTimeout(() => this.welcomeNameEl.focus(), 50);
+    this.authOverlayEl.classList.remove('hidden');
+    this.setAuthTab(defaultTab);
   }
 
-  hideWelcomePage() {
-    this.welcomeOverlayEl.classList.add('hidden');
+  hideAuthScreen() {
+    this.authOverlayEl.classList.add('hidden');
   }
 
-  submitWelcome() {
-    const raw = this.welcomeNameEl.value.trim();
-    if (!raw) {
-      this.welcomeErrorEl.classList.remove('hidden');
-      this.welcomeNameEl.focus();
-      return;
+  showAuthError(msg) {
+    this.authErrorEl.textContent = msg;
+    this.authErrorEl.classList.remove('hidden');
+  }
+
+  async submitLogin() {
+    if (!this.auth) return;
+    try {
+      const account = await this.auth.login({
+        username: this.loginUserEl.value,
+        password: this.loginPassEl.value,
+      });
+      this.hideAuthScreen();
+      if (this.hooks.onAccountReady) this.hooks.onAccountReady(account, false);
+    } catch (err) {
+      this.showAuthError(err.message || 'Sign in failed.');
     }
-    this.game.completeAccountSetup(raw, this.welcomeDiff);
+  }
+
+  async submitRegister() {
+    if (!this.auth) return;
+    try {
+      const account = await this.auth.register({
+        username: this.regUserEl.value,
+        password: this.regPassEl.value,
+        confirmPassword: this.regPass2El.value,
+        difficulty: this.welcomeDiff,
+      });
+      this.hideAuthScreen();
+      if (this.hooks.onAccountReady) this.hooks.onAccountReady(account, true);
+    } catch (err) {
+      this.showAuthError(err.message || 'Registration failed.');
+    }
   }
 
   openResetConfirmModal() {
+    let chosenDiff = this.game.state.difficulty || 'medium';
     this.modalCardEl.innerHTML = `
       <h2>Reset Account?</h2>
-      <div class="card-meta">This will erase all skill levels, bank items, GP, and return you to the Welcome Page to create a new character and choose your XP rate.</div>
+      <div class="card-meta">Resetting <strong>${this.esc(this.auth?.currentAccount?.username || this.game.state.playerName || 'this account')}</strong> erases all skill levels, bank items, and GP. Pick your new XP rate:</div>
+      <div class="combat-controls-row" id="reset-diff-row">
+        ${Object.values(DIFFICULTY_MODES).map((d) => `
+          <button type="button" class="style-pill ${chosenDiff === d.id ? 'active' : ''}" data-reset-diff="${d.id}">${d.name} (${d.xpMult}×)</button>
+        `).join('')}
+      </div>
       <div class="modal-actions">
         <button id="modal-close-btn" class="btn">Cancel</button>
         <button id="btn-confirm-reset" class="btn btn-reset-account" style="width:auto;padding:7px 14px">Yes, Reset Account</button>
       </div>
     `;
     this.modalOverlayEl.classList.remove('hidden');
+    document.getElementById('reset-diff-row').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-reset-diff]');
+      if (!btn) return;
+      chosenDiff = btn.dataset.resetDiff;
+      document.querySelectorAll('#reset-diff-row [data-reset-diff]').forEach((el) => {
+        el.classList.toggle('active', el.dataset.resetDiff === chosenDiff);
+      });
+    });
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
     document.getElementById('btn-confirm-reset').addEventListener('click', () => {
-      this.game.resetSave();
+      this.game.resetSave(chosenDiff);
       this.closeModal();
-      this.showToast('Account reset! Create your new hero.', 'info');
+      this.showToast(`Account reset! (${DIFFICULTY_MODES[chosenDiff].short})`, 'info');
     });
   }
 
