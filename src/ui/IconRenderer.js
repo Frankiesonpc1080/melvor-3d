@@ -1,3 +1,21 @@
+import * as items from '../../sprites/items.js';
+import * as monsters from '../../sprites/monsters.js';
+
+function atlas(sheet, name) {
+  const url = new URL('../../sprites/' + name + '.png', import.meta.url).href;
+  const tiles = sheet.tiles;
+  const index = new Map(sheet.ids.map((id,i)=>[id,i]));
+  return (id,size) => {
+    const i = index.get(id);
+    if (i == null) return '';
+    const x = i % tiles, y = Math.floor(i / tiles);
+    return `<span aria-hidden="true" class="island-sprite" style="width:${size}px;height:${size}px;background-image:url('${url}');background-size:${tiles*size}px auto;background-position:${-x*size}px ${-y*size}px"></span>`;
+  };
+}
+const itemTile = atlas(items, 'items');
+const creatureTile = atlas(monsters, 'monsters');
+export const monsterIcon = (monster, size = 32) => creatureTile(monster.id, size) || svgIcon('skull','#ef6444',size);
+
 // Pure inline SVG icon generator (zero OS emoji font dependencies / zero tofu boxes)
 
 const PATHS = {
@@ -92,6 +110,8 @@ const materials = {
 
 export function itemIconHtml(item, size = 24) {
   if (!item) return svgIcon('star', '#94a3b8', size);
+  const tile = itemTile(item.id ?? item.category + ':' + item.tier, size);
+  if (tile) return tile;
   const name = item.name.toLowerCase();
   let key = item.slot || item.category;
   if (/herring|swordfish/.test(name)) key = name.startsWith('raw') ? 'raw_fish' : 'food';

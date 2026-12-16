@@ -1,3 +1,4 @@
+import { stock } from './Workshops.js';
 import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
 import { villagers } from './Villagers.js';
@@ -103,6 +104,8 @@ export class WorldBuilder {
     this.buildPaths();
     this.buildForestZone();
     this.buildMiningZone();
+    stock(scene, 'mine');
+    stock(scene, 'lumber');
     this.buildFishingZone();
     this.buildHearthAndBonfire();
     this.buildWorkshopZone();
@@ -362,6 +365,7 @@ export class WorldBuilder {
     glow.position.set(1.2, 2.1, 4.6);
     pier.add(post, glow);
     dress(pier, 'pier');
+    stock(pier, 'pier');
     dock.add(pier);
 
     const boat = new THREE.Group();
@@ -448,6 +452,7 @@ export class WorldBuilder {
     anvil.position.set(-1.5, 0.35, 1.2);
     forge.add(body, ember, anvil);
     dress(forge, 'smithing');
+    stock(forge, 'smithing');
     tagInteractable(forge, { kind: 'zone', skill: 'smithing', label: 'Blacksmith Forge', sub: 'Open Smithing' });
     this.interactables.push(forge);
     this.scene.add(forge);
@@ -510,6 +515,7 @@ export class WorldBuilder {
     awning.rotation.x = 0.18;
     shop.add(counter, awning);
     dress(shop, 'shop');
+    stock(shop, 'shop');
     tagInteractable(shop, { kind: 'zone', skill: 'shop', label: 'Market Shop', sub: 'Open Shop' });
     this.interactables.push(shop);
     this.scene.add(shop);
@@ -595,6 +601,7 @@ export class WorldBuilder {
     brew.position.y = 1.08;
     herb.add(caul, brew);
     dress(herb, 'herblore');
+    stock(herb, 'herblore');
     tagInteractable(herb, { kind: 'zone', skill: 'herblore', label: 'Apothecary Cauldron', sub: 'Open Herblore' });
     this.interactables.push(herb);
     this.scene.add(herb);

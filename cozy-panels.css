@@ -116,3 +116,28 @@
 #panel-header .pool-fill, #panel-body .progress-fill.rock-hp { background: linear-gradient(90deg,#a76226,#e0a53c); }
 #panel-body .progress-fill.hp-enemy { background: linear-gradient(90deg,#923c3a,#d76951); }
 #panel-body .progress-fill.atk-bar { background: linear-gradient(90deg,#425477,#658ea2); }
+.island-sprite {display:inline-block;vertical-align:middle;flex:none;background-repeat:no-repeat;filter:drop-shadow(0 1px 1px #190e1caa)}
+#panel-body .card-icon:has(.island-sprite) {
+  width:42px;height:42px;min-width:42px;
+  background:radial-gradient(ellipse at 46% 34%,#547268,#193d39 84%);
+  box-shadow:inset 0 0 0 2px #153b35, inset 0 0 0 3px #d6bc724d,0 2px 2px #47291522;
+}
+#panel-body .card-icon .island-sprite {transform:scale(1.25)}
+#panel-body .bank-item .card-icon:has(.island-sprite) {min-width:36px;min-height:36px}
+.gallery {width:min(570px,94vw);max-height:94dvh;padding:16px;background:#fff5dc;color:#412d27;border:3px solid #a47743;border-radius:18px;box-shadow:0 15px 50px #28180788}
+.gallery::backdrop {background:#1c211db5;backdrop-filter:blur(5px)}
+.gallery header,.gallery-filter {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.gallery h2 {font: bold 21px Georgia,serif;margin:0;color:#174a42}
+.gallery button {cursor:pointer;border:1px solid #b88946;border-radius:9px;background:#235149;color:#fff5dc}
+.gallery header button {font-size:22px;width:34px;height:34px}
+.gallery-view {background:radial-gradient(closest-side,#609784,#143a36 150%);border-radius:14px;color:#ffefc7;text-align:center;padding:0 8px 12px}
+.gallery canvas {display:block;margin:auto;width:min(100%,40dvh);aspect-ratio:5/4;cursor:grab}
+.gallery canvas:active {cursor:grabbing}
+.gallery strong {display:block;font: bold 19px Georgia,serif;margin-bottom:3px}
+.gallery-filter {margin-top:12px}
+.gallery-filter>* {min-width:0;padding:9px;border-radius:8px;border:1px solid #b88946;background:#fffaf0;color:#412d27}
+.gallery input {flex:1}
+.gallery-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px;max-height:29dvh;overflow:auto;padding:4px;scrollbar-color:#bc915e transparent}
+.gallery-grid button {height:54px;padding:0;content-visibility:auto}
+.gallery-grid button:hover,.gallery-grid .chosen {background:#38776c;box-shadow:inset 0 0 0 2px #ffce6a}
+@media(max-width:460px){#panel-body .bank-grid {grid-template-columns:1fr}}

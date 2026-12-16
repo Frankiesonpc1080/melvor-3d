@@ -109,16 +109,18 @@ export class EnemyBuilder {
 
   buildModel(monster) {
     const type = classifyMonster(monster);
-    const col = hashColor(monster.name);
+    const col = /cow/i.test(monster.name) ? 0xfff3ce : hashColor(monster.name);
+    const plumage = /phoenix/i.test(monster.name) ? 0xff581d :
+      /griffin|eagle/i.test(monster.name) ? 0x985639 : /penguin/i.test(monster.name) ? 0x363143 : 0xf8fafc;
     const g = new THREE.Group();
     this.rig = rigCreature(g, type);
 
     if (type !== 'dragon' && fauna(g,monster.name.toLowerCase(),col)) return g;
-    creature(g, type, col);
+    creature(g, type, col, monster.name.toLowerCase());
     if (type === 'bird') {
-      const body = new THREE.Mesh(sculpt(0.65, 0.55, 0.78), flatMat(0xf8fafc));
+      const body = new THREE.Mesh(sculpt(0.65, 0.55, 0.78), flatMat(plumage));
       body.position.y = 0.52;
-      const head = new THREE.Mesh(sculpt(0.36, 0.38, 0.36), flatMat(0xf8fafc));
+      const head = new THREE.Mesh(sculpt(0.36, 0.38, 0.36), flatMat(plumage));
       head.position.set(0, 0.92, 0.32);
       const beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 4), flatMat(0xf59e0b));
       beak.rotation.x = Math.PI / 2;

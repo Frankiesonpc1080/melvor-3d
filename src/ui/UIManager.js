@@ -27,7 +27,8 @@ import {
   TOWNSHIP_BUILDINGS,
   TREES,
 } from '../data/gameData.js';
-import { itemIconHtml, svgIcon } from './IconRenderer.js';
+import { openGallery } from './Gallery.js';
+import { itemIconHtml, monsterIcon, svgIcon } from './IconRenderer.js';
 
 export class UIManager {
   constructor(game, sceneCtrl, sound, mp = null, auth = null, hooks = {}) {
@@ -257,6 +258,7 @@ export class UIManager {
         case 'drink': this.game.drinkPotion(d.id); break;
         case 'familiar': this.game.equipFamiliar(d.id); break;
         case 'sell': this.game.sellItem(d.id, Number(d.qty)); break;
+        case 'gallery': openGallery(); break;
         case 'bank-filter': this.bankFilter = d.tab; this.renderPanel(); break;
         case 'shop-tab': this.shopSubTab = d.tab; this.renderPanel(); break;
         case 'buy-upgrade': this.game.buyUpgrade(d.category, Number(d.tier)); break;
@@ -1434,7 +1436,7 @@ export class UIManager {
     const slayerBanner = `
       <div class="action-card">
         <div class="card-top">
-          <div class="card-icon">${svgIcon('skull', '#cbd5e1', 17)}</div>
+          <div class="card-icon">${stMon ? monsterIcon(stMon) : svgIcon('skull', '#cbd5e1', 17)}</div>
           <div class="card-title-col">
             <div class="card-name">${stMon ? `Slayer Task: ${st.remaining}/${st.total} ${stMon.name}` : 'No Active Slayer Task'}</div>
             <div class="card-meta">Slayer Lv ${this.game.getSkillLevel('slayer')} • ${this.game.state.slayerCoins} SC</div>
@@ -1459,7 +1461,7 @@ export class UIManager {
           ${mons.map((m) => `
             <div class="action-card ${c?.monsterId === m.id ? 'active' : ''}">
               <div class="card-top">
-                <div class="card-icon">${svgIcon('skull', '#ef4444', 18)}</div>
+                <div class="card-icon">${monsterIcon(m)}</div>
                 <div class="card-title-col">
                   <div class="card-name">${m.name}</div>
                   <div class="card-meta">Lv ${m.level} • ${m.attackStyle} • ${m.maxHp} HP • Max Hit ${m.maxHit} • ${m.gpMin}-${m.gpMax} GP</div>
@@ -1584,6 +1586,7 @@ export class UIManager {
     });
 
     this.panelBodyEl.innerHTML = `
+      <button class="btn btn-primary gallery-open" data-action="gallery">Browse 3D items &amp; creatures</button>
       ${this.searchBoxHtml('Search bank items...')}
       <div class="subtabs">
         ${filters.map((f) => `<button class="subtab ${this.bankFilter === f.id ? 'active' : ''}" data-action="bank-filter" data-tab="${f.id}">${f.label}</button>`).join('')}

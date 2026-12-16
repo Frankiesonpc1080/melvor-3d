@@ -26,9 +26,9 @@ export function detail(parent, draw) {
       const joint = bind(x, y, z, shape);
       const origin = joint.userData.origin || new T.Vector3();
       if (!batches.has(joint)) batches.set(joint, []);
-      batches.get(joint).push([shape, color, x-origin.x, y-origin.y, z-origin.z, ...rest]);
+      batches.get(joint).push([shape, color, x - origin.x, y - origin.y, z - origin.z, ...rest]);
     });
-    for (const [joint, parts] of batches) bake(joint, add => parts.forEach(args => add(...args)));
+    for (const [joint, parts] of batches) bake(joint, (add) => parts.forEach((args) => add(...args)));
     return;
   }
   return bake(parent, draw);
@@ -239,7 +239,6 @@ export function dress(g, kind) {
           const c = i % 2 ? ivory : 0xe33844;
           box(c, i * 0.36, 2.31, 0.12, 0.361, 0.11, 1.85, 0, 0, 0.14);
           add('stone', c, i * 0.36, 2.08, 1, 0.39, 0.35, 0.17);
-          add('stone', [0xe33631, 0x81be41, gold][(i + 3) % 3], i * 0.26, 1, 0.22, 0.28, 0.28, 0.28);
         }
         break;
       case 'bank':
@@ -422,7 +421,7 @@ export function adventurer(hero) {
   });
 }
 
-export function creature(g, type, c) {
+export function creature(g, type, c, name) {
   detail(g, (add) => {
     const dragon = type === 'dragon';
     for (const s of sides) {
@@ -436,6 +435,7 @@ export function creature(g, type, c) {
         add('stone', gold, s * 0.15, 0.06, 0.07, 0.17, 0.11, 0.28);
         add('cone', ivory, s * 0.1, 0.78, -0.41, 0.23, 0.62, 0.28, 0, 0, -0.75);
       } else if (type === 'spider') {
+        add('gem',c,s*.29,1.21,-.58,.31,.19,.59);
         add('cone', ivory, s * 0.16, 0.49, 0.59, 0.14, 0.35, 0.14, Math.PI);
         if (s > 0) add('stone', ink, 0, 0.77, -0.59, 1.23, 1.13, 1.24);
         for (let i = 0; i < 4; i++) {
@@ -449,7 +449,15 @@ export function creature(g, type, c) {
         eye(dragon ? 0.32 : 0.26, y + 0.06, z + (dragon ? 0.38 : 0.24), 0.13, gold);
         add('cone', ink, s * 0.22, y + 0.36, z, 0.21, 0.49, 0.24, -s * 0.29, 0, -0.4);
         if (s > 0) add('stone', ink, 0, y - 0.09, z + (dragon ? 0.48 : 0.32), 0.46, 0.32, 0.42);
+        if(name.includes('cow')){
+          add('stone',ink,s*.45,.94,-.15,.24,.51,.57);
+          add('stone',0xffac98,s*.09,.96,1.12,.38,.29,.26);
+          add('cone',ivory,s*.31,1.33,.76,.15,.42,.17,-s*.79);
+        }
         if (dragon) {
+          for(let j=0;j<4;j++) add('gem',j%2?ivory:gold,s*.55,1.21,.66-j*.38,.21,.41,.37);
+          add('stone',c,s*.32,2.49,1.46,.19,.18,.41,s*.31);
+          add('cone',c,s*.41,2.34,.96,.31,.73,.32,-s*.7,0,-.74);
           for (const t of sides) add('stone', c, s * 0.43, 0.55, t * 0.6, 0.52, 1.28, 0.59);
           add('stone', c, s * 0.44, 1.31, 0.32, 0.55, 0.78, 0.75);
           add('cone', ivory, s * 0.22, 2.19, 1.74, 0.09, 0.24, 0.09, Math.PI);
@@ -499,6 +507,44 @@ export function creature(g, type, c) {
         0.11,
         0.72,
       );
+      const trim = new T.Color(c).lerp(new T.Color(ivory), 0.38);
+      const dark = new T.Color(c).multiplyScalar(0.34);
+      if (/king|queen|lord|monarch|leader/.test(name)) {
+        add('drum', gold, 0, 2.18, 0, 0.76, 0.16, 0.74);
+        for (let i = 0; i < 6; i++)
+          add(
+            'cone',
+            gold,
+            0.3 * Math.sin((i * tau) / 6),
+            2.34,
+            0.3 * Math.cos((i * tau) / 6),
+            0.17,
+            0.32,
+            0.17,
+          );
+      } else if (/pirate|mate|bandit|thief/.test(name)) {
+        add('stone', 0x993145, 0, 2.16, 0, 0.74, 0.32, 0.71);
+        add('box', ink, -0.11, 1.87, 0.29, 0.19, 0.16, 0.05);
+        add('box', ink, 0, 1.94, 0.29, 0.56, 0.045, 0.04, 0.49);
+      } else if (/farmer|bard/.test(name)) {
+        add('drum', 0xeeba65, 0, 2.11, 0, 1.17, 0.09, 1.17);
+        add('stone', 0xeeba65, 0, 2.2, 0, 0.72, 0.41, 0.72);
+      } else if (type === 'knight') {
+        add('stone', c, 0, 2.06, -0.03, 0.74, 0.54, 0.77);
+        add('stone', 0xc32c39, 0, 2.35, -0.1, 0.16, 0.42, 0.72);
+      } else if (type === 'undead') {
+        add('stone', dark, 0, 1.98, -0.14, 0.83, 0.86, 0.65);
+        for (let i = 0; i < 3; i++) add('box', ivory, 0, 1.1 + i * 0.12, 0.23, 0.47 + i * 0.06, 0.06, 0.06);
+      } else if (type === 'humanoid') {
+        add('stone', dark, 0, 2.08, -0.06, 0.72, 0.49, 0.66);
+        add('drum', trim, 0, 1.53, 0, 0.85, 0.18, 0.66);
+      }
+      for (const s of sides) {
+        add('box', gold, s * 0.17, 1.31, 0.237, 0.39, 0.055, 0.08, s * 0.59);
+        add('stone', trim, s * 0.49, 1.51, 0, 0.39, 0.24, 0.48);
+        if (type === 'demon') add('cone', dark, s * 0.61, 1.35, -0.27, 0.66, 1.3, 0.32, -s * 0.54);
+      }
+      add('gem', trim, 0, 1.21, 0.29, 0.22, 0.31, 0.12);
       if (type === 'wizard') add('gem', 0x50eee4, 0.5, 2.04, 0.35, 0.34, 0.46, 0.34);
       if (type === 'knight') add('box', ink, 0, 1.88, 0.25, 0.54, 0.17, 0.06);
     }
