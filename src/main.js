@@ -110,6 +110,7 @@ game.on('state_changed', () => {
 });
 
 game.on('equipment_changed', () => {
+  sound.play('equip');
   sceneCtrl.syncState(game);
   syncNameplateAndBroadcast(true);
 });
@@ -120,42 +121,40 @@ game.on('bars_tick', () => {
 
 game.on('action_complete', (payload) => {
   sceneCtrl.onActionComplete(payload);
-  if (payload.skill === 'woodcutting') sound.playChop();
-  else if (payload.skill === 'mining') sound.playMine();
-  else if (payload.skill === 'fishing') sound.playFish();
-  else if (payload.skill === 'cooking' || payload.skill === 'firemaking') sound.playCook();
-  else if (payload.skill === 'smithing' || payload.skill === 'crafting' || payload.skill === 'fletching') sound.playSmith();
-  else if (payload.skill === 'thieving' || payload.skill === 'agility') sound.playCoin();
-  else sound.playFish();
+  sound.play('skill', { mode: payload.skill, ...payload });
 });
+
+game.on('skill_cue', mode => sound.play('skill', {mode}));
 
 game.on('rock_depleted', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
 game.on('rock_respawned', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
 
 game.on('combat_hit', (payload) => {
   sceneCtrl.onCombatHit(payload);
-  sound.playHit(payload.combatType ?? sceneCtrl.enemy.monster?.attackStyle, payload.damage > 0);
+  sound.combatCue('hit', sceneCtrl, payload);
   syncNameplateAndBroadcast(true);
 });
 
 game.on('player_healed', () => {
+  sound.play('heal');
   syncNameplateAndBroadcast(true);
 });
 
 game.on('enemy_defeated', (payload) => {
   sceneCtrl.onEnemyDefeated(payload);
-  sound.playCoin();
+  sound.play('victory');
 });
 
 game.on('level_up', () => {
   sceneCtrl.onLevelUp();
-  sound.playLevelUp();
+  sound.play('level');
   syncNameplateAndBroadcast(true);
 });
 
 game.on('toast', (payload) => {
   ui.showToast(payload.text, payload.kind);
-  if (payload.kind === 'gp') sound.playCoin();
+  if (payload.kind === 'gp') sound.play('buy');
+  if (payload.kind === 'warn') sound.play(payload.cue || 'error');
 });
 
 // Multiplayer events
@@ -212,6 +211,7 @@ function animate(now) {
 
   game.tick(dt);
   sceneCtrl.update(dt);
+  sound.update(sceneCtrl, ui.currentView);
 
   mpBroadcastAccum += dt;
   if (mpBroadcastAccum >= 0.18) {

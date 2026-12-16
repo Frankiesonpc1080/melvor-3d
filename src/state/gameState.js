@@ -1050,6 +1050,7 @@ export class GameState {
     plot.cropId = crop.id;
     plot.elapsed = 0;
     plot.duration = crop.growSec;
+    this.emit('skill_cue', 'farming');
     plot.ready = false;
     this.emit('state_changed');
   }
@@ -1062,6 +1063,7 @@ export class GameState {
       const qty = 3 + Math.floor(this.getSkillLevel('farming') / 15);
       this.addItem(crop.produceId, qty);
       this.addXp('farming', crop.xp);
+      this.emit('skill_cue', 'farming');
       this.addMasteryXp('farming', crop.id, 15 + crop.level);
       this.emit('toast', { text: `Harvested ${qty}× ${crop.name}!`, kind: 'info' });
     }
@@ -1089,6 +1091,7 @@ export class GameState {
     this.state.gp -= b.costGp;
     this.state.township.buildings[b.id] = cur + 1;
     this.state.township.population += 6;
+    this.emit('skill_cue', 'township');
     this.state.township.happiness = Math.min(100, this.state.township.happiness + 1);
     this.addXp('township', 40 + b.level * 12);
     this.emit('toast', { text: `Constructed ${b.name} in Melvor Town!`, kind: 'gp' });
@@ -1177,6 +1180,7 @@ export class GameState {
       if (this.state.activePrayers.length >= 2) this.state.activePrayers.shift();
       this.state.activePrayers.push(prayerId);
     }
+    this.emit('skill_cue', 'prayer');
     this.emit('state_changed');
   }
 
@@ -1189,6 +1193,7 @@ export class GameState {
     const pts = item.prayerPoints * count;
     this.state.prayerPoints += pts;
     this.addXp('prayer', pts * 3);
+    this.emit('skill_cue', 'prayer');
     this.emit('toast', { text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
     this.emit('state_changed');
   }
@@ -1821,7 +1826,7 @@ export class GameState {
         this.state.playerHp = this.getPlayerMaxHp();
         this.state.activeActivity = null;
         this.state.combat = null;
-        if (!silent) this.emit('toast', { text: 'Defeated! You retreated safely to camp.', kind: 'warn' });
+        if (!silent) this.emit('toast', { text: 'Defeated! You retreated safely to camp.', kind: 'warn', cue: 'death' });
         return true;
       }
     }

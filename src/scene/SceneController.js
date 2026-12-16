@@ -447,8 +447,8 @@ export class SceneController {
     }
 
     this.controls.update();
-    const env = this.updateClimate(this.elapsedTime, this.camera);
-    this.world.update(this.elapsedTime, dt, env);
+    this.environment = this.updateClimate(this.elapsedTime, this.camera);
+    this.world.update(this.elapsedTime, dt, this.environment);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
     this.hero.windup = active ? Math.max(0,1-(this.combatStats.attackSpeed-this.combat.playerTimer)/.36) : 0;
     const action = this.activity?.trees?.[0] ?? this.activity;

@@ -82,7 +82,8 @@ export function seaLife(scene) {
   }
   bodies.name = 'Fish';
   foam.name = 'Landing ripples';
-  function update(t) {
+  function update(t, dt = 0) {
+    let landed = false;
     let index = 0;
     drops.count = foam.count = 0;
     for (let i = 0; i < schools.length; i++) {
@@ -119,6 +120,7 @@ export function seaLife(scene) {
       // Resolve the landing point once in world space so foam never follows a swimming fish.
       const elapsed = age - jump;
       if (elapsed < 0 || elapsed > 1.17) continue;
+      if (i < 3 && elapsed < dt) landed = true;
       const a = speed * (t - elapsed) - leader * 0.48,
         r = 1 - 0.24 * (leader % 2);
       const lx = x + rx * r * Math.cos(a),
@@ -149,6 +151,7 @@ export function seaLife(scene) {
     }
     bodies.instanceMatrix.needsUpdate = tails.instanceMatrix.needsUpdate = true;
     drops.instanceMatrix.needsUpdate = foam.instanceMatrix.needsUpdate = true;
+    return landed;
   }
   update(0);
   return update;

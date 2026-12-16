@@ -1,95 +1,139 @@
-// Lightweight procedural Web Audio API sound effects (zero external assets)
+import { music } from './Music.js';
+import { ambience } from './Ambience.js';
+import { effects } from './Effects.js';
+
+const defaults = { music: 48, ambience: 75, effects: 56 };
+const key = 'melvor3d.audio.v1';
 
 export class SoundEngine {
   constructor() {
-    this.ctx = null;
+    this.levels = { ...defaults };
     this.muted = false;
+    this.zone = 'overview';
+    this.nextStep = 0;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      this.muted = saved?.muted === true;
+      for (const name of Object.keys(defaults)) {
+        const value = saved?.[name];
+        if (Number.isFinite(value)) this.levels[name] = Math.min(100, Math.max(0, value));
+      }
+    } catch {
+      /* Browser storage may be disabled. */
+    }
+    const unlock = () => {
+      if (!this.muted && this.ctx?.state !== 'running') this.start();
+    };
+    for (const event of ['pointerdown', 'keydown', 'click']) document.addEventListener(event, unlock, true);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.ctx?.suspend().catch(() => {});
+      else if (this.ctx && !this.muted) unlock();
+    });
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (e.target.closest('button:not(#btn-sound):not(:disabled)')) this.play('click');
+      },
+      true,
+    );
   }
 
-  ensureCtx() {
-    if (this.muted) return null;
+  start() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio || document.hidden) return;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new Audio();
+      } catch {
+        return;
+      }
+      const ctx = this.ctx;
+      const master = (this.master = ctx.createGain());
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.ratio.value = 8;
+      limiter.attack.value = 0.004;
+      limiter.release.value = 0.24;
+      master.gain.value = 0;
+      master.connect(limiter).connect(ctx.destination);
+      this.buses = {};
+      for (const [name, level] of Object.entries(this.levels)) {
+        const bus = (this.buses[name] = ctx.createGain());
+        bus.gain.value = level / 100;
+        bus.connect(master);
+      }
+      this.score = music(ctx, this.buses.music);
+      this.background = ambience(ctx, this.buses.ambience);
+      this.cue = effects(ctx, this.buses.effects);
+      // Schedule against audio time even when rendering an expensive frame.
+      const pump = () => {
+        if (ctx.state !== 'running' || document.hidden || this.muted) return;
+        this.score(this.env, this.inCombat ? 'combat' : 'peaceful');
+        this.background(this.env, this.zone);
+      };
+      ctx.onstatechange = pump;
+      setInterval(pump, 90);
+      pump();
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    this.master.gain.setTargetAtTime(1, this.ctx.currentTime, 0.035);
+  }
+
+  save() {
+    try {
+      localStorage.setItem(key, JSON.stringify({ ...this.levels, muted: this.muted }));
+    } catch {}
+  }
+
+  setLevel(name, value) {
+    if (!Object.hasOwn(defaults, name) || !Number.isFinite(value)) return;
+    this.levels[name] = Math.max(0, Math.min(100, value));
+    this.buses?.[name].gain.setTargetAtTime(this.levels[name] / 100, this.ctx.currentTime, 0.025);
+    this.save();
   }
 
   toggleMute() {
     this.muted = !this.muted;
+    if (!this.muted) this.start();
+    else if (this.ctx) {
+      this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.012);
+      setTimeout(() => {
+        if (this.muted) this.ctx.suspend().catch(() => {});
+      }, 120);
+    }
+    this.save();
     return this.muted;
   }
 
-  playTone(freq, endFreq, dur, type = 'sine', gainVal = 0.08) {
-    const ctx = this.ensureCtx();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (endFreq !== freq) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+  play(event, detail) {
+    if (!this.muted && !document.hidden && this.ctx?.state === 'running' && this.levels.effects)
+      this.cue(event, detail);
+  }
+
+  combatCue(event, scene, payload) {
+    const monster = scene.enemy.monster;
+    const combatType = payload.attacker === 'player' ? scene.combatStats?.combatType : monster?.attackStyle;
+    this.play(event, { weapon: scene.hero.weapon, monster, combatType, ...payload });
+  }
+
+  update(scene, zone) {
+    this.env = scene.environment;
+    this.zone = zone;
+    const { combat, combatStats, hero, enemy } = scene;
+    this.inCombat = !!combat;
+    if (!this.ctx || this.muted || document.hidden) return;
+    if (zone === 'fishing' && scene.world.fishLanded) this.play('splash');
+    const now = this.ctx.currentTime;
+    if (hero.isMoving && now >= this.nextStep) {
+      this.play('step');
+      this.nextStep = now + 0.225;
     }
-    gain.gain.setValueAtTime(gainVal, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + dur);
-  }
-
-  playChop() {
-    this.playTone(150, 75, 0.09, 'triangle', 0.09);
-  }
-
-  playMine() {
-    this.playTone(720, 420, 0.08, 'square', 0.04);
-  }
-
-  playFish() {
-    this.playTone(320, 580, 0.14, 'sine', 0.06);
-  }
-
-  playCook() {
-    this.playTone(260, 340, 0.11, 'triangle', 0.05);
-  }
-
-  playSmith() {
-    this.playTone(880, 560, 0.14, 'triangle', 0.07);
-  }
-
-  playHit(style = 'melee', landed = true) {
-    if (!landed) {
-      this.playTone(880, 635, .14, 'sine', .045);
-      this.playTone(1318, 1245, .18, 'sine', .023);
-      return;
-    }
-    this.playTone(168, 59, .13, 'triangle', .08);
-    if (style === 'magic') {
-      this.playTone(523, 1046, .27, 'sine', .052);
-      this.playTone(784, 1568, .22, 'sine', .035);
-    } else if (style === 'ranged') {
-      this.playTone(650, 170, .09, 'triangle', .06);
-    } else {
-      this.playTone(211, 85, .09, 'sawtooth', .034);
-    }
-  }
-
-  playCoin() {
-    this.playTone(987, 1318, 0.12, 'sine', 0.06);
-  }
-
-  playLevelUp() {
-    const ctx = this.ensureCtx();
-    if (!ctx) return;
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, idx) => {
-      setTimeout(() => this.playTone(n, n, 0.22, 'triangle', 0.08), idx * 95);
-    });
+    const fighting = combat && !combat.respawning && enemy.monster;
+    const player = fighting && combatStats.attackSpeed - combat.playerTimer < 0.19;
+    const foe = fighting && enemy.monster.attackSpeed - combat.enemyTimer < 0.23;
+    if (player && !this.playerWindup) this.combatCue('swing', scene, { attacker: 'player' });
+    if (foe && !this.enemyWindup) this.combatCue('swing', scene, { attacker: 'enemy' });
+    this.playerWindup = player;
+    this.enemyWindup = foe;
   }
 }

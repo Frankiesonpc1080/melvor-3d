@@ -1,0 +1,96 @@
+// Exercise the game mix with a real browser gesture and capture each bus before mute.
+const { chromium } = require('playwright-core');
+const assert = require('node:assert/strict');
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/src/main.js*', async (r) => {
+      const res = await r.fetch();
+      await r.fulfill({
+        response: res,
+        body: (await res.text()) + '\nObject.assign(window,{sound,ui,game,sceneCtrl});',
+      });
+    });
+    await page.goto(process.argv[2] || 'http://127.0.0.1:8129/');
+    assert.equal(await page.evaluate(() => !!sound.ctx), false);
+    await page.mouse.click(5, 5);
+    await page.waitForFunction(() => sound.ctx?.state === 'running');
+    await page.evaluate(() => {
+      ui.openSettingsModal();
+      const slider = document.querySelector('[data-volume="music"]');
+      slider.value = 37;
+      slider.dispatchEvent(new Event('input'));
+      const outputs = { ...sound.buses, master: sound.master };
+      const meters = Object.entries(outputs).map(([name, node]) => {
+        const meter = sound.ctx.createAnalyser();
+        meter.fftSize = 8192;
+        node.connect(meter);
+        return [name, meter];
+      });
+      window.peaks = {};
+      const samples = new Float32Array(8192);
+      window.checkLevels = setInterval(() => {
+        for (const [name, meter] of meters) {
+          meter.getFloatTimeDomainData(samples);
+          let peak = peaks[name] || 0;
+          for (const v of samples) peak = Math.max(peak, Math.abs(v));
+          peaks[name] = peak;
+        }
+      }, 70);
+      game.emit('combat_hit', { attacker: 'player', damage: 12, combatType: 'magic' });
+    });
+    await page.waitForTimeout(1200);
+    const peaks = await page.evaluate(() => {
+      clearInterval(checkLevels);
+      return peaks;
+    });
+    for (const key of ['music', 'ambience', 'effects', 'master'])
+      assert.ok(peaks[key] > 0 && peaks[key] < 1, JSON.stringify(peaks));
+    await page.evaluate(() => document.querySelector('#audio-toggle').click());
+    await page.waitForTimeout(350);
+    assert.ok(await page.evaluate(() => sound.master.gain.value < 0.001));
+    await page.reload();
+    assert.ok(await page.evaluate(() => sound.muted && sound.levels.music === 37 && !sound.ctx));
+    await page.evaluate(() => document.querySelector('#btn-sound').click());
+    await page.waitForFunction(() => sound.ctx?.state === 'running');
+    const cues = await page.evaluate(async () => {
+      const { effects } = await import('./src/audio/Effects.js');
+      const { SKILLS_META } = await import('./src/data/gameData.js');
+      const tests = Object.keys(SKILLS_META).map((mode) => ['skill', { mode }]);
+      for (const combatType of ['melee', 'ranged', 'magic']) {
+        for (const attacker of ['player', 'enemy']) {
+          for (const event of ['swing', 'hit']) tests.push([event, { combatType, attacker, damage: 17 }]);
+        }
+      }
+      for (const event of [
+        'victory',
+        'death',
+        'level',
+        'click',
+        'open',
+        'buy',
+        'equip',
+        'step',
+        'error',
+        'splash',
+        'heal',
+      ])
+        tests.push([event, {}]);
+      for (const [event, detail] of tests) {
+        const ctx = new OfflineAudioContext(1, 24000, 24000);
+        effects(ctx, ctx.destination)(event, detail);
+        const data = (await ctx.startRendering()).getChannelData(0);
+        if (!data.every(Number.isFinite) || !data.some((v) => Math.abs(v) > 0.001))
+          throw Error(event + JSON.stringify(detail));
+      }
+      return tests.length;
+    });
+    assert.deepEqual(errors, []);
+    console.log({ cues, peaks, muteAndRestore: true });
+  } finally {
+    await browser.close();
+  }
+})();

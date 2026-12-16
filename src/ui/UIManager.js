@@ -100,7 +100,7 @@ export class UIManager {
     document.getElementById('ico-ttl').innerHTML = svgIcon('star', '#38bdf8', 14);
     document.getElementById('ico-sc').innerHTML = svgIcon('slayerCoin', '#22c55e', 14);
     document.getElementById('ico-pp').innerHTML = svgIcon('prayer', '#fde047', 14);
-    document.getElementById('btn-sound').innerHTML = svgIcon('soundOn', '#f1f5f9', 16);
+    this.refreshSoundButtons();
     document.getElementById('btn-camera-reset').innerHTML = svgIcon('camera', '#f1f5f9', 16);
     document.getElementById('btn-save-now').innerHTML = svgIcon('save', '#f1f5f9', 16);
     document.getElementById('btn-settings').innerHTML = svgIcon('settings', '#f1f5f9', 16);
@@ -133,10 +133,7 @@ export class UIManager {
       setTimeout(() => this.sceneCtrl.updateViewOffset(), 40);
     });
 
-    document.getElementById('btn-sound').addEventListener('click', (e) => {
-      const muted = this.sound.toggleMute();
-      e.currentTarget.innerHTML = svgIcon(muted ? 'soundOff' : 'soundOn', '#f1f5f9', 16);
-    });
+    document.getElementById('btn-sound').addEventListener('click', () => this.toggleSound());
 
     document.getElementById('btn-camera-reset').addEventListener('click', () => {
       this.sceneCtrl.flyToPreset(this.currentView);
@@ -385,6 +382,7 @@ export class UIManager {
   }
 
   setView(viewId, flyCamera = true) {
+    if (this.currentView !== viewId) this.sound.play('open');
     this.currentView = viewId;
     if (document.body.classList.contains('panel-collapsed')) {
       document.body.classList.remove('panel-collapsed');
@@ -1965,11 +1963,34 @@ export class UIManager {
     });
   }
 
+  refreshSoundButtons() {
+    const muted = this.sound.muted;
+    const button = document.getElementById('btn-sound');
+    button.innerHTML = svgIcon(muted ? 'soundOff' : 'soundOn', '#f1f5f9', 16);
+    button.title = muted ? 'Unmute sound' : 'Mute sound';
+    button.setAttribute('aria-label', button.title);
+    const toggle = document.getElementById('audio-toggle');
+    if (toggle) toggle.textContent = muted ? 'Unmute' : 'Mute all';
+  }
+
+  toggleSound() {
+    this.sound.toggleMute();
+    this.refreshSoundButtons();
+  }
+
   openSettingsModal() {
     const saveJson = this.game.exportSave();
     const curDiff = this.game.state.difficulty;
     this.modalCardEl.innerHTML = `
       <h2>Save &amp; Settings</h2>
+      <section class="sound-mix" aria-label="Sound settings">
+        <div><strong>Island sound</strong><button id="audio-toggle" class="btn btn-sm"></button></div>
+        ${Object.entries(this.sound.levels).map(([name, level]) => `
+          <label>${name[0].toUpperCase()+name.slice(1)}
+            <input type="range" min="0" max="100" value="${level}" data-volume="${name}">
+            <span>${level}%</span>
+          </label>`).join('')}
+      </section>
       <div class="card-meta">Change XP Rate anytime:</div>
       <div class="combat-controls-row" id="settings-diff-row">
         ${Object.values(DIFFICULTY_MODES).map((d) => `
@@ -1985,6 +2006,17 @@ export class UIManager {
       </div>
     `;
     this.modalOverlayEl.classList.remove('hidden');
+    this.refreshSoundButtons();
+    document.getElementById('audio-toggle').onclick = () => this.toggleSound();
+    for (const slider of this.modalCardEl.querySelectorAll('[data-volume]')) {
+      slider.oninput = () => {
+        this.sound.setLevel(slider.dataset.volume, slider.valueAsNumber);
+        slider.nextElementSibling.textContent = slider.value + '%';
+      };
+      slider.onchange = () => {
+        if (slider.dataset.volume === 'effects') this.sound.play('open');
+      };
+    }
     document.getElementById('settings-diff-row').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-set-diff]');
       if (!btn) return;
@@ -2247,7 +2279,7 @@ export class UIManager {
     this.tradeSession = null;
     this.closeModal();
     if (res.ok) {
-      this.sound?.playCoin();
+      this.sound?.play('buy');
       this.showToast(`Trade completed with ${peerName}!`, 'levelup');
     } else {
       this.showToast(res.error || 'Trade failed.', 'warn');
@@ -2504,7 +2536,7 @@ export class UIManager {
         peerId: msg.from,
         peerName: msg.fromName || 'Friend',
       };
-      this.sound?.playCoin();
+      this.sound?.play('buy');
       this.openIncomingTradeModal();
       return;
     }

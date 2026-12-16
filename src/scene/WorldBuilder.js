@@ -830,7 +830,7 @@ export class WorldBuilder {
     this.animateLandscape(t);
     this.animateGarden(t);
     this.animateSky(t);
-    this.animateSea(t);
+    this.fishLanded = this.animateSea(t, dt);
     this.animateVillagers(t);
     this.animateMeadow(t,env);
     this.animateSnow(t, env);
