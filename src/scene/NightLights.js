@@ -57,6 +57,16 @@ export function nightLights(scene, town, residents) {
     halos.push([x, y, z, 3.6]);
     pools.push([x, 0.16, z, 5.4]);
   }
+  halos.push([-21.4,2.4,22.1,3.1],[0,2.72,-23.8,4.2]);
+  pools.push([-21.4,.54,22.1,4.7],[0,1.18,-22.8,5.3]);
+  for(const s of [-1,1]){
+    halos.push([s*1.5,2.3,-23.8,3],[s*4.4,2,-23,2]);
+    pools.push([s*3.9,1.18,-23,3.5]);
+  }
+  for(const x of [15.61,18.99]){
+    windowAt(x,2.27,-18.31,.32,.53,.33);
+    pools.push([x,.43,-18,3.2]);
+  }
   const fixed = [glass.length, halos.length, pools.length];
   for (let i = 0; i < 10; i++) cottage(-13.6 + (i % 4) * 2.5, 20.5 + Math.floor(i / 4) * 2.6, 1);
   const canvas = document.createElement('canvas');

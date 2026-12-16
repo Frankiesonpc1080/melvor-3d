@@ -93,27 +93,8 @@ export class CharacterBuilder {
       this[side + 'Wrist'] = wrist;
     }
 
-    this.baseTorso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.76, 0.38),
-      flatMat(this.isRemote ? 0x0284c7 : 0x17787e)
-    );
-    this.baseTorso.position.y = 0.38;
-    this.baseTorso.castShadow = true;
-    this.torsoGroup.add(this.baseTorso);
-
     this.headGroup = new THREE.Group();
     this.headGroup.position.set(0, 0.82, 0);
-    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), flatMat(0xf5c89b, { roughness: 0.75 }));
-    headMesh.position.y = 0.25;
-    headMesh.castShadow = true;
-    this.headGroup.add(headMesh);
-
-    const eyeMat = flatMat(0x111827);
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.04), eyeMat);
-    eyeL.position.set(-0.11, 0.28, 0.26);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = 0.11;
-    this.headGroup.add(eyeL, eyeR);
     this.torsoGroup.add(this.headGroup);
 
   }
@@ -229,11 +210,15 @@ export class CharacterBuilder {
     this.nameCanvas.height = 112;
     this.nameCtx = this.nameCanvas.getContext('2d');
     this.nameTex = new THREE.CanvasTexture(this.nameCanvas);
+    this.nameTex.colorSpace = THREE.SRGBColorSpace;
     this.nameTex.minFilter = THREE.LinearFilter;
     const mat = new THREE.SpriteMaterial({
       map: this.nameTex,
       transparent: true,
       depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
     });
     this.nameSprite = new THREE.Sprite(mat);
     this.nameSprite.position.set(0, 2.75, 0);
@@ -263,9 +248,9 @@ export class CharacterBuilder {
     const barX = (W - barW) / 2;
     const barY = 8;
     const ratio = safeHp / safeMax;
-    const fillColor = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#f59e0b' : '#ef4444');
+    const fillColor = ratio > 0.5 ? '#49aa86' : (ratio > 0.25 ? '#d98326' : '#bf3e55');
 
-    ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
+    ctx.fillStyle = '#352832';
     ctx.beginPath();
     ctx.roundRect(barX, barY, barW, barH, 6);
     ctx.fill();
@@ -277,13 +262,13 @@ export class CharacterBuilder {
       ctx.fill();
     }
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.strokeStyle = '#ffdb97';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(barX, barY, barW, barH, 6);
     ctx.stroke();
 
-    ctx.font = 'bold 13px Segoe UI, sans-serif';
+    ctx.font = 'bold 15px Trebuchet MS, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3;
@@ -293,7 +278,7 @@ export class CharacterBuilder {
     ctx.fillText(`${safeHp} / ${safeMax}`, W / 2, barY + barH / 2 + 0.5);
 
     // 2. Nametag Pill directly BELOW Health Bar (with red [ADMIN] tag when enabled)
-    ctx.font = 'bold 17px Segoe UI, sans-serif';
+    ctx.font = 'bold 18px Georgia, serif';
     const nameStr = `${safeName} `;
     const adminStr = adminFlag ? '[ADMIN] ' : '';
     const cbStr = `[CB ${combatLvl}]`;
@@ -306,41 +291,45 @@ export class CharacterBuilder {
     const pillY = 35;
     const pillH = 30;
 
-    ctx.fillStyle = 'rgba(12, 18, 28, 0.92)';
+    ctx.fillStyle = isLocal ? '#173e39' : '#323455';
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, 9);
     ctx.fill();
 
-    ctx.strokeStyle = adminFlag ? '#ef4444' : (isLocal ? '#f59e0b' : '#38bdf8');
+    ctx.strokeStyle = adminFlag ? '#ff8d75' : (isLocal ? '#ffc071' : '#8bdbec');
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, 9);
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    let curX = (W - totalTextW) / 2;
+    ctx.save();
+    ctx.translate(W / 2, 0);
+    ctx.scale(Math.min(1, (pillW - 18) / totalTextW), 1);
+    let curX = -totalTextW / 2;
     const textY = pillY + pillH / 2 + 0.5;
     ctx.fillStyle = isLocal ? '#fef3c7' : '#e0f2fe';
     ctx.fillText(nameStr, curX, textY);
     curX += wName;
 
     if (adminFlag) {
-      ctx.fillStyle = '#ef4444';
+      ctx.fillStyle = '#ff9784';
       ctx.fillText(adminStr, curX, textY);
       curX += wAdmin;
     }
 
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#f5cc87';
     ctx.fillText(cbStr, curX, textY);
+    ctx.restore();
 
     // 3. Activity Subtitle below Nametag
     if (actText && actText !== 'Idle') {
       ctx.textAlign = 'center';
-      ctx.font = '600 13px Segoe UI, sans-serif';
+      ctx.font = 'bold 16px Trebuchet MS, sans-serif';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
       ctx.strokeText(actText, W / 2, 81);
-      ctx.fillStyle = '#86efac';
+      ctx.fillStyle = '#fff1c4';
       ctx.fillText(actText, W / 2, 81);
     }
 

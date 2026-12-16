@@ -73,6 +73,7 @@ export function climate(scene, world, renderer) {
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.bias = -0.0003;
   key.shadow.normalBias = 0.032;
+  key.shadow.radius = 2;
   const clock = document.getElementById('island-clock');
   const tint = new T.Color();
   const paint = (target, night, day, sunset, gray) => {
@@ -90,11 +91,11 @@ export function climate(scene, world, renderer) {
     paint(e.horizon, 0x354573, 0xffebce, 0xff6935, 0xb0bfd4);
     paint(e.zenith, 0x090f32, 0x54a7e5, 0x502269, 0x788797);
     scene.fog.color.copy(e.horizon).lerp(e.zenith, 0.36);
-    scene.fog.density = 0.0052 + 0.002 * night + 0.007 * mist + 0.0022 * cloud;
+    scene.fog.density = 0.003 + 0.0013 * night + 0.0047 * mist + 0.0016 * cloud;
     scene.background.copy(scene.fog.color);
-    paint(hemi.color, 0x96b6fc, 0xfff7f2, 0xffc298, 0xc4d5ea);
-    paint(hemi.groundColor, 0x73649c, 0xdec4a8, 0xc07667);
-    hemi.intensity = 0.62 + 0.75 * daylight + 0.18 * cloud;
+    paint(hemi.color, 0x91b7f8, 0xd8edff, 0xffc298, 0xc4d5ea);
+    paint(hemi.groundColor, 0x8466a2, 0xe6bb9c, 0xc07667);
+    hemi.intensity = 0.76 + 0.6 * daylight + 0.18 * cloud;
     // A single shadow map follows the sun, then the moon. Fade across the horizon.
     const moon = sunDir.y < 0;
     key.position.copy(sunDir).multiplyScalar(moon ? -1 : 1);

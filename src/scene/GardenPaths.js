@@ -87,7 +87,7 @@ export const lamps = [
   [2, 2],
   [-2, 10],
   [2, 10],
-  [-10, 1.2],
+  [-11.6, -1.35],
   [11, 1.4],
   [-12, 12.4],
   [9.2, 11.4],
@@ -121,14 +121,55 @@ export function gardenPaths(scene) {
             Math.atan2(dir.x, dir.z) + 0.13 * Math.sin(n),
           );
         }
-        if (i % 2 === 0) {
-          const edge = (i % 4 === 0 ? 1 : -1) * w * 1.72;
-          add('stone', 0xb99a77, x + dir.z * edge, 0.09 + h, z - dir.x * edge, 0.26, 0.14, 0.28);
+        for (const s of [-1, 1]) {
+          const edge = s * w * 1.61;
+          const angle = Math.atan2(dir.x, dir.z);
+          const px = x + dir.z * edge,
+            pz = z - dir.x * edge;
+          if (k < 2 || (i + s + 1) % 3 === 0)
+            add('box', (i + s) % 2 ? 0xb28765 : 0xbb9379, px, 0.08 + h, pz, 0.19, 0.103, 0.717, 0, angle);
+          if ((i + s + k) % 5 === 0) {
+            const dx = s * dir.z,
+              dz = -s * dir.x;
+            add('stone', 0xc6aa8b, px + dx * 0.24, 0.09 + h, pz + dz * 0.24, 0.238, 0.14, 0.264);
+            for (let j = -1; j <= 1; j++)
+              add(
+                'gem',
+                j ? 0x608944 : 0x9eb755,
+                px + dx * 0.38 + 0.074 * j,
+                0.174 + h,
+                pz + dz * 0.38,
+                0.091,
+                0.293,
+                0.08,
+                -0.602 * j,
+              );
+          }
         }
       }
     });
+    // A stone compass marks the bend between the bakery awning and the bank.
+    add('drum', 0x8a604e, 0, 0.064, 12.64, 2.58, 0.094, 2.58);
+    add('drum', 0xecc791, 0, 0.105, 12.64, 2.311, 0.028, 2.311);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4,
+        r = i % 2 ? 0.47 : 0.598;
+      add(
+        'gem',
+        i % 2 ? 0xb0654a : 0x496766,
+        r * Math.sin(a),
+        0.122,
+        12.64 + r * Math.cos(a),
+        0.378,
+        0.029,
+        i % 2 ? 0.644 : 0.942,
+        0,
+        a,
+      );
+    }
+    add('drum', 0xffbf53, 0, 0.12, 12.64, 0.548, 0.043, 0.548);
     for (let i = 0; i < 7; i++)
-      add('box', i % 2 ? 0x928895 : 0xb6abb0, 0, 0.105 + i * 0.155, -19.05 - i * 0.27, 2.45, 0.19, 0.42);
+      add('box', i % 2 ? 0x928895 : 0xb6abb0, 0, 0.131 + i * 0.155, -18.21 - i * 0.327, 2.45, 0.225, 0.45);
     // Ferns and little red caps at the woodland edge, quartz on the quarry rim.
     for (let i = 0; i < 36; i++) {
       const a = i * 2.4,
@@ -149,9 +190,15 @@ export function gardenPaths(scene) {
     for (const [x, z] of lamps) {
       add('drum', 0x694031, x, 0.72, z, 0.14, 1.46, 0.14);
       add('drum', 0x465068, x, 0.19, z, 0.39, 0.34, 0.39);
+      for (const y of [0.425, 1.17]) add('drum', 0xd9a453, x, y, z, 0.221, 0.082, 0.221);
       add('box', 0x3a4256, x, 1.3, z, 0.44, 0.12, 0.44);
       add('box', 0xffdb78, x, 1.56, z, 0.34, 0.41, 0.34);
+      for (const a of [-1, 1])
+        for (const b of [-1, 1])
+          add('box', 0x334455, x + 0.176 * a, 1.56, z + 0.176 * b, 0.048, 0.433, 0.048);
+      add('box', 0x795441, x, 1.763, z, 0.497, 0.077, 0.497);
       add('roof', 0x294055, x, 1.9, z, 0.62, 0.33, 0.62);
+      add('roof', 0xdcf1ef, x, 2.026, z, 0.239, 0.128, 0.239);
       add('gem', 0xffbd4f, x, 2.09, z, 0.13, 0.19, 0.13);
       for (let i = 0; i < 9; i++) {
         const a = i * 2.4,

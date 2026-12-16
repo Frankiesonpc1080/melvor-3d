@@ -3,74 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Melvor 3D — Full Wiki Idle RPG</title>
-  <link rel="stylesheet" href="./styles.css?v=20261216p" />
-  <link rel="stylesheet" href="./cozy.css?v=20261216p" />
-  <link rel="stylesheet" href="./cozy-panels.css?v=20261216p" />
-  <link rel="stylesheet" href="./cozy-overlays.css?v=20261216p" />
-  <link rel="stylesheet" href="./village.css?v=20261216p" />
+  <title>Melvor 3D · Melvor Isle</title>
+  <link rel="stylesheet" href="./styles.css?v=20261216q" />
+  <link rel="stylesheet" href="./cozy.css?v=20261216q" />
+  <link rel="stylesheet" href="./cozy-panels.css?v=20261216q" />
+  <link rel="stylesheet" href="./cozy-overlays.css?v=20261216q" />
+  <link rel="stylesheet" href="./village.css?v=20261216q" />
+  <link rel="stylesheet" href="./isle.css?v=20261216q" />
   <script type="importmap">
     {
       "imports": {
-        "./src/ui/IconRenderer.js": "./src/ui/IconRenderer.js?v=20261216p",
-        "./src/data/VillageDialogue.js": "./src/data/VillageDialogue.js?v=20261216p",
-        "./src/scene/VillageChat.js": "./src/scene/VillageChat.js?v=20261216p",
-        "./src/scene/SpeechBubble.js": "./src/scene/SpeechBubble.js?v=20261216p",
-        "./src/audio/VillageVoices.js": "./src/audio/VillageVoices.js?v=20261216p",
-        "./src/data/VillageGifts.js": "./src/data/VillageGifts.js?v=20261216p",
-        "./src/data/VillagePerks.js": "./src/data/VillagePerks.js?v=20261216p",
-        "./src/data/VillageErrands.js": "./src/data/VillageErrands.js?v=20261216p",
-        "./src/data/VillageQuests.js": "./src/data/VillageQuests.js?v=20261216p",
-        "./src/data/VillageStories.js": "./src/data/VillageStories.js?v=20261216p",
-        "./src/ui/VillagePanel.js": "./src/ui/VillagePanel.js?v=20261216p",
-        "./src/scene/Neighbourhoods.js": "./src/scene/Neighbourhoods.js?v=20261216p",
-        "./src/scene/VillageHomes.js": "./src/scene/VillageHomes.js?v=20261216p",
-        "./src/scene/DailyRoutine.js": "./src/scene/DailyRoutine.js?v=20261216p",
-        "./src/scene/VillageWeather.js": "./src/scene/VillageWeather.js?v=20261216p",
-        "./src/data/VillageWeatherLines.js": "./src/data/VillageWeatherLines.js?v=20261216p",
-        "./src/scene/Villagers.js": "./src/scene/Villagers.js?v=20261216p",
-        "./src/scene/VillageMotion.js": "./src/scene/VillageMotion.js?v=20261216p",
-        "./src/scene/VillageSchedule.js": "./src/scene/VillageSchedule.js?v=20261216p",
-        "./src/scene/VillageProps.js": "./src/scene/VillageProps.js?v=20261216p",
-        "./src/scene/VillageRoutes.js": "./src/scene/VillageRoutes.js?v=20261216p",
-        "./src/scene/Meadow.js": "./src/scene/Meadow.js?v=20261216p",
-        "./src/scene/SkyLife.js": "./src/scene/SkyLife.js?v=20261216p",
-        "./src/scene/SeaLife.js": "./src/scene/SeaLife.js?v=20261216p",
-        "./src/scene/GardenPaths.js": "./src/scene/GardenPaths.js?v=20261216p",
-        "./src/scene/Climate.js": "./src/scene/Climate.js?v=20261216p",
-        "./src/scene/DaySky.js": "./src/scene/DaySky.js?v=20261216p",
-        "./src/scene/NightLights.js": "./src/scene/NightLights.js?v=20261216p",
-        "./src/scene/Weather.js": "./src/scene/Weather.js?v=20261216p",
-        "./src/scene/Winter.js": "./src/scene/Winter.js?v=20261216p",
-        "./src/scene/WorldBuilder.js": "./src/scene/WorldBuilder.js?v=20261216p",
-        "./src/scene/Art.js": "./src/scene/Art.js?v=20261216p",
-        "./src/scene/EnemyBuilder.js": "./src/scene/EnemyBuilder.js?v=20261216p",
-        "./src/ui/Gallery.js": "./src/ui/Gallery.js?v=20261216p",
-        "./src/scene/Provisions.js": "./src/scene/Provisions.js?v=20261216p",
-        "./src/scene/SkillEffects.js": "./src/scene/SkillEffects.js?v=20261216p",
-        "./src/scene/Handwork.js": "./src/scene/Handwork.js?v=20261216p",
-        "./src/scene/ItemModels.js": "./src/scene/ItemModels.js?v=20261216p",
-        "./src/scene/Fauna.js": "./src/scene/Fauna.js?v=20261216p",
-        "./sprites/items.js": "./sprites/items.js?v=20261216p",
-        "./sprites/monsters.js": "./sprites/monsters.js?v=20261216p",
-        "./src/scene/GearArt.js": "./src/scene/GearArt.js?v=20261216p",
-        "./src/scene/CreatureRig.js": "./src/scene/CreatureRig.js?v=20261216p",
-        "./src/audio/Music.js": "./src/audio/Music.js?v=20261216p",
-        "./src/audio/Ambience.js": "./src/audio/Ambience.js?v=20261216p",
-        "./src/audio/Effects.js": "./src/audio/Effects.js?v=20261216p",
-        "./src/audio/MonsterVoices.js": "./src/audio/MonsterVoices.js?v=20261216p",
-        "./src/audio/WeaponSounds.js": "./src/audio/WeaponSounds.js?v=20261216p",
-        "./src/audio/SpellSounds.js": "./src/audio/SpellSounds.js?v=20261216p",
-        "./src/audio/SoundEngine.js": "./src/audio/SoundEngine.js?v=20261216p",
-        "./src/scene/EffectsManager.js": "./src/scene/EffectsManager.js?v=20261216p",
+        "./src/ui/IconRenderer.js": "./src/ui/IconRenderer.js?v=20261216q",
+        "./src/data/VillageDialogue.js": "./src/data/VillageDialogue.js?v=20261216q",
+        "./src/scene/VillageChat.js": "./src/scene/VillageChat.js?v=20261216q",
+        "./src/scene/SpeechBubble.js": "./src/scene/SpeechBubble.js?v=20261216q",
+        "./src/audio/VillageVoices.js": "./src/audio/VillageVoices.js?v=20261216q",
+        "./src/data/VillageGifts.js": "./src/data/VillageGifts.js?v=20261216q",
+        "./src/data/VillagePerks.js": "./src/data/VillagePerks.js?v=20261216q",
+        "./src/data/VillageErrands.js": "./src/data/VillageErrands.js?v=20261216q",
+        "./src/data/VillageQuests.js": "./src/data/VillageQuests.js?v=20261216q",
+        "./src/data/VillageStories.js": "./src/data/VillageStories.js?v=20261216q",
+        "./src/ui/VillagePanel.js": "./src/ui/VillagePanel.js?v=20261216q",
+        "./src/scene/Neighbourhoods.js": "./src/scene/Neighbourhoods.js?v=20261216q",
+        "./src/scene/VillageHomes.js": "./src/scene/VillageHomes.js?v=20261216q",
+        "./src/scene/DailyRoutine.js": "./src/scene/DailyRoutine.js?v=20261216q",
+        "./src/scene/VillageWeather.js": "./src/scene/VillageWeather.js?v=20261216q",
+        "./src/data/VillageWeatherLines.js": "./src/data/VillageWeatherLines.js?v=20261216q",
+        "./src/scene/Villagers.js": "./src/scene/Villagers.js?v=20261216q",
+        "./src/scene/VillageMotion.js": "./src/scene/VillageMotion.js?v=20261216q",
+        "./src/scene/VillageSchedule.js": "./src/scene/VillageSchedule.js?v=20261216q",
+        "./src/scene/VillageProps.js": "./src/scene/VillageProps.js?v=20261216q",
+        "./src/scene/VillageRoutes.js": "./src/scene/VillageRoutes.js?v=20261216q",
+        "./src/scene/Meadow.js": "./src/scene/Meadow.js?v=20261216q",
+        "./src/scene/SkyLife.js": "./src/scene/SkyLife.js?v=20261216q",
+        "./src/scene/SeaLife.js": "./src/scene/SeaLife.js?v=20261216q",
+        "./src/scene/GardenPaths.js": "./src/scene/GardenPaths.js?v=20261216q",
+        "./src/scene/Climate.js": "./src/scene/Climate.js?v=20261216q",
+        "./src/scene/DaySky.js": "./src/scene/DaySky.js?v=20261216q",
+        "./src/scene/NightLights.js": "./src/scene/NightLights.js?v=20261216q",
+        "./src/scene/Weather.js": "./src/scene/Weather.js?v=20261216q",
+        "./src/scene/Winter.js": "./src/scene/Winter.js?v=20261216q",
+        "./src/scene/WorldBuilder.js": "./src/scene/WorldBuilder.js?v=20261216q",
+        "./src/scene/Art.js": "./src/scene/Art.js?v=20261216q",
+        "./src/scene/EnemyBuilder.js": "./src/scene/EnemyBuilder.js?v=20261216q",
+        "./src/ui/Gallery.js": "./src/ui/Gallery.js?v=20261216q",
+        "./src/scene/Provisions.js": "./src/scene/Provisions.js?v=20261216q",
+        "./src/scene/SkillEffects.js": "./src/scene/SkillEffects.js?v=20261216q",
+        "./src/scene/IslandFinish.js": "./src/scene/IslandFinish.js?v=20261216q",
+        "./src/scene/LandmarkData.js": "./src/scene/LandmarkData.js?v=20261216q",
+        "./src/scene/Workshops.js": "./src/scene/Workshops.js?v=20261216q",
+        "./src/scene/Handwork.js": "./src/scene/Handwork.js?v=20261216q",
+        "./src/scene/ItemModels.js": "./src/scene/ItemModels.js?v=20261216q",
+        "./src/scene/Fauna.js": "./src/scene/Fauna.js?v=20261216q",
+        "./sprites/items.js": "./sprites/items.js?v=20261216q",
+        "./sprites/monsters.js": "./sprites/monsters.js?v=20261216q",
+        "./src/scene/GearArt.js": "./src/scene/GearArt.js?v=20261216q",
+        "./src/scene/CreatureRig.js": "./src/scene/CreatureRig.js?v=20261216q",
+        "./src/audio/Music.js": "./src/audio/Music.js?v=20261216q",
+        "./src/audio/Ambience.js": "./src/audio/Ambience.js?v=20261216q",
+        "./src/audio/Effects.js": "./src/audio/Effects.js?v=20261216q",
+        "./src/audio/MonsterVoices.js": "./src/audio/MonsterVoices.js?v=20261216q",
+        "./src/audio/WeaponSounds.js": "./src/audio/WeaponSounds.js?v=20261216q",
+        "./src/audio/SpellSounds.js": "./src/audio/SpellSounds.js?v=20261216q",
+        "./src/audio/SoundEngine.js": "./src/audio/SoundEngine.js?v=20261216q",
+        "./src/scene/EffectsManager.js": "./src/scene/EffectsManager.js?v=20261216q",
         "three": "./vendor/three/three.module.js",
         "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
-        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216p",
-        "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216p",
-        "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216p",
-        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216p",
-        "./src/state/gameState.js": "./src/state/gameState.js?v=20261216p",
-        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216p"
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216q",
+        "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216q",
+        "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216q",
+        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216q",
+        "./src/state/gameState.js": "./src/state/gameState.js?v=20261216q",
+        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216q"
       }
     }
   </script>
@@ -108,7 +112,7 @@
         <span>•</span>
         <span>Scroll to zoom</span>
         <span>•</span>
-        <span>Click a zone</span>
+        <span>WASD to walk</span>
       </div>
     </div>
 
@@ -176,12 +180,19 @@
     </div>
 
     <div id="auth-overlay" class="welcome-overlay hidden">
+      <section class="arrival">
+        <div class="arrival-art">
+          <div class="arrival-logo">
+            <div class="star-rule" aria-hidden="true">✦</div>
+            <h1>Melvor <span>3D</span></h1>
+          </div>
+        </div>
       <div class="welcome-card">
         <div class="welcome-head">
           <div id="welcome-emblem" class="brand-emblem" style="width:44px;height:44px"></div>
           <div>
-            <h2 class="welcome-title">Melvor 3D Account</h2>
-            <div class="welcome-sub">Sign in or register to save your progress &amp; track account roles.</div>
+            <h2 class="welcome-title">Welcome to the isle</h2>
+            <div class="welcome-sub">Your character and progress are saved in this browser.</div>
           </div>
         </div>
 
@@ -221,7 +232,7 @@
           </div>
 
           <div class="welcome-field">
-            <div class="welcome-label">Select XP Rate</div>
+            <div class="welcome-label">Choose your pace</div>
             <div id="welcome-diff-grid" class="diff-grid">
               <button type="button" class="diff-card diff-easy" data-diff="easy">
                 <div class="diff-badge">3× XP</div>
@@ -231,7 +242,7 @@
               <button type="button" class="diff-card diff-medium selected" data-diff="medium">
                 <div class="diff-badge">1× XP</div>
                 <div class="diff-name">Medium</div>
-                <div class="diff-desc">Balanced classic Melvor rates</div>
+                <div class="diff-desc">Classic skill and mastery rates</div>
               </button>
               <button type="button" class="diff-card diff-hard" data-diff="hard">
                 <div class="diff-badge">0.5× XP</div>
@@ -244,9 +255,10 @@
           <button type="submit" id="btn-auth-register" class="btn btn-primary welcome-start-btn">Create Account &amp; Play</button>
         </form>
       </div>
+      </section>
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261216p"></script>
+  <script type="module" src="./src/main.js?v=20261216q"></script>
 </body>
 </html>

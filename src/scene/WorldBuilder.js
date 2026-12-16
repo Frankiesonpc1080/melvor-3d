@@ -1,3 +1,4 @@
+import { landmark, turf, water, gardenBed, terrace } from './IslandFinish.js';
 import { skyLife } from './SkyLife.js';
 import { seaLife, wave } from './SeaLife.js';
 import { gardenPaths } from './GardenPaths.js';
@@ -6,7 +7,7 @@ import { stock } from './Workshops.js';
 import { winter } from './Winter.js';
 import { meadow } from './Meadow.js';
 import { villagers } from './Villagers.js';
-import { landscape, foliage, dress } from './Art.js';
+import { landscape, foliage, dress, detail } from './Art.js';
 import * as THREE from 'three';
 import { MINING_ORES, TREES } from '../data/gameData.js';
 
@@ -36,18 +37,18 @@ export const ZONE_SPOTS = {
   fishing:      new THREE.Vector3(-22.2, 0.45, 20.6),
   cooking:      new THREE.Vector3(-3.0, 0, 6.2),
   firemaking:   new THREE.Vector3(-6.2, 0, 6.2),
-  smithing:     new THREE.Vector3(4.0, 0, 5.5),
+  smithing:     new THREE.Vector3(3.6, 0, 6.65),
   fletching:    new THREE.Vector3(7.5, 0, 6.2),
-  crafting:     new THREE.Vector3(6.2, 0, 8.8),
+  crafting:     new THREE.Vector3(5.65, 0, 9),
   bank:         new THREE.Vector3(-2.0, 0, 13.0),
   shop:         new THREE.Vector3(2.2, 0, 13.0),
-  thieving:     new THREE.Vector3(-6.0, 0, 14.5),
-  farming:      new THREE.Vector3(-21.0, 0, 1.5),
+  thieving:     new THREE.Vector3(-7.2, 0, 16.3),
+  farming:      new THREE.Vector3(-22, 0, 1.1),
   runecrafting: new THREE.Vector3(-2.5, 0, -15.5),
   prayer:       new THREE.Vector3(2.5, 0, -15.5),
-  herblore:     new THREE.Vector3(19.5, 0, 1.5),
+  herblore:     new THREE.Vector3(19.95, 0, 3.95),
   summoning:    new THREE.Vector3(22.5, 0, -2.5),
-  astrology:    new THREE.Vector3(0, 1.0, -23.5),
+  astrology:    new THREE.Vector3(0, 1.1, -23.18),
   agility:      new THREE.Vector3(-25.5, 0, -3.5),
   township:     new THREE.Vector3(-9.5, 0, 21.5),
   combat:       new THREE.Vector3(15.5, 0, 16.0),
@@ -57,9 +58,9 @@ export const HERO_COMBAT_POS = new THREE.Vector3(15.5, 0, 16.0);
 export const ENEMY_SPAWN_POS = new THREE.Vector3(20.5, 0, 16.0);
 
 export const CAMERA_PRESETS = {
-  overview:     { pos: new THREE.Vector3(0, 38, 52),       target: new THREE.Vector3(0, 1.0, 1.5) },
-  woodcutting:  { pos: new THREE.Vector3(-28, 15, 4),      target: new THREE.Vector3(-17, 2.2, -13) },
-  mining:       { pos: new THREE.Vector3(29, 15, 4),       target: new THREE.Vector3(17.5, 2.0, -13) },
+  overview:     { pos: new THREE.Vector3(0, 45, 58),       target: new THREE.Vector3(0, 1.0, 2.5) },
+  woodcutting:  { pos: new THREE.Vector3(-30, 19, 6),      target: new THREE.Vector3(-17, 2.2, -13) },
+  mining:       { pos: new THREE.Vector3(31, 19, 6),       target: new THREE.Vector3(17.5, 2.0, -13) },
   fishing:      { pos: new THREE.Vector3(-32, 11, 30),     target: new THREE.Vector3(-20, 1.0, 19) },
   cooking:      { pos: new THREE.Vector3(-10, 8.5, 16),    target: new THREE.Vector3(-4.2, 1.2, 5.2) },
   firemaking:   { pos: new THREE.Vector3(-12, 8.5, 16),    target: new THREE.Vector3(-6.2, 1.2, 5.2) },
@@ -125,6 +126,8 @@ export class WorldBuilder {
     this.buildCombatArena();
     this.residents = new Map();
     this.animateVillagers = villagers(scene, this.residents, this.interactables);
+    turf(this.grass,'grass',32.5,this.residents.values());
+    this.tide=water(scene,this.ocean);
     this.animateMeadow = meadow(scene,this.interactables);
     this.animateSnow = winter(scene);
     this.buildDecor();
@@ -177,19 +180,7 @@ export class WorldBuilder {
       new THREE.CylinderGeometry(32.5, 34.0, 0.8, 32),
       flatMat(0x84b755, { roughness: 0.88 })
     );
-    const meadow = new Uint8Array(256 * 256 * 4);
-    for (let i = 0; i < meadow.length; i += 4) {
-      const x = (i / 4) % 256, z = Math.floor(i / 1024);
-      const patch = Math.sin(x * .18 + Math.cos(z * .31)) * Math.cos(z * .23 + Math.sin(x * .13));
-      const fleck = Math.sin(i * 13.131 + x * z) * 8;
-      meadow.set([218 + patch * 29 + fleck, 233 + patch * 14 + fleck, 219 - patch * 20, 255], i);
-    }
-    const map = new THREE.DataTexture(meadow, 256, 256);
-    map.magFilter = THREE.LinearFilter;
-    map.minFilter = THREE.LinearMipmapLinearFilter;
-    map.generateMipmaps = true;
-    map.needsUpdate = true;
-    grass.material.map = map;
+    this.grass = grass;
     grass.position.y = -0.35;
     grass.receiveShadow = true;
     this.scene.add(grass);
@@ -197,148 +188,163 @@ export class WorldBuilder {
     // Forest mound
     const fm = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 0.45, 14), flatMat(0x498450));
     fm.position.set(-18, 0.05, -14);
+    turf(fm,'forest',11);
     fm.receiveShadow = true;
     this.scene.add(fm);
 
     // Quarry plateau
     const qp = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 0.55, 10), flatMat(0x6d747d));
     qp.position.set(18, 0.08, -14);
+    turf(qp,'stone',11);
     qp.receiveShadow = true;
     this.scene.add(qp);
 
     // Observatory hill
-    const oh = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 7.5, 1.2, 12), flatMat(0x4b5563));
+    const oh = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 7.25, 1.2, 12), flatMat(0x4b5563));
     oh.position.set(0, 0.5, -25.5);
+    turf(oh,'stone',5.5);
     oh.receiveShadow = true;
     this.scene.add(oh);
   }
 
   buildForestZone() {
-    const spots = [
-      [-15, -7], [-20, -9], [-24, -13], [-21, -18],
-      [-15, -20], [-10, -17], [-11, -11], [-17, -13.5],
-    ];
-    const styles = [
-      { trunk: 0x6b4423, canopy: 0x3a8c47, scale: 1.0, magic: false },
-      { trunk: 0x5c3a1e, canopy: 0x2f7a3e, scale: 1.15, magic: false },
-      { trunk: 0x594a34, canopy: 0x6ba34a, scale: 1.2, magic: false },
-      { trunk: 0x543320, canopy: 0xd96b27, scale: 1.25, magic: false },
-      { trunk: 0x3b2517, canopy: 0x1f4f32, scale: 1.35, magic: false },
-      { trunk: 0x412b5e, canopy: 0x7e3af2, scale: 1.4, magic: true },
-      { trunk: 0x7c2d12, canopy: 0xb91c1c, scale: 1.5, magic: false },
-      { trunk: 0x312e81, canopy: 0x38bdf8, scale: 1.45, magic: true },
-    ];
-
-    const props = [];
-    for (let i = 0; i < spots.length; i++) {
-      const [x, z] = spots[i];
-      const st = styles[i];
-      const g = new THREE.Group();
-      g.position.set(x, 0.2, z);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * st.scale, 0.45 * st.scale, 2.2 * st.scale, 7), flatMat(st.trunk));
-      trunk.position.y = 1.1 * st.scale;
-      trunk.castShadow = true;
-      g.add(trunk);
-
-      const cMat = flatMat(st.canopy, {
-        emissive: st.magic ? st.canopy : 0x000000,
-        emissiveIntensity: st.magic ? 0.35 : 0,
+    // Open the centre onto the forest trail. Smaller trees frame the front edge.
+    const grove = {
+      normal: [-17.8,-7.3, 0x45874d,.76],
+      oak: [-19.1,-10.9, 0x68933c,.91],
+      willow: [-21.5,-6.9, 0x87ab50,.83],
+      teak: [-11.6,-11.6, 0x99923c,.86],
+      unholy: [-25.3,-9, 0x663459,.82],
+      maple: [-14.4,-6.6, 0xe87325,.8],
+      mahogany: [-22.7,-10.9, 0x426952,.92],
+      yew: [-26.7,-12.5, 0x216352,.96],
+      cursed: [-15.3,-14.3, 0x873a53,.81],
+      magic: [-11.1,-15.3, 0x855ad7,.86],
+      redwood: [-20,-22.1, 0x245c52,1.29],
+      spruce: [-16.3,-22.6, 0x39756b,1.18],
+      hornbeam: [-19.3,-14.8, 0xabc351,.94],
+      grove: [-23.1,-14.7, 0x49ac88,.86],
+      linden: [-26.5,-16.4, 0x9fb04e,.87],
+      elderwood: [-23.2,-19.1, 0x9996d6,1.03],
+      red_oak: [-19.4,-18.4, 0xae4529,.98],
+      revenant: [-15.5,-18.3, 0x44bcae,.95],
+      mystic: [-11.3,-19.6, 0x4a96c7,.93],
+      carrion: [-12.3,-22.5, 0x974452,.88],
+    };
+    this.forest = TREES.map((tree, i) => {
+      const species = tree.id.replace(/_tree$/, '');
+      const [x,z,canopy,scale] = grove[species];
+      const group = new THREE.Group();
+      group.position.set(x,.275,z);
+      group.name = tree.name;
+      foliage(group, {species, canopy, scale}, i);
+      tagInteractable(group, {
+        kind: 'tree', skill: 'woodcutting', id: tree.id, label: tree.name,
+        sub: `Lv ${tree.level} • Click to Chop`,
       });
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3 * st.scale, 0), cMat);
-      crown.position.y = 2.75 * st.scale;
-      crown.castShadow = true;
-      g.add(crown);
-      foliage(g, st, i);
-
-      if (st.magic) {
-        const orb = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.26, 0),
-          flatMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.9 })
-        );
-        orb.position.set(1.3, 2.9, 0);
-        orb.userData.baseY = 2.9;
-        orb.userData.phase = i * 1.5;
-        g.add(orb);
-        this.floaters.push(orb);
-      }
-
-      const treeData = TREES[Math.min(TREES.length - 1, i * 2)] || TREES[0];
-      tagInteractable(g, {
-        kind: 'tree',
-        id: treeData.id,
-        skill: 'woodcutting',
-        label: treeData.name,
-        sub: `Lv ${treeData.level} • Click to Chop`,
-      });
-      this.interactables.push(g);
-      this.scene.add(g);
-      props.push({ group: g, wobble: 0, basePos: g.position.clone() });
-    }
-
-    this.forest = props;
-    TREES.forEach((t, idx) => {
-      this.treeMeshes.set(t.id, props[idx % props.length]);
+      this.interactables.push(group);
+      this.scene.add(group);
+      const entry = {group, wobble:0, basePos:group.position.clone()};
+      this.treeMeshes.set(tree.id, entry);
+      return entry;
     });
   }
 
   buildMiningZone() {
-    const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.8, 0), flatMat(0x4b5563, { roughness: 0.96 }));
-    cliff.scale.set(2.4, .73, .85);
-    cliff.position.set(19, 1.0, -21);
-    cliff.castShadow = true;
-    this.scene.add(cliff);
-
-    const oreCoords = [
-      [12.5, -15], [15.5, -17.5], [19, -17], [22.5, -15],
-      [23.5, -11.5], [20.5, -8.5], [16.5, -8.5], [14, -11.8],
-    ];
-    const veinColors = [0xa855f7, 0xd97736, 0xcbd5e1, 0x9a5b48, 0x1f2937, 0x3b82f6, 0x10b981, 0x06b6d4];
-    const props = [];
-
-    for (let i = 0; i < oreCoords.length; i++) {
-      const [x, z] = oreCoords[i];
-      const g = new THREE.Group();
-      g.position.set(x, 0.34, z);
-
-      const rubble = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.2, 0.25, 7), flatMat(0x3f444c));
-      rubble.position.y = 0.1;
-      g.add(rubble);
-
-      const rockBody = new THREE.Group();
-      const main = new THREE.Mesh(new THREE.DodecahedronGeometry(1.02, 0), flatMat(0x57534e, { roughness: 0.92 }));
-      main.scale.set(1.1, 0.85, 1.05);
-      main.position.y = 0.68;
-      main.castShadow = true;
-      rockBody.add(main);
-
-      const vMat = flatMat(veinColors[i], { metalness: 0.4, emissive: veinColors[i], emissiveIntensity: i >= 5 ? 0.25 : 0 });
-      for (let j = 0; j < 4; j++) {
-        const ang = (j / 4) * Math.PI * 2;
-        const v = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), vMat);
-        v.position.set(Math.cos(ang) * 0.66, 0.68, Math.sin(ang) * 0.66);
-        v.scale.set(1.25, 2.6 + j * .46, 1.25);
-        v.position.y = 1.18;
-        v.rotation.z = -.48 * Math.cos(ang);
-        v.rotation.x = .48 * Math.sin(ang);
-        rockBody.add(v);
+    // Keep the tunnel entrance in front of the cliff and the rail bed clear.
+    detail(this.scene, add => {
+      for(let j=0;j<12;j++){
+        const x=8.1+j*1.68, h=2.8+2.7*Math.sin(j*2.5)**2;
+        const z=-21.8+.55*Math.sin(j);
+        add('stone',j%2?0x61566a:0x545667,x,h*.34,z,3.5,h,3.8,0,j);
+        add('stone',0x797782,x+.12,h*.72,z-.15,2.65,h*.37,2.85,0,j);
+        if(h>4.4)add('stone',0xece7d7,x+.07,h*.87,z-.16,1.86,.41,2.02,0,j);
       }
-      g.add(rockBody);
+      for(const s of [-1,1]){
+        add('stone',0x575562,17.3+s*2.91,1.55,-20.3,2.3,4,2.6);
+        add('stone',0x87787b,17.3+s*1.15,3.94,-20.2,3,1.84,2.3);
+      }
+    });
 
-      const oreData = MINING_ORES[Math.min(MINING_ORES.length - 1, i)] || MINING_ORES[0];
-      tagInteractable(g, {
-        kind: 'ore',
-        id: oreData.id,
-        skill: 'mining',
-        label: oreData.name,
-        sub: `Lv ${oreData.level} • Click to Mine`,
+    // The centre lane and the tram tracks to the north stay open.
+    const veins = {
+      rune_essence: [18.2,-5.3,0xb98bf1,'shard'],
+      copper: [15.3,-5.6,0xe98742,'slab'],
+      tin: [21.3,-5.8,0xd3e0e2,'nugget'],
+      iron: [19.6,-8.4,0xbc7253,'slab'],
+      coal: [16.4,-8.3,0x272033,'nugget'],
+      silver: [23,-8.6,0xe2ecff,'prism'],
+      gold: [12.2,-7.1,0xffbe35,'nugget'],
+      crystal: [9.7,-10,0x85dcf8,'shard'],
+      mithril: [13,-11,0x4785eb,'prism'],
+      adamantite: [19.1,-11.6,0x43b86d,'slab'],
+      runite: [22.3,-11.8,0x32d6d1,'shard'],
+      pure_crystal: [25.6,-10.7,0xccfffa,'shard'],
+      dragonite: [26.5,-14,0xe7473b,'prism'],
+      pure_essence: [9,-13.5,0xf8edff,'prism'],
+      corundumite: [12,-14.2,0xff84bb,'slab'],
+      onyx: [14.8,-13.8,0x2b2635,'prism'],
+      iridium: [20.5,-14.7,0x9167cd,'shard'],
+      palladium: [23.5,-14.7,0xe4c7a4,'nugget'],
+      augite: [10.4,-16.9,0x605399,'prism'],
+      oricha: [13.6,-17.3,0x73bd91,'slab'],
+      meteorite: [20.4,-17.5,0xff7542,'nugget'],
+      divinite: [23.3,-17.5,0xffe784,'shard'],
+      cerulean: [26.4,-17.2,0x46b1ff,'slab'],
+    };
+    const ground = .355;
+    detail(this.scene, add => {
+      for (const [x,z] of Object.values(veins)) {
+        add('drum',0x484959,x,ground+.026,z,1.91,.075,1.67,0,x);
+        for (let j=0;j<7;j++) {
+          const a = x+j*2.4;
+          add('stone',j%2?0x807a78:0x5e5861,x+.82*Math.cos(a),ground+.1,z+.76*Math.sin(a),.38,.22,.28,0,a);
+        }
+      }
+    });
+    MINING_ORES.forEach((ore,i) => {
+      const [x,z,colour,form] = veins[ore.id];
+      const group = new THREE.Group();
+      group.position.set(x,ground,z);
+      group.name = ore.name;
+      const rockBody = detail(group, add => {
+        const shell = [0x504753,0x655965,0x465567,0x574e4b][i%4];
+        const height = .84 + (i%5)*.1;
+        const sides = 3 + (i%4);
+        const light = new THREE.Color(colour).lerp(new THREE.Color(0xfff5e4),.25);
+        add('stone',shell,0,.42,0,1.64,height,1.46,.11,i);
+        for(let j=0;j<sides;j++){
+          const a = i + j*Math.PI*2/sides, dx = Math.cos(a), dz = Math.sin(a);
+          const lean = -.24 - .32*Math.cos(j+i)**2;
+          const length = height*(.83+.55*Math.sin(i+j)**2);
+          add('stone',shell,.51*dx,.31,.51*dz,.77,.77,.77,0,-a);
+          const tint = j%3 ? colour : light;
+          if(form==='slab'){
+            add('box',tint,.53*dx,.69,.53*dz,.29,length*.7,.46,lean,-a);
+            add('box',light,.66*dx,.55,.66*dz,.23,.49,.11,-.8,-a);
+          } else if(form==='nugget'){
+            add('stone',tint,.54*dx,.73,.54*dz,.5,length*.51,.56,lean,-a);
+            add('gem',colour,.77*dx,.45,.77*dz,.29,.38,.25,lean,-a);
+          } else {
+            const prism = form==='prism';
+            add(prism?'drum':'gem',tint,.5*dx,.92,.5*dz,.39,prism?length*.68:length,.42,lean,-a);
+            if(prism) {
+              const r = .5 - Math.sin(lean)*length*.42;
+              add('cone',light,r*dx,.92+Math.cos(lean)*length*.42,r*dz,.39,.26*length,.42,lean,-a);
+            }
+          }
+        }
+        add(form==='nugget'?'stone':'gem',colour,0,.91,0,.76,form==='shard'?height*1.86:height*.81,.78,.12,i);
       });
-      this.interactables.push(g);
-      this.scene.add(g);
-      props.push({ group: g, rockBody, wobble: 0 });
-    }
-
-    MINING_ORES.forEach((o, idx) => {
-      this.oreMeshes.set(o.id, props[idx % props.length]);
+      rockBody.material.metalness = .19;
+      rockBody.material.roughness = .53;
+      tagInteractable(group, {
+        kind: 'ore', skill:'mining', id:ore.id, label:ore.name,
+        sub:`Lv ${ore.level} • Click to Mine`,
+      });
+      this.interactables.push(group);
+      this.scene.add(group);
+      this.oreMeshes.set(ore.id, {group, rockBody, wobble:0});
     });
   }
 
@@ -358,7 +364,7 @@ export class WorldBuilder {
     }
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 2.0, 6), dark);
     post.position.set(1.2, 1.1, 4.6);
-    const glow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.3), flatMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.9 }));
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.3), flatMat(0xffda86, { emissive: 0xff9a31, emissiveIntensity: 1.3 }));
     glow.position.set(1.2, 2.1, 4.6);
     pier.add(post, glow);
     dress(pier, 'pier');
@@ -368,14 +374,13 @@ export class WorldBuilder {
     const boat = new THREE.Group();
     boat.position.set(-25, .29, 19);
     boat.rotation.y = 0.6;
-    boat.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 3.0), flatMat(0x8b5a2b)));
+    this.boatLight=landmark(boat,'sloop');
     this.rowboat = boat;
-    dress(boat, 'boat');
     dock.add(boat);
 
     for (let i = 0; i < 3; i++) {
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.62, 18),
+        new THREE.RingGeometry(0.51, 0.57, 32),
         new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
       );
       ring.rotation.x = -Math.PI / 2;
@@ -624,20 +629,10 @@ export class WorldBuilder {
   buildObservatory() {
     const obs = new THREE.Group();
     obs.position.set(0, 1.1, -25.5);
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 2.4, 10), flatMat(0xe2e8f0));
-    tower.position.y = 1.2;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.55, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), flatMat(0x7c3aed));
-    dome.position.y = 2.4;
-    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.9, 6), flatMat(0xfbbf24, { metalness: 0.7 }));
-    scope.position.set(0, 3.72, 1.43);
-    scope.rotation.x = 1.13;
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(.29,.29,.18,10),flatMat(0x43cddd));
-    lens.position.y = .94;
-    scope.add(lens);
-    obs.add(tower, dome, scope);
-
+    this.towerLights=landmark(obs,'observatory');
+    terrace(obs);
     for (let i = 0; i < 4; i++) {
-      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), flatMat(0xc084fc, { emissive: 0xc084fc, emissiveIntensity: 1.0 }));
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), flatMat(0xffcb68, { emissive: 0xffcb68, emissiveIntensity: 1.0 }));
       const a = (i / 4) * Math.PI * 2;
       star.position.set(Math.cos(a) * 2.5, 3.6, Math.sin(a) * 2.5);
       star.userData.baseY = 3.6;
@@ -646,7 +641,7 @@ export class WorldBuilder {
       obs.add(star);
     }
 
-    dress(obs, 'astrology');
+
     tagInteractable(obs, { kind: 'zone', skill: 'astrology', label: 'Observatory', sub: 'Open Astrology' });
     this.interactables.push(obs);
     this.scene.add(obs);
@@ -750,8 +745,8 @@ export class WorldBuilder {
 
   buildSelectionRing() {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.25, 1.55, 24),
-      new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      new THREE.RingGeometry(1.34, 1.43, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffdd84, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.14;
@@ -782,7 +777,7 @@ export class WorldBuilder {
   syncMiningRocks(miningRocks) {
     for (const [oreId, entry] of this.oreMeshes.entries()) {
       const st = miningRocks[oreId];
-      if (st) entry.rockBody.visible = !st.depleted;
+      entry.rockBody.visible = !st?.depleted;
     }
   }
 
@@ -794,13 +789,16 @@ export class WorldBuilder {
         slot.cropGroup.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); });
         slot.cropGroup.clear();
         slot.cropId = data?.cropId;
-        if (slot.cropId) dress(slot.cropGroup, 'crop');
+        if (slot.cropId) {
+          gardenBed(slot.cropGroup, slot.cropId);
+          tagInteractable(slot.cropGroup, slot.plot.children[0].userData.interact);
+        }
       }
       if (!data || !data.cropId) continue;
       const progress = data.ready ? 1.0 : Math.max(0.25, data.elapsed / data.duration);
-      const col = data.ready ? 0xfbbf24 : (data.type === 'herb' ? 0x34d399 : 0x65a30d);
-      slot.cropGroup.scale.y = progress;
-      slot.cropGroup.children[0].material.color.set(col);
+      const fullness = .48 + .52*progress;
+      slot.cropGroup.scale.set(fullness,progress,fullness);
+      slot.cropGroup.children[0].material.color.setHex(data.ready ? 0xffffff : 0xc7ddaf);
     }
   }
 
@@ -833,6 +831,8 @@ export class WorldBuilder {
     this.animateSky(t);
     this.fishLanded = this.animateSea(t, dt);
     this.animateVillagers(t,env);
+    this.tide(t);
+    this.towerLights.emissiveIntensity=this.boatLight.emissiveIntensity=.18+1.9*(env?.night??0);
     this.animateMeadow(t,env);
     this.animateSnow(t, env);
     this.animateArena(t);

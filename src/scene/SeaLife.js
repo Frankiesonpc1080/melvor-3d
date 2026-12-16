@@ -51,18 +51,27 @@ export function seaLife(scene) {
   const bodies = shoal((add) => {
     add('stone', 0xfdfbfb, 0, 0, 0, 0.45, 0.56, 1.32);
     add('stone', 0xffeec9, 0, -0.1, 0.04, 0.41, 0.43, 1.07);
-    add('cone', 0xe3c785, 0, 0.29, -0.09, 0.1, 0.3, 0.49, 0.0, 0, -0.49);
+    add('gem', 0xbd813e, 0, .183, -.076, .379, .287, 1.03);
+    add('gem', 0x472d34, 0, -.046, .641, .184, .042, .12);
+    for (let j = 0; j < 3; j++)
+      add('gem', j % 2 ? 0xe3865c : 0xeab879, 0, .285 - .045 * j, .031 - .15 * j, .102, .35, .236, 0, 0, -.6);
     for (const side of [-1, 1]) {
       add('stone', 0xffffff, side * 0.154, 0.06, 0.37, 0.166, 0.17, 0.18);
       add('stone', 0x202039, side * 0.219, 0.067, 0.39, 0.079, 0.12, 0.099);
+      add('gem', 0xffffff, side * .255, .087, .4, .038, .036, .044);
+      add('gem', 0xd58262, side * .206, .047, .236, .068, .306, .107, 0, 0, .26);
       add('stone', 0xffdd9a, side * 0.238, -0.065, 0.08, 0.12, 0.25, 0.44, -side * 0.89, 0, 0.6);
-      for (let j = 0; j < 3; j++)
-        add('stone', 0xa45347, side * (0.22 - j * 0.02), 0.085, -0.15 * j, 0.061, 0.19, 0.079, 0, 0, 0.34);
+      for (let j = 0; j < 4; j++) {
+        add('gem', 0xac5947, side * (.222 - j * .019), .096, -.135 * j, .067, .202, .1, 0, 0, .36);
+        add('gem', 0xfffbca, side * (.235 - j * .019), -.008, -.135 * j, .047, .087, .105);
+      }
     }
   });
   const tails = shoal((add) => {
-    for (const side of [-1, 1])
+    for (const side of [-1, 1]) {
       add('stone', 0xffdfaa, 0, side * 0.126, -0.153, 0.128, 0.19, 0.56, 0, 0, side * 0.69);
+      add('gem', 0xad573c, 0, side * .283, -.34, .078, .152, .23, 0, 0, side * .72);
+    }
   });
   const drops = make(
     new T.OctahedronGeometry(1),
@@ -106,7 +115,8 @@ export function seaLife(scene) {
         const pitch = u < 1 ? -Math.atan2((4 * height * (1 - 2 * u)) / jump, Math.hypot(dx, dz) * r) : 0;
         const fx = x + rx * r * Math.cos(a),
           fz = z + rz * r * Math.sin(a);
-        pivot.position.set(fx, surface(fx, fz, t, y) - size * 0.076 + 4 * height * u * (1 - u), fz);
+        const depth = size * (.104 + .069 * Math.sin(2 * t + index));
+        pivot.position.set(fx, surface(fx, fz, t, y) - depth + 4 * height * u * (1 - u), fz);
         pivot.rotation.set(pitch, Math.atan2(dx, dz) + wave * 0.108, 0.09 * wave, 'YXZ');
         pivot.scale.setScalar(size);
         pivot.updateMatrix();

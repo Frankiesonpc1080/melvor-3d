@@ -177,7 +177,101 @@ const lanes = [
   ],
 ];
 
+// Attach the counter, clock and shutters to their original pickable stations.
+function market(cast) {
+  const cedar = 0x9f5935,
+    oak = 0x663832,
+    ink = 0x303044,
+    blue = 0x355578,
+    gold = 0xffbd4d;
+  const sides = [-1, 1];
+  function trim(skill, draw) {
+    const station = cast.get(skill).root.parent;
+    const meta = station.children.find((m) => m.userData.interact?.skill === skill).userData.interact;
+    const mesh = detail(station, draw);
+    mesh.userData.interact = meta;
+    return mesh;
+  }
+  trim('shop', (add) => {
+    for (let i = -4; i <= 4; i++) {
+      add('box', i % 2 ? cedar : 0xb96d3c, i * 0.24, 0.44, 0.571, 0.23, 0.82, 0.06);
+      add('gem', gold, i * 0.24, 0.723, 0.62, 0.065, 0.066, 0.04);
+    }
+    for (const s of sides) {
+      add('box', oak, 0, 0.46 + s * 0.361, 0.612, 2.33, 0.12, 0.11);
+      add('box', oak, s * 1.07, 0.5, 0.602, 0.14, 0.86, 0.095);
+      add('box', cedar, s * 0.84, 1.855, 0, 0.1, 0.71, 0.135, -s * 0.71);
+      for (let i = 0; i < 3; i++) add('box', gold, s * 1.03, 1.15 + i * 0.41, 0, 0.176, 0.056, 0.19);
+      add('box', oak, s * 1.22, 2.206, 0.1, 0.139, 0.153, 1.91, 0, 0, 0.14);
+    }
+    add('box', ink, 0, 0.455, 0.638, 0.76, 0.43, 0.071);
+    add('box', gold, 0, 0.455, 0.682, 0.227, 0.227, 0.045, Math.PI / 4);
+    for (const s of sides) add('gem', gold, s * 0.25, 0.455, 0.675, 0.157, 0.051, 0.065);
+  });
+  trim('thieving', (add) => {
+    for (const s of sides) {
+      add('box', oak, s * 0.78, 0.9, 0.65, 0.142, 1.81, 0.178);
+      add('box', 0x594062, s * 0.58, 0.83, 0.676, 0.25, 1.52, 0.126);
+      add('gem', gold, s * 0.582, 1.23, 0.752, 0.132, 0.262, 0.052);
+      add('box', ink, 0, 0.654 + s * 0.44, 0.724, 0.74, 0.082, 0.058);
+    }
+    add('box', oak, 0, 1.74, 0, 2.13, 0.165, 1.655);
+    add('box', ink, 0, 1.478, 0.68, 0.74, 0.312, 0.144);
+    for (let i = -1; i <= 1; i++) add('box', 0xffb950, i * 0.173, 1.474, 0.761, 0.125, 0.19, 0.031);
+    add('roof', 0x7f4d90, 0, 2.47, 0, 1.38, 0.62, 1.15);
+    add('gem', gold, 0, 2.812, 0, 0.191, 0.4, 0.191);
+    add('stone', gold, 0.206, 0.65, 0.74, 0.106, 0.106, 0.11);
+  });
+  trim('bank', (add) => {
+    add('box', oak, 0, 0.741, 0.579, 1.64, 0.065, 0.091);
+    add('box', ink, 0, 0.536, 0.609, 0.355, 0.355, 0.06, Math.PI / 4);
+    add('box', gold, 0, 0.536, 0.653, 0.252, 0.252, 0.041, Math.PI / 4);
+    add('gem', ink, 0, 0.536, 0.679, 0.118, 0.17, 0.045);
+    for (const s of sides) {
+      for (let i = 0; i < 3; i++) add('gem', oak, s * 0.6, 0.218 + i * 0.291, 0.604, 0.062, 0.071, 0.042);
+      add('box', oak, 1.41 * s, 1, -0.92, 0.182, 1.98, 0.2);
+      add('box', cedar, s * 1.21, 1.664, -0.883, 0.138, 0.79, 0.135, -s * 0.74);
+      add('box', gold, s * 0.62, 3.97, -2.15, 0.094, 1.32, 1.225);
+    }
+    add('roof', 0x40648a, 0, 3.365, -2.15, 2.44, 1.354, 2.318);
+    add('box', blue, 0, 3.94, -2.15, 1.19, 1.506, 1.189);
+    add('box', oak, 0, 4.588, -2.15, 1.48, 0.135, 1.454);
+    add('roof', blue, 0, 5.051, -2.15, 1.752, 0.903, 1.75);
+    add('roof', 0xe9f6ff, 0, 5.359, -2.15, 0.766, 0.384, 0.755);
+    add('gem', gold, 0, 5.648, -2.15, 0.26, 0.625, 0.266);
+    add('drum', gold, 0, 3.97, -1.531, 1.138, 0.114, 1.138, 0, 0, Math.PI / 2);
+    add('drum', 0xffefcf, 0, 3.97, -1.466, 0.997, 0.054, 0.997, 0, 0, Math.PI / 2);
+    for (let i = 0; i < 12; i++) {
+      const a = (Math.PI * i) / 6;
+      add(
+        'box',
+        ink,
+        0.393 * Math.sin(a),
+        3.97 + 0.393 * Math.cos(a),
+        -1.424,
+        0.044,
+        i % 3 ? 0.063 : 0.122,
+        0.035,
+        -a,
+      );
+    }
+    add('gem', gold, 0, 3.97, -1.352, 0.119, 0.119, 0.117);
+  });
+  function hand(length, z, colour) {
+    const mesh = trim('bank', (add) => add('box', colour, 0, length / 2, 0, 0.05, length, 0.028));
+    mesh.position.set(0, 3.97, z);
+    return mesh;
+  }
+  const hours = hand(0.242, -1.395, ink),
+    minutes = hand(0.352, -1.362, 0x973e3a);
+  return (hour) => {
+    hours.rotation.z = (-hour * Math.PI) / 6;
+    minutes.rotation.z = -hour * Math.PI * 2;
+  };
+}
+
 export function neighbourhoods(scene, cast, interactables) {
+  const clock = market(cast);
   const homes = {};
   for (const [street, yaw, a, b] of lanes) {
     for (const entry of [a, b]) {
@@ -240,5 +334,11 @@ export function neighbourhoods(scene, cast, interactables) {
       }
     }
   });
-  return { homes, animate };
+  return {
+    homes,
+    animate(t, env) {
+      clock(env?.hour ?? 10.16);
+      animate(t, env);
+    },
+  };
 }

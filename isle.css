@@ -1,0 +1,461 @@
+/* Hand-painted frontispiece and field guide */
+#auth-overlay {
+  background:
+    radial-gradient(ellipse at 68% 26%, #12606666, #041b22ce), linear-gradient(#062428a8, #142523b8);
+  backdrop-filter: blur(13px);
+  padding: max(16px, 3vh) 16px;
+}
+.arrival {
+  display: grid;
+  width: min(100%, 1000px);
+  grid-template-columns: 47% 1fr;
+  border-radius: 24px;
+  border: 2px solid #c59359;
+  background: #123332;
+  box-shadow:
+    0 0 0 5px #071f23,
+    0 0 0 6px #ffe6a457,
+    0 32px 90px #06111db8;
+  overflow: hidden;
+  position: relative;
+}
+.arrival-art {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  background:
+    linear-gradient(transparent 64%, #031922ce 100%),
+    url('art/harbour.webp') 50% 52% / cover;
+  min-height: min(606px, 85dvh);
+  border-right: 2px solid #bd8b4d;
+  isolation: isolate;
+}
+.arrival-art::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 1px solid #ffe7aa7d;
+  border-radius: 15px 3px 3px 15px;
+  z-index: -1;
+}
+.arrival-logo {
+  text-align: center;
+  margin-bottom: 8%;
+  color: #fff2ca;
+  text-shadow:
+    0 2px #673722,
+    0 4px #281b12,
+    0 0 20px #120e08;
+}
+.arrival-logo h1 {
+  font:
+    700 clamp(40px, 5vw, 62px)/1.12 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.arrival-logo h1 span {
+  color: #ffd382;
+  font-size: 0.77em;
+  letter-spacing: -0.02em;
+}
+.star-rule {
+  color: #ffd788;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 22px;
+}
+.star-rule::before,
+.star-rule::after {
+  content: '';
+  height: 1px;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, #ffe9a2);
+}
+.star-rule::after {
+  transform: rotate(180deg);
+}
+.arrival .welcome-card {
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  max-height: none;
+  max-width: none;
+  background: radial-gradient(ellipse at 60% 20%, #fffcef, #ffefd0 78%, #f2dbac);
+  border: none;
+  border-radius: 0;
+  box-shadow: inset 0 0 30px #a1692f2b;
+  padding: clamp(24px, 3vw, 42px);
+  gap: 21px;
+}
+.arrival #welcome-emblem {
+  display: none;
+}
+.arrival .welcome-head {
+  padding: 0 0 16px;
+}
+.arrival .welcome-title {
+  font-size: clamp(25px, 2.4vw, 32px);
+  letter-spacing: -0.025em;
+  color: #123f39;
+}
+.arrival .welcome-sub {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.arrival .auth-form {
+  gap: 15px;
+}
+.arrival .subtabs {
+  display: flex;
+  background: #ead8af;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 3px;
+}
+.arrival .subtab {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 9px;
+  flex: 1;
+  font-size: 14px;
+  padding: 10px;
+}
+.arrival .subtab.active,
+.arrival .welcome-start-btn {
+  background: linear-gradient(#286960, #13463f);
+  color: #fff4d3;
+}
+.arrival .welcome-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4b3428;
+}
+.arrival .welcome-input {
+  padding: 12px;
+  font-size: 14px;
+}
+.arrival .diff-card {
+  padding: 11px 9px;
+}
+.arrival .diff-name {
+  font:
+    700 16px Georgia,
+    serif;
+  margin: 4px 0;
+}
+.arrival .diff-desc {
+  font-size: 11.5px;
+}
+.arrival .welcome-start-btn {
+  min-height: 47px;
+  font-size: 16px;
+  letter-spacing: 0.01em;
+  border-radius: 12px;
+}
+.arrival .welcome-start-btn:hover {
+  filter: brightness(1.13);
+}
+/* Keep the centre of the island clear. */
+@media (min-width: 921px) {
+  :root {
+    --sidebar-w: clamp(208px, 16vw, 236px);
+    --panel-w: clamp(337px, 28vw, 407px);
+  }
+  body[data-view='overview'] {
+    --panel-w: clamp(296px, 22vw, 348px);
+  }
+}
+.brand-header {
+  background:
+    linear-gradient(100deg, #072725de, #143e39a3 58%, #09292444),
+    url('art/harbour.webp') 61% 35% / cover;
+  border-bottom-color: #dfb469;
+}
+.sidebar .brand-title-row {
+  padding: 5px 0 11px;
+  gap: 8px;
+}
+.sidebar .brand-title-row::after {
+  display: none;
+}
+.sidebar .brand-title {
+  white-space: nowrap;
+  font-size: 22px;
+  color: #ffe4ad;
+}
+.sidebar #brand-emblem {
+  width: 42px;
+  height: 42px;
+}
+.sidebar .brand-sub {
+  color: #fff7df;
+  text-shadow: 0 1px 3px #081d22;
+}
+.sidebar .res-badge {
+  background: #092a2be8;
+  color: #fff5cf;
+}
+.sidebar {
+  background: linear-gradient(125deg, #1c4b43, #113537 80%);
+  border-color: #453225;
+}
+.sidebar .nav-item-top {
+  font-size: 13.5px;
+  min-height: 25px;
+}
+.sidebar .nav-icon {
+  width: 25px;
+  height: 25px;
+}
+.trade-icon {
+  flex: none;
+  width: 100%;
+  height: 100%;
+  display: inline-block;
+  vertical-align: middle;
+  background-image: url('art/trades.webp');
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px #dbb56880;
+}
+.guide-icon {
+  background-image: url('art/guide.webp');
+}
+#pill-icon .trade-icon {
+  border-radius: 6px;
+}
+.panel-title .trade-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+#panel-header {
+  background: linear-gradient(117deg, #fff7dd, #f4deb5);
+}
+#panel-header .panel-title {
+  color: #18463f;
+  font-size: 22px;
+}
+#panel-header .panel-sub {
+  font-size: 12px;
+  line-height: 1.45;
+}
+#panel-body {
+  background: radial-gradient(ellipse at top, #fff4db, transparent 70%), #f4e4c3;
+}
+#panel-body .card-name {
+  font-size: 14px;
+  color: #432f24;
+}
+#panel-body .card-meta {
+  font-size: 12px;
+  line-height: 1.45;
+}
+#panel-body .action-card {
+  border-color: #d6b888;
+  box-shadow: 0 2px 0 #965a2826;
+}
+#panel-body .btn-sm {
+  font-size: 12px;
+}
+.atlas-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font:
+    700 17px Georgia,
+    serif;
+  color: #553828;
+  margin: 5px 0 0;
+}
+.atlas-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #bc8a47, transparent);
+}
+.atlas {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+.atlas .destination {
+  padding: 7px 10px 7px 7px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border: 1px solid #d6b480;
+  border-radius: 13px;
+  color: #352920;
+  background: linear-gradient(110deg, #fffdf4, #fff2d7);
+  box-shadow:
+    inset 0 0 0 2px #fff9e38a,
+    0 2px 0 #98502122;
+}
+.destination .trade-icon {
+  width: clamp(39px, 5.1vh, 50px);
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 9px;
+}
+.destination-copy {
+  display: grid;
+  gap: 4px;
+}
+.destination-copy strong {
+  font:
+    700 15px/1.1 Georgia,
+    serif;
+  color: #15463f;
+}
+.destination-copy small {
+  font-size: 11.5px;
+  line-height: 1.15;
+  font-weight: 400;
+  color: #77553f;
+}
+.destination-level {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6f4a2a;
+}
+.destination-arrow {
+  font: 24px Georgia;
+  color: #93632d;
+}
+.atlas .destination:hover,
+.atlas .destination:focus-visible {
+  background: #ffefc1;
+  border-color: #ba7633;
+  transform: translateY(-1px);
+}
+@media (max-width: 860px) {
+  #auth-overlay {
+    padding: 14px;
+    place-items: safe center;
+  }
+  .arrival {
+    max-width: 525px;
+    grid-template-columns: 1fr;
+  }
+  .arrival-art {
+    min-height: 0;
+    height: clamp(112px, 24dvh, 220px);
+    border: 0;
+    border-bottom: 2px solid #bf904e;
+    background-position:
+      center,
+      center 44%;
+    background-image: linear-gradient(#02182711, #02171deb), url('art/harbour.webp');
+  }
+  .arrival-art::before {
+    inset: 7px;
+    border-radius: 16px 16px 3px 3px;
+  }
+  .arrival-logo {
+    margin-bottom: 15px;
+  }
+  .star-rule {
+    display: none;
+  }
+  .arrival .welcome-card {
+    padding: 20px;
+    gap: 13px;
+  }
+  .arrival .welcome-head {
+    padding-bottom: 0;
+    border: none;
+  }
+  .arrival .auth-form {
+    gap: 11px;
+  }
+  .arrival .welcome-input {
+    font-size: 16px;
+  }
+  .arrival .diff-card {
+    padding: 8px;
+  }
+  .arrival .diff-desc {
+    font-size: 11px;
+  }
+}
+@media (max-width: 520px) {
+  .arrival .diff-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .arrival .diff-card {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .arrival .diff-name {
+    font-size: 14px;
+  }
+  .arrival .welcome-title {
+    font-size: 22px;
+  }
+  .arrival .welcome-card {
+    padding: 17px;
+  }
+  .arrival .welcome-sub {
+    font-size: 12px;
+  }
+}
+
+#status-pill .pill-icon .trade-icon {
+  width: 27px;
+  height: 27px;
+}
+#status-pill .pill-icon {
+  padding: 1px;
+}
+@media (max-width: 639px) and (min-height: 530px) {
+  .action-panel {
+    top: auto;
+    bottom: 9px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    height: 50dvh;
+  }
+  body.panel-collapsed .action-panel {
+    transform: translateY(calc(100% + 14px));
+  }
+  .action-panel .panel-collapse-btn {
+    top: -32px;
+    left: calc(50% - 17px);
+    width: 34px;
+    height: 58px;
+    border: 1px solid #f5d496;
+    transform: rotate(90deg) translateX(-14px);
+  }
+  .panel-header {
+    max-height: 40%;
+    overflow: auto;
+  }
+  #panel-header .panel-title {
+    font-size: 19px;
+  }
+  #panel-header .panel-sub {
+    font-size: 11px;
+  }
+  #panel-header .trade-icon {
+    width: 26px;
+    height: 26px;
+  }
+  body.panel-collapsed .camera-hint {
+    bottom: 8px;
+  }
+}

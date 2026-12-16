@@ -44,8 +44,9 @@ function hashColor(str) {
     h ^= str.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  const hue = Math.abs(h % 360) / 360;
-  return new THREE.Color().setHSL(hue, 0.62, 0.48).getHex();
+  // Dyed wool and enamel. Keep the same named coat across locations.
+  const dyes = [0x326c6b,0x39798e,0x994455,0xb85c34,0x844965,0x644f8d,0x637c41,0x305887,0xa37938,0x437b56];
+  return dyes[(h >>> 0) % dyes.length];
 }
 
 function classifyMonster(monster) {
@@ -151,9 +152,7 @@ export class EnemyBuilder {
     if (type === 'spider') {
       const body = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), flatMat(0x1f2937));
       body.position.y = 0.65;
-      const eyes = new THREE.Mesh(sculpt(0.35, 0.12, 0.15), flatMat(0xef4444, { emissive: 0xef4444, emissiveIntensity: 0.9 }));
-      eyes.position.set(0, 0.72, 0.56);
-      g.add(body, eyes);
+      g.add(body);
 
       return g;
     }
@@ -203,7 +202,7 @@ export class EnemyBuilder {
       goblin: 0x4d9c3f,
       undead: 0xe2e8f0,
       demon: 0xdc2626,
-      wizard: 0xf0be91,
+      wizard: 0xe7a57e,
       knight: 0x64748b,
       humanoid: 0xf0be91,
     };

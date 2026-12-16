@@ -6,11 +6,23 @@ const timber = 0x754332,
   coral = 0xc9473b,
   honey = 0xffb532;
 const tau = Math.PI * 2;
+const trees = [
+  // Blossom cherries, honey maples and evergreen bay trees around open lawns.
+  [-13.7, 5.9, .86, 1], [-11, 14.7, .74, 2], [7.2, 16, .82, 0],
+  [13.6, 3, .87, 1], [14, -2.1, .73, 2], [-7.5, -5.7, .59, 0],
+  [2, 26, 1.1, 0], [-18, 25, .85, 1], [12, 26, .83, 2],
+  [8, -18, .88, 1], [-6, -19, .67, 0],
+];
+const boughs = [
+  [0xb95f64, 0xdf7c76, 0xffa797, 0xffcfba],
+  [0xb85429, 0xdc782d, 0xf5ac42, 0xffd477],
+  [0x276151, 0x387e60, 0x5c9865, 0x8cb978],
+];
 
 export function meadow(scene,interactables=[]) {
   const pets = meadowPets(scene,interactables);
   const sails = new T.Group();
-  sails.position.set(-16, 4.6, 5.28);
+  sails.position.set(-16, 4.6, 5.61);
   scene.add(sails);
   detail(sails, (add) => {
     for (let i = 0; i < 4; i++) {
@@ -19,12 +31,16 @@ export function meadow(scene,interactables=[]) {
         y = Math.sin(angle);
       add('box', timber, x * 1.53, y * 1.53, 0, 3.1, 0.14, 0.16, angle);
       add('box', linen, x * 2 - y * 0.34, y * 2 + x * 0.34, 0, 1.92, 0.56, 0.075, angle);
+      add('box', coral, x * 2.8 - y * .34, y * 2.8 + x * .34, .044, .24, .57, .019, angle);
+      add('box', timber, x * 2 - y * .65, y * 2 + x * .65, 0, 1.98, .055, .071, angle);
       for (let j = 0; j < 5; j++) {
         const r = 1.05 + j * 0.47;
         add('box', timber, x * r - y * 0.34, y * r + x * 0.34, 0.06, 0.055, 0.63, 0.06, angle);
       }
     }
-    add('stone', honey, 0, 0, 0.07, 0.63, 0.63, 0.48);
+    add('drum', timber, 0, 0, -.15, .7, .59, .7, 0, 0, Math.PI / 2);
+    add('stone', honey, 0, 0, .2, .49, .49, .31);
+    add('gem', 0x1f786f, 0, 0, .32, .27, .27, .23);
   });
   let seed = 1707;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -33,10 +49,30 @@ export function meadow(scene,interactables=[]) {
     add('drum', linen, -16, 2.41, 4, 2.3, 4.8, 2.3);
     add('cone', coral, -16, 5.62, 4, 3.3, 2.2, 3.3);
     add('drum', timber, -16, 4.52, 4, 2.93, 0.24, 2.93);
+    add('drum', 0x986147, -16, 1.94, 4, 2.52, .14, 2.52);
+    add('drum', linen, -16, 4.67, 4, 2.94, .072, 2.94);
+    add('cone', 0x952f39, -16, 5.73, 4, 2.83, 1.49, 2.83);
+    add('cone', 0xe37648, -16, 6.19, 4, 1.89, 1.25, 1.89);
+    add('drum', timber, -16, 7.09, 4, .09, 1.21, .09);
+    add('stone', honey, -16, 6.84, 4, .3, .31, .3);
+    add('gem', 0x1d806c, -15.58, 7.35, 4, 1.08, .48, .087);
+    for (let j = 0; j < 16; j++) {
+      const a = tau * j / 16, dx = Math.cos(a), dz = Math.sin(a);
+      if (dz < .86)
+        add('box', j % 2 ? 0xb17f60 : 0xcd9974, -16 + dx * 1.14, .27, 4 + dz * 1.14, .25, .48, .44, 0, -a);
+      add('box', timber, -16 + dx * 1.14, 4.18, 4 + dz * 1.14, .44, .21, .14, .56, -a);
+    }
     add('box', timber, -16, 0.83, 5.1, 0.95, 1.63, 0.25);
+    for (let j = -2; j <= 2; j++)
+      add('box', j % 2 ? 0x316f67 : 0x3f8174, -16 + .157 * j, .8, 5.23, .148, 1.41, .063);
+    add('stone', honey, -15.76, .84, 5.31, .127, .127, .128);
     for (const sign of [-1, 1]) {
+      add('box', timber, -16.24, .83 + sign * .43, 5.28, .31, .062, .052);
       add('box', timber, -16 + sign * 0.64, 2.85, 4.95, 0.5, 0.87, 0.16);
       add('box', honey, -16 + sign * 0.64, 2.85, 5.04, 0.32, 0.64, 0.11);
+      add('box', timber, -16 + sign * .64, 2.45, 5.04, .64, .087, .31);
+      add('box', timber, -16 + sign * .64, 2.89, 5.12, .4, .043, .04);
+      add('box', timber, -16 + sign * .64, 2.85, 5.12, .041, .69, .04);
     }
     // Drooping festoon lights around the market square.
     for (const [x, z, width] of [
@@ -69,47 +105,29 @@ export function meadow(scene,interactables=[]) {
     }
   });
   const blossoms = detail(scene, (add) => {
-    for (const [x, z, k] of [
-      [-13.7, 5.9, 1],
-      [-11, 14.7, 0.74],
-      [7.2, 16, 0.92],
-      [12, 4, 0.92],
-      [14, -2.1, 0.73],
-      [-7.5, -5.7, 0.7],
-      [2, 26, 1.15],
-      [-18, 25, 0.85],
-      [12, 26, 0.83],
-      [8, -18, 0.88],
-      [-6, -19, 0.67],
-    ]) {
-      add('drum', timber, x, 1.34 * k, z, 0.47 * k, 2.7 * k, 0.47 * k);
-      for (let i = 0; i < 7; i++) {
-        const a = (i * tau) / 7;
-        const r = k * (1.01 + random() * 0.42);
-        add(
-          'drum',
-          timber,
-          x + 0.49 * k * Math.cos(a),
-          2.18 * k,
-          z + 0.49 * k * Math.sin(a),
-          0.19 * k,
-          1.63 * k,
-          0.19 * k,
-          -0.78,
-          -a,
-        );
-        add(
-          'stone',
-          [0xf0878c, 0xffabab, 0xffc7b0][i % 3],
-          x + r * Math.cos(a),
-          (2.82 + random() * 0.61) * k,
-          z + r * Math.sin(a),
-          2.1 * k,
-          1.63 * k,
-          1.88 * k,
-        );
+    for (const [x, z, k, kind] of trees) {
+      const palette = boughs[kind];
+      function limb(shape, tint, px, py, pz, w, h, d, roll = 0, yaw = 0) {
+        add(shape, tint, x + k * px, k * py, z + k * pz, k * w, k * h, k * d, roll, yaw);
       }
-      add('stone', 0xffc4b6, x, 3.91 * k, z, 2.85 * k, 1.93 * k, 2.63 * k);
+      limb('drum', timber, .07, 1.22, 0, .47, 2.44, .48, -.077);
+      limb('cone', 0x5d3e37, 0, .77, 0, .85, 1.52, .82);
+      for (let i = 0; i < 6; i++) {
+        const a = i * tau / 6 + x, dx = Math.cos(a), dz = Math.sin(a);
+        const r = .94 + random() * .44, y = 2.77 + random() * .62;
+        limb('gem', timber, .34 * dx, .26, .34 * dz, .29, 1.13, .31, .98, -a);
+        limb('drum', timber, .1 + .51 * dx, 2.06, .51 * dz, .195, 1.65, .19, -.78, -a);
+        limb('stone', palette[i % 2], dx * r, y, dz * r, 1.84, 1.45, 1.76, .08, -a);
+        limb('stone', palette[2], dx * r, y + .38, dz * r, 1.72, 1.07, 1.72, -.12, -a);
+        limb('stone', palette[3], dx * (r + .22), y + .74, dz * (r + .22), 1.08, .61, 1.08);
+        for (let j = -1; j <= 1; j++) {
+          const ex = (r + .81) * dx - j * dz * .28, ez = (r + .81) * dz + j * dx * .28;
+          limb('gem', j ? palette[1] : palette[2], ex, y - random() * .34, ez, .49, .91, .48, .61, -a);
+          limb('stone', kind === 2 ? 0xd74443 : palette[3], ex, y + .26, ez, .26, .23, .26);
+        }
+      }
+      limb('stone', palette[2], .18, 3.96, 0, 2.82, 1.51, 2.55);
+      limb('stone', palette[3], .3, 4.34, .08, 2.09, .96, 2.12);
     }
   });
   const sway = treeWind(blossoms);
@@ -118,7 +136,7 @@ export function meadow(scene,interactables=[]) {
       [0, 0, 2.6],
       [-16, 4, 1.83],
       [-13.7, 5.9, 1.4],
-      [12, 4, 1.7],
+      [13.6, 3, 1.4],
       [-7.5, -5.7, 1.55],
       [2, 26, 1.9],
       [-5, 12, 1],
@@ -133,25 +151,20 @@ export function meadow(scene,interactables=[]) {
       [-8.6, 10.5, 1],
       [11, 9, 1],
     ]) {
-      for (let j = 0; j < 22; j++) {
-        const a = (j * tau) / 22;
-        if (Math.abs(Math.cos(a)) < 0.29) continue;
-        const px = x + Math.cos(a) * r,
-          pz = z + Math.sin(a) * r;
-        add('stone', j % 2 ? 0x49844b : 0x69a040, px, 0.28, pz, 0.94, 0.67, 0.87);
-        for (let i = 0; i < 3; i++) {
-          const b = random() * tau;
-          add(
-            'stone',
-            [0xffcc53, 0xfff9dc, 0xff7051, 0xc99bff][(j + i) % 4],
-            px + 0.26 * Math.cos(b),
-            0.57 + random() * 0.12,
-            pz + 0.26 * Math.sin(b),
-            0.21,
-            0.2,
-            0.22,
-          );
+      const n = Math.round(r * 11), colour = [0xffbd51, 0xfff1c4, 0xe96252][Math.floor(random() * 3)];
+      for (let j = 0; j < n; j++) {
+        const a = (j * tau) / n;
+        if (Math.abs(Math.cos(a)) < .41 || j % 7 === 3) continue;
+        const span = r - random() * .18;
+        const px = x + Math.cos(a) * span, pz = z + Math.sin(a) * span, h = .42 + random() * .24;
+        add('stone', j % 2 ? 0x397254 : 0x528453, px, h * .54, pz, .95, h, .85);
+        for (let i = 0; i < 5; i++) {
+          const b = i * tau / 5 + a;
+          const dx = Math.cos(b), dz = Math.sin(b);
+          add('gem', i % 2 ? 0x639453 : 0x91ad52, px + .34 * dx, h * .75, pz + .34 * dz, .22, .59, .28, -.94, -b);
+          add('gem', colour, px + .125 * dx, h + .04, pz + .125 * dz, .16, .25, .18, -1.21, -b);
         }
+        add('stone', honey, px, h + .09, pz, .15, .14, .15);
       }
     }
   });
@@ -194,12 +207,14 @@ export function meadow(scene,interactables=[]) {
       pivot.updateMatrix();
       smoke.setMatrixAt(i, pivot.matrix);
     }
-    for (let i = 0; i < petals.count; i++) {
+    petals.visible = (env?.rain ?? 0) < .42 && (env?.snow ?? 0) < .32;
+    for (let i = 0; petals.visible && i < petals.count; i++) {
+      const [x, z, k] = trees[i % trees.length];
       const f = (i * 0.618 + t * 0.14) % 1;
       pivot.position.set(
-        19 * Math.sin(i * 4.71) + f * 3 + Math.sin(i + t),
-        0.13 + (1 - f) * 3.9,
-        3 + 18 * Math.cos(i * 2.17) + Math.cos(t * 0.76 + i),
+        x + 1.55 * k * Math.sin(i * 4.71) + f * (1 + (env?.wind ?? 0) * 2) + .58 * Math.sin(i + t),
+        .14 + (1 - f) * 3.73 * k,
+        z + 1.46 * k * Math.cos(i * 2.17) + Math.cos(t * 0.76 + i),
       );
       pivot.rotation.set(t + i, i * 3, t * 0.81);
       pivot.scale.set(0.087, 0.019, 0.048).multiplyScalar(Math.sin(f * Math.PI));
@@ -258,19 +273,35 @@ function meadowPets(scene,interactables) {
       }
     });
     const neck = stag ? 0.44 : 0.22;
-    detail(head, (add) => {
+    const face = detail(head, (add) => {
       add('stone', fur, 0, neck / 2, 0.07, 0.5, neck + 0.32, 0.48);
       add('stone', wool ? timber : fur, 0, neck, 0.22, 0.74, 0.67, 0.67);
       add('stone', cream, 0, neck - 0.09, 0.46, 0.45, 0.31, 0.35);
       add('stone', bunny || cat ? pink : dark, 0, neck - 0.01, 0.628, 0.16, 0.11, 0.11);
-      if (wool) add('stone', fur, 0, neck + 0.26, 0.26, 0.74, 0.34, 0.59);
+      if (wool) {
+        for (let i = -1; i <= 1; i++)
+          add('stone', fur, .21 * i, neck + .28 - .065 * Math.abs(i), .32, .38, .34, .4);
+        add('drum', 0x27756e, 0, .044, .16, .63, .13, .54);
+        add('cone', honey, 0, -.065, .45, .22, .24, .21);
+      }
       if (cat) {
         add('drum', coral, 0, 0.02, 0.11, 0.66, 0.12, 0.58);
         add('stone', honey, 0, -0.09, 0.44, 0.15, 0.17, 0.14);
+        for (let j = -1; j <= 1; j++)
+          add('gem', 0x994320, .108 * j, neck + .228, .47 - .016 * Math.abs(j), .08, .2, .065, -.16 * j);
       }
       for (const s of [-1, 1]) {
-        add('stone', dark, s * 0.216, neck + 0.044, 0.467, 0.114, 0.146, 0.11);
-        add('stone', 0xffffff, s * 0.208, neck + 0.078, 0.506, 0.05, 0.05, 0.05);
+        add('stone', dark, s * .215, neck + .05, .48, .137, .166, .131);
+        add('stone', 0xffffff, s * .201, neck + .079, .533, .053, .05, .051);
+        add('gem', wool ? 0xd9906c : 0xed9072, s * .248, neck - .06, .457, .105, .045, .046);
+        add('stone', cream, s * .084, neck - .084, .57, .218, .166, .109);
+        if (cat || bunny) {
+          for (const j of [-1, 1])
+            add('box', linen, s * .262, neck - .072 + j * .053, .578, .28, .015, .012, s * j * .14);
+        } else if (!wool) {
+          add('gem', cream, s * .204, neck + .179, .433, .141, .047, .055, s * .25);
+          if (!stag) add('gem', cream, s * .303, neck - .106, .36, .17, .338, .19, s * .9);
+        }
         const ear = bunny ? 0.92 : 0.39,
           angle = wool ? 1.91 : bunny ? 0.23 : 0.52;
         const ex = wool ? 0.39 : 0.26,
@@ -280,14 +311,31 @@ function meadowPets(scene,interactables) {
         if (stag) {
           add('drum', timber, s * 0.22, neck + 0.55, 0.02, 0.094, 0.78, 0.11, -s * 0.28);
           add('drum', timber, s * 0.36, neck + 0.62, 0.02, 0.08, 0.36, 0.07, -s * 0.95);
+          add('cone', 0xd4a77c, s * .345, neck + .966, .02, .108, .36, .11, -s * .18);
+          add('cone', 0xd4a77c, s * .516, neck + .785, .02, .105, .27, .11, -s * .36);
         }
       }
     });
+    // Keep eyelids in the face batch. Compress just the two pupils and catchlights about their centre.
+    const { position, color } = face.geometry.attributes;
+    const blink = position.clone();
+    const ink = new T.Color(dark);
+    for (let i = 0; i < position.count; i++) {
+      if (position.getZ(i) < .4 || Math.abs(position.getX(i)) < .14) continue;
+      if (Math.abs(color.getX(i) - ink.r) < .0001 || color.getY(i) === 1)
+        blink.setY(i, neck + .05 + (position.getY(i) - neck - .05) * .13);
+    }
+    face.geometry.morphAttributes.position = [blink];
+    face.updateMorphTargets();
     detail(tail, (add) => {
       if (wool || bunny || stag) add('stone', cream, 0, 0.07, -0.12, 0.36, 0.33, 0.36);
       else {
         add('stone', fur, 0, 0.17, -0.28, cat ? 0.19 : 0.42, cat ? 0.24 : 0.43, 0.94, 0, 0, 0.51);
         add('stone', cream, 0, 0.43, -0.62, cat ? 0.16 : 0.34, cat ? 0.2 : 0.39, 0.48, 0, 0, 0.77);
+        if (cat) {
+          for (let i = 0; i < 3; i++)
+            add('drum', 0x984429, 0, .13 + .08 * i, -.21 - .14 * i, .211, .067, .206, 0, 0, -.99);
+        }
       }
     });
     for (const s of [-1, 1])
@@ -296,6 +344,7 @@ function meadowPets(scene,interactables) {
         legs.push([leg, s, end]);
         detail(leg, (add) => {
           add('drum', wool ? timber : fur, 0, -hip * 0.39, 0, 0.18, hip, 0.14);
+          add('drum', stag ? timber : cream, 0, .171 - hip, 0, .193, .135, .163);
           add('stone', stag || wool ? dark : cream, 0, 0.08 - hip, 0.05, 0.2, 0.17, 0.28);
         });
       }
@@ -315,6 +364,10 @@ function meadowPets(scene,interactables) {
       const speed = moving * moving * (3 - 2 * moving);
       const cycle = q * (bunny ? 12 : 9);
       const hop = bunny ? Math.max(0, Math.sin(cycle)) ** 2 * speed : 0;
+      const blinkTime = (t + index * .97) % 4.1;
+      face.morphTargetInfluences[0] = pet.waiting
+        ? T.MathUtils.smoothstep(pet.age, .7, 1.06) * (1 - T.MathUtils.smoothstep(pet.age, 2.8, 3.2))
+        : Math.max(0, 1 - Math.abs(blinkTime - .15) / .12);
       root.position.set(x + rx * Math.cos(q), 0.055 + 0.32 * hop, z + rz * Math.sin(q));
       root.rotation.y = Math.atan2(-rx * Math.sin(q), rz * Math.cos(q));
       back.position.y = hip + 0.048 * speed * Math.abs(Math.sin(cycle)) + 0.017 * Math.sin(t * 3 + index);

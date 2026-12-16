@@ -116,7 +116,7 @@ export class SpeechBubble {
     const left = bounds?.left ?? 0,
       right = bounds?.right ?? w;
     const anchorX = ((pt.x + 1) * w) / 2;
-    if (anchorX < left || anchorX > right || right - left < 40 || h < 108) {
+    if ((1-pt.y)*h/2 > (bounds?.bottom ?? h) || anchorX < left || anchorX > right || right - left < 40 || h < 108) {
       this.sprite.visible = false;
       return;
     }
@@ -143,7 +143,7 @@ export class SpeechBubble {
       }
     }
     pt.x = (2 * x) / w - 1;
-    if (y - halfHeight < 70 || y + halfHeight > h - 5) {
+    if (y - halfHeight < 70 || y + halfHeight > (bounds?.bottom ?? h) - 5) {
       this.sprite.visible = false;
       return;
     }

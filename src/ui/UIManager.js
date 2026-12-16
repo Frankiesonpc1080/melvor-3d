@@ -31,6 +31,23 @@ import {
 import { openGallery } from './Gallery.js';
 import { itemIconHtml, monsterIcon, svgIcon } from './IconRenderer.js';
 
+const tradeArt = [
+  'woodcutting', 'mining', 'fishing', 'farming',
+  'thieving', 'combat', 'township', 'astrology',
+  'firemaking', 'cooking', 'smithing', 'fletching',
+  'crafting', 'runecrafting', 'herblore', 'summoning',
+  'overview', 'quests', 'village', 'multiplayer',
+  'equipment', 'attack', 'strength', 'defence',
+  'hitpoints', 'ranged', 'magic', 'prayer',
+  'slayer', 'agility', 'bank', 'shop',
+];
+
+function tradeIcon(id, fallback) {
+  const slot = tradeArt.indexOf(id);
+  if (slot < 0) return fallback;
+  return `<span aria-hidden="true" class="trade-icon${slot >= 16 ? ' guide-icon' : ''}" style="background-position:${slot % 4 * 100 / 3}% ${Math.floor((slot % 16) / 4) * 100 / 3}%"></span>`;
+}
+
 export class UIManager {
   constructor(game, sceneCtrl, sound, mp = null, auth = null, hooks = {}) {
     this.game = game;
@@ -41,6 +58,7 @@ export class UIManager {
     this.hooks = hooks;
 
     this.currentView = 'overview';
+    document.body.dataset.view = 'overview';
     this.combatTab = 'areas'; // areas | slayer | dungeons | spells | prayers
     this.selectedAreaId = COMBAT_AREAS[0]?.id || 'farmlands';
     this.selectedSlayerAreaId = SLAYER_AREAS[0]?.id || 'penumbra';
@@ -397,6 +415,8 @@ export class UIManager {
       this.sceneCtrl.chat?.visit(viewId);
     }
     this.currentView = viewId;
+    document.body.dataset.view = viewId;
+    requestAnimationFrame(() => this.sceneCtrl.updateViewOffset());
     if (document.body.classList.contains('panel-collapsed')) {
       document.body.classList.remove('panel-collapsed');
       document.getElementById('panel-collapse-btn').textContent = '›';
@@ -420,6 +440,7 @@ export class UIManager {
     const canAdmin = this.game.isAdminAuthorized();
     if (!canAdmin && this.currentView === 'admin') {
       this.currentView = 'overview';
+      document.body.dataset.view = 'overview';
     }
     if (this.adminBtnEl) {
       this.adminBtnEl.classList.toggle('hidden', !canAdmin);
@@ -471,7 +492,7 @@ export class UIManager {
       return `
         <button class="nav-item ${sel}" data-nav="${id}">
           <div class="nav-item-top">
-            <span class="nav-icon">${svgIcon(iconKey, color, 15)}</span>
+            <span class="nav-icon">${tradeIcon(id, svgIcon(iconKey, color, 15))}</span>
             <span class="nav-label">${label}</span>
             ${dot}
             <span class="nav-lvl">${lvlText}</span>
@@ -537,7 +558,7 @@ export class UIManager {
     const pool = hasPool ? this.game.getMasteryPoolInfo(skillId) : null;
     this.panelHeaderEl.innerHTML = `
       <div class="panel-title-row">
-        <h2 class="panel-title">${svgIcon(meta.iconKey, meta.color, 19)}<span>${meta.name}</span></h2>
+        <h2 class="panel-title">${tradeIcon(skillId, svgIcon(meta.iconKey, meta.color, 19))}<span>${meta.name}</span></h2>
         <span class="badge badge-gold">Lv ${p.level} / 120</span>
       </div>
       <div class="panel-sub">${subtitle}</div>
@@ -563,7 +584,7 @@ export class UIManager {
   renderPlainHeader(title, iconKey, color, subtitle, badge = '') {
     this.panelHeaderEl.innerHTML = `
       <div class="panel-title-row">
-        <h2 class="panel-title">${svgIcon(iconKey, color, 19)}<span>${title}</span></h2>
+        <h2 class="panel-title">${tradeIcon(this.currentView, svgIcon(iconKey, color, 19))}<span>${title}</span></h2>
         ${badge ? `<span class="badge badge-gold">${badge}</span>` : ''}
       </div>
       <div class="panel-sub">${subtitle}</div>
@@ -616,16 +637,16 @@ export class UIManager {
   renderOverview() {
     const cStats = this.game.getCombatStats();
     const maxHp = this.game.getPlayerMaxHp();
-    this.renderPlainHeader('Melvor Isle 3D', 'island', '#22c55e', 'Full Melvor Wiki Dataset • 24 Skills • 371 Monsters • 29 Dungeons', `TTL ${this.game.getTotalLevel()}`);
+    this.renderPlainHeader('Island guide', 'island', '#22c55e', 'Choose a destination or select a spot on the map.', `TTL ${this.game.getTotalLevel()}`);
 
     const quick = [
       { id: 'woodcutting', name: 'Woodcutting', desc: `${TREES.length} trees` },
-      { id: 'mining',      name: 'Mining',      desc: `${MINING_ORES.length} rocks & gems` },
+      { id: 'mining',      name: 'Mining',      desc: `${MINING_ORES.length} rocks and gems` },
       { id: 'fishing',     name: 'Fishing',     desc: `${FISH_LIST.length} fish` },
-      { id: 'farming',     name: 'Farming',     desc: '6 live 3D plots' },
-      { id: 'thieving',    name: 'Thieving',    desc: `${THIEVING_NPCS.length} NPCs` },
+      { id: 'farming',     name: 'Farming',     desc: '6 garden plots' },
+      { id: 'thieving',    name: 'Thieving',    desc: `${THIEVING_NPCS.length} targets` },
       { id: 'combat',      name: 'Combat',      desc: `${COMBAT_AREAS.length} areas, ${DUNGEONS.length} dungeons` },
-      { id: 'township',    name: 'Township',    desc: 'Live 3D town' },
+      { id: 'township',    name: 'Township',    desc: 'Village buildings' },
       { id: 'astrology',   name: 'Astrology',   desc: `${ASTROLOGY_CONSTELLATIONS.length} constellations` },
     ];
 
@@ -638,20 +659,17 @@ export class UIManager {
         <div class="stat-row"><span>Kills</span><strong>${this.game.state.stats.totalKills}</strong></div>
         <div class="stat-row"><span>Dungeons</span><strong>${this.game.state.stats.totalDungeons}</strong></div>
       </div>
-      <div class="card-grid-2">
-        ${quick.map((q) => {
-          const m = SKILLS_META[q.id] || { iconKey: 'sword', color: '#ef4444' };
+      <h3 class="atlas-title">Explore the isle</h3>
+      <div class="atlas">
+        ${quick.map(q => {
+          const level = q.id === 'combat' ? cStats.combatLevel : this.game.getSkillLevel(q.id);
           return `
-            <div class="action-card">
-              <div class="card-top">
-                <div class="card-icon">${svgIcon(m.iconKey, m.color, 18)}</div>
-                <div class="card-title-col">
-                  <div class="card-name">${q.name}</div>
-                  <div class="card-meta">${q.desc}</div>
-                </div>
-              </div>
-              <button class="btn btn-primary btn-sm" data-action="goto" data-id="${q.id}">Open</button>
-            </div>
+            <button type="button" class="destination" data-action="goto" data-id="${q.id}">
+              ${tradeIcon(q.id)}
+              <span class="destination-copy"><strong>${q.name}</strong><small>${q.desc}</small></span>
+              <span class="destination-level">Lv ${level}</span>
+              <span class="destination-arrow" aria-hidden="true">›</span>
+            </button>
           `;
         }).join('')}
       </div>
@@ -1183,7 +1201,7 @@ export class UIManager {
   }
 
   renderThieving() {
-    this.renderSkillHeader('thieving', `${THIEVING_NPCS.length} NPCs across Melvor • Pickpocket for GP & unique loot!`);
+    this.renderSkillHeader('thieving', `${THIEVING_NPCS.length} targets across Melvor • Pickpocket for GP & unique loot!`);
     const lvl = this.game.getSkillLevel('thieving');
     const act = this.game.state.activeActivity;
 
@@ -1782,7 +1800,10 @@ export class UIManager {
   updateLiveBars() {
     const act = this.game.state.activeActivity;
     if (!act) {
-      this.pillIconEl.innerHTML = svgIcon('island', '#22c55e', 18);
+      if (this.pillIconEl.dataset.icon !== 'overview') {
+        this.pillIconEl.innerHTML = tradeIcon('overview');
+        this.pillIconEl.dataset.icon = 'overview';
+      }
       this.pillTitleEl.textContent = 'Idle on Melvor Isle';
       this.pillSubEl.textContent = 'Click a skill or 3D zone to begin';
       this.pillBarEl.style.width = '0%';
@@ -1791,7 +1812,10 @@ export class UIManager {
     } else {
       this.pillStopBtn.classList.remove('hidden');
       const meta = SKILLS_META[act.type] || { iconKey: 'sword', color: '#ef4444', name: act.type };
-      this.pillIconEl.innerHTML = svgIcon(meta.iconKey, meta.color, 18);
+      if (this.pillIconEl.dataset.icon !== act.type) {
+        this.pillIconEl.innerHTML = tradeIcon(act.type, svgIcon(meta.iconKey, meta.color, 18));
+        this.pillIconEl.dataset.icon = act.type;
+      }
 
       if (act.type === 'combat' && this.game.state.combat) {
         const c = this.game.state.combat;
@@ -1890,6 +1914,7 @@ export class UIManager {
 
   setAuthTab(tab) {
     const isLogin = tab === 'login';
+    this.authOverlayEl.querySelector('.welcome-title').textContent = isLogin ? 'Welcome back' : 'Welcome to the isle';
     this.authTabLoginEl.classList.toggle('active', isLogin);
     this.authTabRegEl.classList.toggle('active', !isLogin);
     this.authLoginFormEl.classList.toggle('hidden', !isLogin);

@@ -1,3 +1,4 @@
+import { footShadows } from './IslandFinish.js';
 import { SpeechBubble } from './SpeechBubble.js';
 import { Handwork } from './Handwork.js';
 import { climate } from './Climate.js';
@@ -63,6 +64,7 @@ export class SceneController {
     this.motion = new THREE.Vector3();
     this.focus = new THREE.Vector3();
     this.enemy = new EnemyBuilder(this.scene);
+    this.updateFootShadows = footShadows(this.scene,this.hero,this.enemy,this.world.residents);
     this.effects = new EffectsManager(this.scene);
     this.skillFx = new SkillEffects(this.scene);
     this.combatFx = new CombatEffects(this.scene);
@@ -82,14 +84,19 @@ export class SceneController {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.chatBounds = { left: 0, right: w };
-    if (w < 640) {
-      this.camera.clearViewOffset();
-      return;
-    }
     const sidebarEl = document.getElementById('sidebar');
     const panelEl = document.getElementById('action-panel');
-    const leftW = w <= 920 ? 0 : sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
     const collapsed = document.body.classList.contains('panel-collapsed');
+    this.camera.zoom = 1;
+    if (w < 640) {
+      const sheet = window.matchMedia('(min-height: 530px)').matches && !collapsed;
+      const bottom = sheet ? h - panelEl.offsetHeight - 9 : h;
+      this.chatBounds.bottom = bottom;
+      this.camera.zoom = sheet ? Math.min(.68,Math.max(.43,w/h*1.12)) : Math.min(1,w/h*1.54);
+      this.camera.setViewOffset(w,h,0,sheet?(h-bottom-58)/2:0,w,h);
+      return;
+    }
+    const leftW = w <= 920 ? 0 : sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
     const rightW = !collapsed && panelEl ? panelEl.getBoundingClientRect().width + 14 : 0;
     if (w - leftW - rightW > 180) this.chatBounds = {left:leftW, right:w-rightW};
     const centerInGap = leftW + (w - leftW - rightW) / 2;
@@ -304,7 +311,12 @@ export class SceneController {
         if(Math.abs(pos.z-home.z)>=1.72) next.z=pos.z;
       }
     }
-    next.y = Math.abs(next.x)<5 && next.z < -19 ? 1 : next.x < -18 && next.z>16 ? .45 : 0;
+    const summit = Math.hypot(next.x,next.z+25.5);
+    if (summit<7.5) next.y=1.1*THREE.MathUtils.smoothstep(7.5-summit,0,2);
+    else if(Math.hypot(next.x+18,next.z+14)<11)next.y=.275;
+    else if(Math.hypot(next.x-18,next.z+14)<11)next.y=.355;
+    else if(next.x<-18 && next.z>16 && Math.abs(next.x+next.z+1)<2)next.y=.52;
+    else next.y=.05;
     hero.manual = next;
     if(!this.activity){
       this.roaming = true;
@@ -437,8 +449,8 @@ export class SceneController {
       const treeEntry = this.world.treeMeshes.get(firstId);
       if (treeEntry) {
         const tp = treeEntry.basePos;
-        const stand = tp.clone().lerp(ZONE_SPOTS.woodcutting, 0.42);
-        stand.y = 0.2;
+        const stand = tp.clone().lerp(ZONE_SPOTS.woodcutting, Math.min(1, 1.15 / tp.distanceTo(ZONE_SPOTS.woodcutting)));
+        stand.y = 0.275;
         this.hero.setTarget(stand, tp, 'woodcutting');
         this.world.setSelectionTarget(tp);
       }
@@ -447,8 +459,8 @@ export class SceneController {
       const oreEntry = this.world.oreMeshes.get(act.oreId);
       if (oreEntry) {
         const op = oreEntry.group.position;
-        const stand = op.clone().lerp(ZONE_SPOTS.mining, 0.45);
-        stand.y = 0.34;
+        const stand = op.clone().lerp(ZONE_SPOTS.mining, Math.min(1, 1.29 / op.distanceTo(ZONE_SPOTS.mining)));
+        stand.y = 0.355;
         this.hero.setTarget(stand, op, 'mining');
         this.world.setSelectionTarget(op);
       }
@@ -691,6 +703,7 @@ export class SceneController {
       bubble.update(dt,this.camera,this.chatBounds,occupied);
       if (!bubble.root) { bubble.dispose(); this.messages.delete(char); }
     }
+    this.updateFootShadows();
     this.renderer.render(this.scene, this.camera);
   }
 }

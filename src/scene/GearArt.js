@@ -15,6 +15,29 @@ const shapes = {
   tip: new T.ConeGeometry(0.55, 1, 6),
 };
 
+function travelPack(p) {
+  const hide = 0xad633b,
+    shade = 0x693b31,
+    flap = 0xce8341,
+    wool = 0x31736a;
+  p('box', shade, 0, 0.4, -0.29, 0.56, 0.49, 0.213);
+  p('puff', hide, 0, 0.39, -0.397, 0.599, 0.524, 0.229);
+  p('box', flap, 0, 0.475, -0.489, 0.475, 0.177, 0.059);
+  p('box', shade, 0, 0.388, -0.522, 0.081, 0.15, 0.035);
+  p('gem', gold, 0, 0.362, -0.547, 0.088, 0.103, 0.027);
+  // Wool bedroll with folded ends, brass catches and stitched flap.
+  p('band', wool, 0, 0.643, -0.401, 0.196, 0.656, 0.196, 0, 0, Math.PI / 2);
+  for (const s of sides) {
+    p('band', shade, s * 0.183, 0.643, -0.401, 0.212, 0.05, 0.212, 0, 0, Math.PI / 2);
+    p('band', 0x71a388, s * 0.332, 0.643, -0.401, 0.13, 0.012, 0.131, 0, 0, Math.PI / 2);
+    p('box', shade, s * 0.183, 0.349, -0.449, 0.052, 0.304, 0.067);
+    p('box', gold, s * 0.183, 0.588, -0.485, 0.055, 0.043, 0.027);
+    for (let j = 1; j <= 4; j++) p('box', 0xffdc86, s * 0.049 * j, 0.417, -0.521, 0.023, 0.012, 0.012);
+  }
+  p('band', 0x18494b, 0.283, 0.344, -0.345, 0.125, 0.245, 0.125);
+  p('band', gold, 0.283, 0.481, -0.345, 0.077, 0.054, 0.077);
+}
+
 // One buffer per moving attachment, rebuilt only on appearance changes.
 function attach(hero, parent, draw) {
   const positions = [],
@@ -70,22 +93,45 @@ export function outfit(hero, equipment, type, tools, style) {
   const color = (slot) => gear[slot]?.tierColor || 0x87abc9;
   attach(hero, hero.headGroup, (p) => {
     if (!gear.helmet) {
-      p('puff', wood, 0, 0.46, -0.05, 0.72, 0.39, 0.69);
-      for (let i = -2; i <= 2; i++)
+      const chestnut = 0x783e29,
+        shadow = 0x512733;
+      p('puff', shadow, 0, 0.36, -0.123, 0.721, 0.498, 0.581);
+      p('puff', chestnut, 0, 0.476, -0.018, 0.74, 0.386, 0.736);
+      // Swept fringe, warm highlights and a tapered lock behind each ear.
+      for (const s of sides) {
+        p('puff', shadow, s * 0.281, 0.351, 0.063, 0.155, 0.317, 0.332, 0.14, 0, s * 0.12);
+        p('puff', chestnut, s * 0.281, 0.454, 0.152, 0.155, 0.277, 0.257, 0.22, 0, -s * 0.17);
+      }
+      for (let i = -2; i <= 2; i++) {
         p(
           'puff',
-          i % 2 ? wood : 0x582f24,
-          i * 0.108,
-          0.476 + 0.045 * Math.sin(i),
-          0.219,
-          0.18,
-          0.19,
-          0.187,
+          i % 2 ? 0x5a302b : chestnut,
+          i * 0.112,
+          0.289 + 0.028 * Math.cos(i * 2),
+          -0.267,
+          0.172,
+          0.31,
+          0.191,
+          -0.25,
           0,
-          0,
-          -0.39,
+          -0.33,
         );
-      for (const s of sides) p('box', wood, s * 0.25, 0.38, -0.08, 0.078, 0.22, 0.36);
+        p(
+          'puff',
+          i % 2 ? 0x8d4829 : chestnut,
+          i * 0.103,
+          0.478 + 0.022 * i,
+          0.241,
+          0.183,
+          0.263,
+          0.214,
+          -0.24,
+          0,
+          -0.84,
+        );
+      }
+      p('puff', 0xa65b32, -0.064, 0.577, 0.153, 0.335, 0.131, 0.295, 0.21, 0, 0.38);
+      p('tip', 0x783e29, -0.108, 0.657, 0.053, 0.104, 0.219, 0.149, -0.44, 0, 0.88);
       return;
     }
     const c = color('helmet');
@@ -94,6 +140,10 @@ export function outfit(hero, equipment, type, tools, style) {
     p('puff', c, 0, 0.55, 0, 0.69, 0.32, 0.69);
     p('band', gold, 0, 0.39, 0, 0.78, 0.05, 0.78);
     p('gem', gold, 0, 0.48, 0.365, 0.13, 0.19, 0.07);
+    for (let i = 1; i < 10; i++) {
+      const a = (i * Math.PI) / 5;
+      p('puff', gold, 0.366 * Math.sin(a), 0.462, 0.366 * Math.cos(a), 0.041, 0.041, 0.041);
+    }
     if (/hat|hood/i.test(gear.helmet.name)) p('tip', c, 0, 0.78, -0.04, 0.65, 0.63, 0.64, -0.24);
     else {
       for (const s of sides) p('box', c, s * 0.274, 0.256, 0.067, 0.072, 0.28, 0.38, 0.12);
@@ -101,6 +151,7 @@ export function outfit(hero, equipment, type, tools, style) {
     }
   });
   attach(hero, hero.torsoGroup, (p) => {
+    if (!gear.cape && !gear.quiver) travelPack(p);
     if (gear.body) {
       const c = color('body');
       fitting(p, gear.body, 0, 0.36, 0.304, 0.116);
@@ -108,6 +159,17 @@ export function outfit(hero, equipment, type, tools, style) {
       p('puff', c, 0, 0.531, 0.04, 0.9, 0.51, 0.53);
       for (const s of sides) p('box', gold, s * 0.14, 0.476, 0.299, 0.32, 0.043, 0.047, 0, 0, s * 0.42);
       p('band', c, 0, 0.064, 0, 0.887, 0.125, 0.58);
+      for (const s of sides) {
+        for (let j = 0; j < 3; j++)
+          p('box', c, s * 0.246, 0.309 + j * 0.071, 0.274, 0.129, 0.051, 0.065, 0, s * 0.31, s * 0.22);
+        p('gem', gold, s * 0.283, 0.606, 0.229, 0.067, 0.083, 0.061);
+      }
+    } else {
+      p('box', wood, 0.134, 0.492, 0.245, 0.093, 0.497, 0.044, 0, 0, -0.57);
+      p('box', gold, 0.116, 0.473, 0.274, 0.097, 0.094, 0.038, 0, 0, -0.57);
+      p('box', wood, 0.116, 0.473, 0.296, 0.056, 0.047, 0.014, 0, 0, -0.57);
+      p('box', 0xb0683d, 0.237, 0.157, 0.229, 0.182, 0.197, 0.114, 0, 0.36, 0.053);
+      p('gem', gold, 0.263, 0.181, 0.289, 0.074, 0.074, 0.021);
     }
     if (gear.amulet) {
       fitting(p, gear.amulet, 0, 0.491, 0.389, 0.057);
@@ -130,6 +192,10 @@ export function outfit(hero, equipment, type, tools, style) {
           0,
           i * 0.032,
         );
+      for (const s of sides) {
+        p('box', gold, s * 0.119, 0.033, -0.454, 0.039, 0.351, 0.019, 0.19, 0, s * 0.776);
+        p('gem', gold, s * 0.251, -0.106, -0.465, 0.084, 0.134, 0.024);
+      }
     }
     if (gear.quiver) {
       fitting(p, gear.quiver, -0.32, 0.68, -0.601, 0.066, 'y');
@@ -196,7 +262,9 @@ export function outfit(hero, equipment, type, tools, style) {
           0.061,
         );
     });
-  attach(hero, hero.handItemGroup, (p) => held(p, type, tools, style, ['idle', 'combat'].includes(type) ? gear.weapon : null));
+  attach(hero, hero.handItemGroup, (p) =>
+    held(p, type, tools, style, ['idle', 'combat'].includes(type) ? gear.weapon : null),
+  );
   hero.gearKey = key;
 }
 
@@ -223,31 +291,31 @@ function held(p, type, tools, style, item) {
     shaft(gold, 0.128, 0.11, 0.05);
   }
   if (type === 'cooking') {
-    grip(.42);
-    p('puff', wood, 0, 0, .52, .23, .075, .31);
-    p('puff', 0xe49341, 0, .04, .52, .18, .05, .23);
+    grip(0.42);
+    p('puff', wood, 0, 0, 0.52, 0.23, 0.075, 0.31);
+    p('puff', 0xe49341, 0, 0.04, 0.52, 0.18, 0.05, 0.23);
   } else if (type === 'astrology') {
     for (let i = 0; i < 3; i++) {
-      const r = .14 + i * .045;
-      shaft(0x36477b, i * .22, r, .22);
-      shaft(gold, i * .22 + .1, r + .03, .044);
+      const r = 0.14 + i * 0.045;
+      shaft(0x36477b, i * 0.22, r, 0.22);
+      shaft(gold, i * 0.22 + 0.1, r + 0.03, 0.044);
     }
-    shaft(0x87eeff, .57, .19, .025);
+    shaft(0x87eeff, 0.57, 0.19, 0.025);
   } else if (type === 'firemaking') {
-    shaft(wood, .12, .13, .55);
-    shaft(0xff9837, .4, .12, .05);
+    shaft(wood, 0.12, 0.13, 0.55);
+    shaft(0xff9837, 0.4, 0.12, 0.05);
   } else if (type === 'farming') {
-    grip(.34);
-    p('tip', c, 0, 0, .47, .25, .32, .08, axis);
+    grip(0.34);
+    p('tip', c, 0, 0, 0.47, 0.25, 0.32, 0.08, axis);
   } else if (type === 'fishing') {
     grip(0.33);
     p('tip', tools?.rod || wood, 0, 0.29, 1.003, 0.089, 1.51, 0.089, 1.174);
     p('band', gold, 0, -0.082, 0.22, 0.174, 0.088, 0.174, 0, 0, axis);
   } else if (type === 'fletching') {
-    grip(.23);
-    shaft(gold,.23,.13,.05);
-    p('box',0xe1f2f5,0,0,.39,.09,.045,.32);
-    p('tip',white,0,0,.59,.086,.13,.053,axis);
+    grip(0.23);
+    shaft(gold, 0.23, 0.13, 0.05);
+    p('box', 0xe1f2f5, 0, 0, 0.39, 0.09, 0.045, 0.32);
+    p('tip', white, 0, 0, 0.59, 0.086, 0.13, 0.053, axis);
   } else if (type === 'mining') {
     grip(0.74);
     for (const s of sides)
@@ -281,10 +349,7 @@ function held(p, type, tools, style, item) {
       0.236,
       0.373,
     );
-  } else if (
-    (type === 'combat' && style === 'ranged') ||
-    (type !== 'woodcutting' && /bow/i.test(name))
-  ) {
+  } else if ((type === 'combat' && style === 'ranged') || (type !== 'woodcutting' && /bow/i.test(name))) {
     const cross = /crossbow/i.test(name);
     if (cross) grip(0.62);
     const z = cross ? 0.494 : 0.053;

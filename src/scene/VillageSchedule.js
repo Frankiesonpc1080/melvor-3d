@@ -60,7 +60,7 @@ export function schedule(rig, skill, index, homes) {
     const { x: wx, z: wz, place } = day;
     if (place !== 'work') {
       let y = 0.05;
-      if (skill === 'astrology') y += 1.05 * smooth(Math.max(0, Math.min(1, (-wz - 18.85) / 1.45)));
+      if (skill === 'astrology') y += 1.05 * smooth(Math.max(0, Math.min(1, (-wz - 18.08) / 2.2)));
       if (skill === 'fishing') y += 0.47 * smooth(Math.max(0, Math.min(1, (wz - 15.7) / 1.1)));
       rig.root.position.set(wx - station.x, y - station.y, wz - station.z);
       rig.root.rotation.y = day.yaw;
