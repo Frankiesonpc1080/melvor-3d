@@ -142,6 +142,7 @@ export class WorldBuilder {
       geo,
       new THREE.MeshStandardMaterial({ color: 0x1585a3, roughness: 0.25, metalness: 0.15, flatShading: true })
     );
+    this.ocean = ocean;
     ocean.position.y = -1.7;
     ocean.receiveShadow = true;
     this.scene.add(ocean);
@@ -729,7 +730,7 @@ export class WorldBuilder {
   }
 
   buildDecor() {
-    const cloudMat = flatMat(0xf8fafc, { roughness: 1.0 });
+    const cloudMat = this.cloudMaterial = flatMat(0xf8fafc, { roughness: 1.0 });
     const spots = [[-22, 20, -20], [18, 22, -18], [26, 19, 16], [-24, 21, 14]];
     for (let i = 0; i < spots.length; i++) {
       const cg = new THREE.Group();
@@ -825,14 +826,14 @@ export class WorldBuilder {
     }
   }
 
-  update(t, dt) {
+  update(t, dt, env) {
     this.animateLandscape(t);
     this.animateGarden(t);
     this.animateSky(t);
     this.animateSea(t);
     this.animateVillagers(t);
-    this.animateMeadow(t);
-    this.animateSnow(t);
+    this.animateMeadow(t,env);
+    this.animateSnow(t, env);
     this.animateArena(t);
     if (this.oceanGeo) {
       const pos = this.oceanGeo.attributes.position;
@@ -852,7 +853,7 @@ export class WorldBuilder {
       f.rotation.y = t * 2 + i;
     }
     for (let i = 0; i < this.fireLights.length; i++) {
-      this.fireLights[i].intensity = 1.85 + Math.sin(t * 11 + i) * 0.35;
+      this.fireLights[i].intensity = 1.85 + (env?.night ?? 0) * 4 + Math.sin(t * 11 + i) * 0.35;
     }
     for (const f of this.floaters) {
       f.position.y = f.userData.baseY + Math.sin(t * 2.2 + f.userData.phase) * 0.24;
@@ -869,7 +870,7 @@ export class WorldBuilder {
       r.material.opacity = (1 - cycle) * 0.55;
     }
     for (const c of this.clouds) {
-      c.position.x += c.userData.speed * dt;
+      c.position.x += c.userData.speed * dt * (1 + (env?.wind ?? 0));
       if (c.position.x > 45) c.position.x = -45;
     }
     if (this.selectionRing.visible) {
@@ -880,7 +881,7 @@ export class WorldBuilder {
       const phase = t * 1.4 + entry.basePos.x * .26 + entry.basePos.z * .18;
       entry.wobble = Math.max(0, entry.wobble - dt * 4.5);
       const chop = Math.sin(entry.wobble * Math.PI * 3) * .07 * entry.wobble;
-      entry.group.rotation.z = chop - .029 * (Math.sin(phase) + .34 * Math.sin(phase * 2.2));
+      entry.group.rotation.z = chop - .029 * (1 + (env?.wind ?? 0)) * (Math.sin(phase) + .34 * Math.sin(phase * 2.2));
       entry.group.rotation.x = .015 * Math.cos(phase);
     }
     for (const entry of this.oreMeshes.values()) {

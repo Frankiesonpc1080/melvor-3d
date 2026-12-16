@@ -47,12 +47,18 @@ export function winter(scene) {
 
   const flakes = Array.from({ length: count }, (_, i) => {
     const a = 2.399963 * i,
-      r = 34 * Math.sqrt(i / count);
+      r = 34 * Math.sqrt((i * 137 % count) / count);
     return { x: r * Math.cos(a), z: r * Math.sin(a), speed: 0.65 + 0.2 * Math.cos(13 * i) };
   });
-  function update(t) {
-    const breeze = Math.sin(0.36 * t) * 1.7;
-    for (let i = 0; i < count; i++) {
+  function update(t, env) {
+    const amount = env?.snow ?? 0;
+    snow.visible = amount > .01;
+    if (!snow.visible) return;
+    material.opacity = (.48 + .4 * amount) * (1 - .28 * env.night);
+    const active = Math.ceil(count * amount);
+    geometry.setDrawRange(0, active);
+    const breeze = Math.sin(0.36 * t) * (1.7 + env.wind * 3);
+    for (let i = 0; i < active; i++) {
       const { x, z, speed } = flakes[i];
       const fall = t * speed + i * 4.938;
       positions.setXYZ(i, x + breeze + 0.45 * Math.cos(fall), 10 - (fall % 10), z + 0.4 * Math.sin(fall));

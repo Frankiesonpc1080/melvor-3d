@@ -180,7 +180,8 @@ export function meadow(scene) {
   const pivot = new T.Object3D();
   scene.add(smoke, petals);
   smoke.frustumCulled = petals.frustumCulled = false;
-  return (t) => {
+  return (t,env) => {
+    lights.material.emissiveIntensity = .28 + (env?.night ?? 0) * 1.65;
     sway(t);
     for (const animate of pets) animate(t);
     sails.rotation.z = t * 0.42;

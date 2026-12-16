@@ -1,3 +1,4 @@
+import { climate } from './Climate.js';
 import { SkillEffects } from './SkillEffects.js';
 import { CombatEffects } from './CombatEffects.js';
 import * as THREE from 'three';
@@ -51,9 +52,8 @@ export class SceneController {
       this.camFlight = null;
     });
 
-    this.setupLighting();
-
     this.world = new WorldBuilder(this.scene);
+    this.updateClimate = climate(this.scene,this.world,this.renderer);
     this.hero = new CharacterBuilder(this.scene, false);
     this.enemy = new EnemyBuilder(this.scene);
     this.effects = new EffectsManager(this.scene);
@@ -86,29 +86,6 @@ export class SceneController {
     const centerInGap = leftW + (w - leftW - rightW) / 2;
     const offsetX = w / 2 - centerInGap;
     this.camera.setViewOffset(w, h, offsetX, 0, w, h);
-  }
-
-  setupLighting() {
-    const hemi = new THREE.HemisphereLight(0xfff2ef, 0xd9b197, 1.31);
-    this.scene.add(hemi);
-
-    const sun = new THREE.DirectionalLight(0xffdda3, 2.23);
-    sun.position.set(-34, 38, 22);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 4;
-    sun.shadow.camera.far = 135;
-    const d = 42;
-    sun.shadow.camera.left = -d;
-    sun.shadow.camera.right = d;
-    sun.shadow.camera.top = d;
-    sun.shadow.camera.bottom = -d;
-    sun.shadow.bias = -0.0005;
-    this.scene.add(sun);
-
-    const rim = new THREE.DirectionalLight(0xffbfab, 0.7);
-    rim.position.set(-28, 18, -28);
-    this.scene.add(rim);
   }
 
   bindEvents() {
@@ -470,7 +447,8 @@ export class SceneController {
     }
 
     this.controls.update();
-    this.world.update(this.elapsedTime, dt);
+    const env = this.updateClimate(this.elapsedTime, this.camera);
+    this.world.update(this.elapsedTime, dt, env);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
     this.hero.windup = active ? Math.max(0,1-(this.combatStats.attackSpeed-this.combat.playerTimer)/.36) : 0;
     const action = this.activity?.trees?.[0] ?? this.activity;

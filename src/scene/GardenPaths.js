@@ -78,7 +78,7 @@ const lanes = [
     [20.8, -3.5],
   ],
 ];
-const lamps = [
+export const lamps = [
   [-1.7, -7],
   [1.7, -7],
   [-1.6, -14],
