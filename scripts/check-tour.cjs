@@ -136,6 +136,7 @@ const { chromium } = require('playwright-core');
     await page.fill('#reg-username', 'TourTester');
     await page.fill('#reg-password', 'local-test');
     await page.fill('#reg-password2', 'local-test');
+    await page.check('#local-only');
     await page.click('#btn-auth-register');
     await page.waitForFunction(() => game.saveKey && !sc.login);
     await page.evaluate(() => {

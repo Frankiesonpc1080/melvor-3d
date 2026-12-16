@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
  try {
-  let row;
+  let row,profile,verified=false;
   const errors=[];
   async function device(){
     const p=await b.newPage({viewport:{width:1360,height:850}});
@@ -16,7 +16,12 @@ const assert=require('node:assert/strict');
     });
     await p.route('https://*.supabase.co/**',async route=>{
       const req=route.request(),u=new URL(req.url());
-      if(u.pathname.startsWith('/auth/'))return route.fulfill({json:{user:{id:'fake'},access_token:'session',expires_in:3600}});
+      if(u.pathname==='/auth/v1/signup'){
+        profile=req.postDataJSON().data;
+        return route.fulfill({json:{id:'fake'}});
+      }
+      if(profile && !verified)return route.fulfill({status:400,json:{error_code:'email_not_confirmed'}});
+      if(u.pathname.startsWith('/auth/'))return route.fulfill({json:{user:{id:'fake',user_metadata:profile},access_token:'session',expires_in:3600}});
       if(req.method()==='GET')return route.fulfill({json:row?[row]:[]});
       if(req.method()==='PATCH' && u.searchParams.get('revision')!=='eq.'+row.revision)
         return route.fulfill({json:[]});
@@ -27,9 +32,35 @@ const assert=require('node:assert/strict');
     await p.waitForSelector('#reg-username');
     return p;
   }
+  const fresh=await device();
+  assert.equal(await fresh.isChecked('#local-only'),false);
+  await fresh.fill('#reg-username','Ashwood');
+  await fresh.fill('#reg-email','tester@example.invalid');
+  for(const id of ['#reg-password','#reg-password2'])await fresh.fill(id,'cloud-example');
+  await fresh.click('[data-diff=easy]');
+  await fresh.click('#btn-auth-register');
+  await fresh.waitForSelector('#confirm-mail');
+  assert.equal(row,undefined);
+  await fresh.fill('#login-password','cloud-example');
+  await fresh.click('#btn-auth-login');
+  await fresh.waitForSelector('#auth-error');
+  assert.equal(row,undefined);
+  verified=true;
+  await fresh.fill('#login-password','cloud-example');
+  await fresh.click('#btn-auth-login');
+  await fresh.waitForSelector('#auth-overlay',{state:'hidden'});
+  assert.equal(row.payload.playerName,'Ashwood');
+  assert.equal(row.payload.difficulty,'easy');
+  await fresh.evaluate(()=>{game.state.gp=900;document.dispatchEvent(new Event('visibilitychange'));});
+  await fresh.click('#btn-logout');
+  await fresh.waitForSelector('#auth-overlay');
+  assert.equal(row.payload.gp,900);
+  await fresh.close();
+  row=undefined;
   const p=await device();
   await p.fill('#reg-username','Juniper');
   for(const id of ['#reg-password','#reg-password2'])await p.fill(id,'forestjourney');
+  await p.check('#local-only');
   await p.click('#btn-auth-register');
   await p.click('#btn-settings');
   await p.evaluate(()=>{game.state.gp=472;sc.renderer.render=()=>{}});

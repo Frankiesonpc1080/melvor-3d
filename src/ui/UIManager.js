@@ -237,7 +237,7 @@ export class UIManager {
     });
 
     document.getElementById('btn-save-now').addEventListener('click', () => {
-      if (this.game.save()) this.showToast('Game saved!', 'info');
+      this.saveNow();
     });
 
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
@@ -269,6 +269,20 @@ export class UIManager {
       this.syncPaceButtons();
     });
 
+    this.localOnly = document.getElementById('local-only');
+    this.localOnly.onchange = () => {
+      const local = this.localOnly.checked;
+      for (const id of ['reg-email','cloud-email']) {
+        const input = document.getElementById(id);
+        input.disabled = local;
+        input.required = !local;
+        input.parentElement.classList.toggle('hidden',local);
+      }
+      this.regPassEl.placeholder = local ? '4+ characters' : '8+ characters';
+      document.getElementById('btn-auth-register').textContent = local ? 'Create local character' : 'Create cloud character';
+      document.getElementById('confirm-mail').classList.add('hidden');
+      this.authErrorEl.classList.add('hidden');
+    };
     this.authLoginFormEl.addEventListener('submit', (e) => {
       e.preventDefault();
       this.submitLogin();
@@ -2306,12 +2320,16 @@ export class UIManager {
     this.authLoginFormEl.classList.toggle('hidden', !isLogin);
     this.authRegFormEl.classList.toggle('hidden', isLogin);
     this.authErrorEl.classList.add('hidden');
+    document.getElementById('confirm-mail').classList.add('hidden');
     if (matchMedia('(pointer: fine)').matches) {
       (isLogin ? this.loginUserEl : this.regUserEl).focus({ preventScroll: true });
     }
   }
 
   showAuthScreen(defaultTab = 'login') {
+    this.localOnly.checked = false;
+    this.localOnly.onchange();
+    document.getElementById('reg-email').value='';
     this.welcomeDiff = 'medium';
     document.getElementById('cloud-email').value='';
     this.loginPassEl.value = '';
@@ -2332,34 +2350,45 @@ export class UIManager {
     this.authErrorEl.classList.remove('hidden');
   }
 
-  async submitLogin() {
-    if (!this.auth) return;
-    try {
-      const email = document.getElementById('cloud-email').value.trim();
-      const account = email ? await this.cloudLogin(this.loginUserEl.value,email,this.loginPassEl.value) : await this.auth.login({
-        username: this.loginUserEl.value,
-        password: this.loginPassEl.value,
-      });
-      this.hideAuthScreen();
-      if (this.hooks.onAccountReady) this.hooks.onAccountReady(account, false);
-    } catch (err) {
-      this.showAuthError(err.message || 'Sign in failed.');
-    }
-  }
+  submitLogin() { return this.submitAccount(false); }
+  submitRegister() { return this.submitAccount(true); }
 
-  async submitRegister() {
-    if (!this.auth) return;
+  async submitAccount(create) {
+    if (!this.auth || this.authBusy) return;
+    const username = (create ? this.regUserEl : this.loginUserEl).value.trim();
+    const password = (create ? this.regPassEl : this.loginPassEl).value;
+    const email = document.getElementById(create ? 'reg-email' : 'cloud-email').value.trim();
+    const local = this.localOnly.checked;
+    const notice = document.getElementById('confirm-mail');
+    notice.classList.add('hidden');
+    this.authErrorEl.classList.add('hidden');
+    if (create && password !== this.regPass2El.value) return this.showAuthError('Passwords do not match.');
+    if (!local && (!email || !password)) return this.showAuthError('Enter your email and password.');
+    if (create && !local && password.length < 8) return this.showAuthError('Choose a password with at least 8 characters.');
+    const controls = this.authOverlayEl.querySelectorAll('button,input:not([disabled])');
+    this.authBusy = true;
+    controls.forEach(el=>el.disabled=true);
     try {
-      const account = await this.auth.register({
-        username: this.regUserEl.value,
-        password: this.regPassEl.value,
-        confirmPassword: this.regPass2El.value,
-        difficulty: this.welcomeDiff,
-      });
+      const account = !local
+        ? await this.cloudLogin(username,email,password,create ? this.welcomeDiff : undefined)
+        : create
+          ? await this.auth.register({username,password,confirmPassword:this.regPass2El.value,difficulty:this.welcomeDiff})
+          : await this.auth.login({username,password});
       this.hideAuthScreen();
-      if (this.hooks.onAccountReady) this.hooks.onAccountReady(account, true);
-    } catch (err) {
-      this.showAuthError(err.message || 'Registration failed.');
+      this.hooks.onAccountReady?.(account,create);
+      if (!local) this.showToast('Cloud saves active', 'info');
+    } catch(err) {
+      if (err.pendingConfirmation) {
+        this.setAuthTab('login');
+        this.loginUserEl.value=username;
+        document.getElementById('cloud-email').value=email;
+        notice.textContent=err.message;
+        notice.classList.remove('hidden');
+      } else this.showAuthError(err.message || 'Could not access your character.');
+    } finally {
+      this.loginPassEl.value=this.regPassEl.value=this.regPass2El.value='';
+      controls.forEach(el=>el.disabled=false);
+      this.authBusy=false;
     }
   }
 

@@ -25,6 +25,7 @@ const assert = require('node:assert/strict');
     await page.fill('#reg-username', 'Mistletoe');
     await page.fill('#reg-password', 'local-cottage');
     await page.fill('#reg-password2', 'local-cottage');
+    await page.check('#local-only');
     await page.click('#btn-auth-register');
     await page.waitForSelector('#auth-overlay', { state: 'hidden' });
     await page.evaluate(async () => {
@@ -91,6 +92,7 @@ const assert = require('node:assert/strict');
     await visitor.fill('#reg-username', 'Rowan');
     await visitor.fill('#reg-password', 'test-guest');
     await visitor.fill('#reg-password2', 'test-guest');
+    await visitor.check('#local-only');
     await visitor.click('#btn-auth-register');
     await visitor.waitForSelector('#auth-overlay', { state: 'hidden' });
     await visitor.evaluate(() => {

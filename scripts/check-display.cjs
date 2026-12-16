@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
   await page.fill('#reg-username','Hazel');
   await page.fill('#reg-password','woodpecker');
   await page.fill('#reg-password2','woodpecker');
+  await page.check('#local-only');
   await page.click('#btn-auth-register');
   await page.click('#btn-settings');
   await page.getByText('Graphics & accessibility',{exact:true}).click();

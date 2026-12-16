@@ -1,3 +1,4 @@
+import { GameState } from './gameState.js';
 import { parseSave } from './SaveStore.js';
 // Only project URL and publishable key belong here. Authentication stays in memory.
 export const cloudProject = { url: 'https://hasrwwoqkbhoellrccgx.supabase.co', key: 'sb_publishable_aSuDa_LJgmIQKHBOUpwnlg_rHt9OoFJ' };
@@ -11,16 +12,43 @@ export class CloudSlot {
     const headers = { apikey: this.project.key, 'Content-Type':'application/json' };
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     if (path.startsWith('/rest/')) headers.Prefer = 'return=representation';
+    const json=JSON.stringify(body);
     const res = await fetch(this.project.url + path, {
-      method, headers, body: JSON.stringify(body), cache:'no-store', signal:AbortSignal.timeout(15000)
+      method, headers, body:json, cache:'no-store', signal:AbortSignal.timeout(15000),
+      keepalive: typeof document !== 'undefined' && document.hidden && !!json && new Blob([json]).size < 60000
     });
-    if (!res.ok) throw Error(res.status === 409 ? 'Cloud slot changed. Reconnect to compare saves.' :
-      res.status === 401 ? 'Sign in again to resume cloud saves.' : 'Cloud request failed (' + res.status + '). Check your connection and account.');
+    if (!res.ok) {
+      const {error_code:code} = await res.json().catch(()=>({}));
+      if(code==='email_not_confirmed') throw Error('Confirm your email before signing in.');
+      if(code==='invalid_credentials') throw Error('Check your email and cloud password.');
+      if(code==='email_address_not_authorized') throw Error('Email delivery is restricted on this project. Contact the island owner.');
+      if(res.status===429) throw Error('Too many requests. Wait before trying again.');
+      throw Error(res.status === 409 ? 'Cloud slot changed. Reconnect to compare saves.' :
+        res.status === 401 ? 'Sign in again to resume cloud saves.' : 'Cloud request failed (' + res.status + '). Check your connection and account.');
+    }
     return res.json();
   }
-  async connect(email, password, create) {
-    const auth = await this.request(create?'/auth/v1/signup':'/auth/v1/token?grant_type=password','POST',{email,password});
-    if (!auth.access_token) throw Error('Confirm your email, then sign in.');
+  async connect(email, password, create, profile) {
+    const body={email,password};
+    let path='/auth/v1/token?grant_type=password';
+    if(create){
+      body.data=profile;
+      // Confirmation verifies the address only. Require a fresh password sign-in
+      // instead of sending session tokens through the email redirect.
+      const random=crypto.getRandomValues(new Uint8Array(32));
+      const base64=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+      const verifier=new TextEncoder().encode(base64(random));
+      body.code_challenge=base64(new Uint8Array(await crypto.subtle.digest('SHA-256',verifier)));
+      body.code_challenge_method='s256';
+      path='/auth/v1/signup?redirect_to='+encodeURIComponent('https://frankiesonpc1080.github.io/melvor-3d/');
+    }
+    const auth = await this.request(path,'POST',body);
+    if (!auth.access_token) {
+      const err=Error('Check your inbox, confirm your email, then return here to sign in.');
+      err.pendingConfirmation=true;
+      throw err;
+    }
+    this.profile=auth.user.user_metadata || {};
     this.owner = auth.user.id;
     this.token = auth.access_token;
     this.refresh = auth.refresh_token;
@@ -90,15 +118,32 @@ export function cloudSaves(game,ui) {
   setInterval(()=>{if(!document.hidden)sync()},30000);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});
   ui.flushCloud=sync;
+  ui.saveNow=async()=>{
+    if (!enabled || game.state.tradeEscrow) {
+      if (game.save()) ui.showToast('Saved on this device.', 'info');
+    } else if (writing) ui.showToast('Cloud save in progress.', 'info');
+    else if (await upload()) ui.showToast('Saved to the cloud.', 'info');
+  };
   ui.pauseCloud=()=>{enabled=false;status('Cloud changed. Reconnect and compare saves.')};
   ui.cloudClient=()=>client?.token && client.deviceKey===game.saveKey &&
     (enabled || game.state.tradeEscrow?.cloud) ? client : null;
-  ui.cloudLogin=async (username,email,password)=>{
+  ui.cloudLogin=async (username,email,password,difficulty)=>{
     const clean=username.trim().toLowerCase();
     if(!/^[a-z0-9_-]{3,16}$/.test(clean)) throw Error('Enter the character name used for your cloud save.');
     const next=new CloudSlot(ui.auth.getSaveKey(clean));
-    const row=await next.connect(email,password,false);
-    if(!row)throw Error('No cloud copy of that character. Sign in locally and upload from Settings first.');
+    const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
+    let row=await next.connect(email,password,!!profile,profile);
+    if(!row){
+      const metadata=next.profile;
+      if(typeof metadata.character!=='string' || metadata.character.toLowerCase()!==clean)
+        throw Error('No cloud character with that name. Check the name or sign in locally to link a save.');
+      const fresh=new GameState().state;
+      fresh.playerName=metadata.character;
+      fresh.accountCreated=true;
+      fresh.difficulty=['easy','medium','hard'].includes(metadata.pace)?metadata.pace:'medium';
+      delete fresh.isAdmin;
+      row=await next.write(fresh);
+    }
     const data=parseSave(JSON.stringify(row.payload));
     if(data.tradeEscrow)throw Error('Finish the trade on the original device first.');
     next.deviceKey='island-cloud:'+next.owner+':'+clean;
@@ -109,6 +154,7 @@ export function cloudSaves(game,ui) {
       if(raw)localStorage.setItem(next.deviceKey+':backup:0',raw);
       localStorage.setItem(next.deviceKey,JSON.stringify(data));
     }
+    localStorage.setItem('isle-cloud-login','1');
     client=next;latest=row;enabled=true;
     status('Cloud sync active');
     return ui.auth.currentAccount={username:username.trim(),usernameLower:clean,role:'player',cloudKey:next.deviceKey};

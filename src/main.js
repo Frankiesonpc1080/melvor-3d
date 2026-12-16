@@ -219,14 +219,27 @@ function syncNameplateAndBroadcast(pushNetwork = false) {
 }
 
 saveHealth(game);
-const sessionAccount = auth.restoreSession();
+const arrival = new URL(location.href);
+const confirmedLink = arrival.searchParams.has('code');
+if (confirmedLink) {
+  arrival.searchParams.delete('code');
+  history.replaceState(null,'',arrival);
+}
+const sessionAccount = !confirmedLink && auth.restoreSession();
 if (sessionAccount) {
   enterAccount(sessionAccount, false);
 } else {
   sceneCtrl.syncState(game);
   syncNameplateAndBroadcast(false);
   ui.renderAll();
-  ui.showAuthScreen(auth.hasAnyAccounts() ? 'login' : 'register');
+  let returning = confirmedLink || auth.hasAnyAccounts();
+  try { returning ||= !!localStorage.getItem('isle-cloud-login'); } catch {}
+  ui.showAuthScreen(returning ? 'login' : 'register');
+  if (confirmedLink) {
+    const hint = document.getElementById('confirm-mail');
+    hint.textContent='Sign in to open your cloud character.';
+    hint.classList.remove('hidden');
+  }
 }
 
 // Game events
