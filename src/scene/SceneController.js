@@ -224,6 +224,7 @@ export class SceneController {
     const s = game.state;
     const act = s.activeActivity;
     this.activity = act;
+    this.activitySpell = s.activeSpell;
     this.combat = act?.type === 'combat' ? s.combat : null;
     this.combatStats = this.combat ? game.getCombatStats() : null;
 

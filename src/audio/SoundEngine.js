@@ -1,3 +1,4 @@
+import { SPELLS } from '../data/gameData.js';
 import { music } from './Music.js';
 import { ambience } from './Ambience.js';
 import { effects } from './Effects.js';
@@ -113,7 +114,11 @@ export class SoundEngine {
   combatCue(event, scene, payload) {
     const monster = scene.enemy.monster;
     const combatType = payload.attacker === 'player' ? scene.combatStats?.combatType : monster?.attackStyle;
-    this.play(event, { weapon: scene.hero.weapon, monster, combatType, ...payload });
+    const spell =
+      combatType === 'magic' && payload.attacker === 'player'
+        ? SPELLS.find((s) => s.id === scene.activitySpell)
+        : null;
+    this.play(event, { weapon: scene.hero.weapon, monster, combatType, spell, ...payload });
   }
 
   update(scene, zone) {
@@ -129,6 +134,21 @@ export class SoundEngine {
       this.nextStep = now + 0.225;
     }
     const fighting = combat && !combat.respawning && enemy.monster;
+    if (this.target !== fighting || this.encounter !== combat) {
+      this.target = fighting;
+      this.encounter = combat;
+      this.playerWindup = this.enemyWindup = false;
+      this.nextIdle = now + 0.28;
+    }
+    if (
+      fighting &&
+      now >= this.nextIdle &&
+      combatStats.attackSpeed - combat.playerTimer > 0.7 &&
+      enemy.monster.attackSpeed - combat.enemyTimer > 0.7
+    ) {
+      this.play('monsterIdle', { monster: enemy.monster });
+      this.nextIdle = now + 5 + Math.random() * 4;
+    }
     const player = fighting && combatStats.attackSpeed - combat.playerTimer < 0.19;
     const foe = fighting && enemy.monster.attackSpeed - combat.enemyTimer < 0.23;
     if (player && !this.playerWindup) this.combatCue('swing', scene, { attacker: 'player' });

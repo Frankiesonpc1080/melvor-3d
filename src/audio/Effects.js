@@ -1,3 +1,7 @@
+import { monsterVoices } from './MonsterVoices.js';
+import { weaponSounds } from './WeaponSounds.js';
+import { spellSounds } from './SpellSounds.js';
+
 // Short, layered Foley built from resonators and a reusable noise bed.
 export function effects(ctx, bus) {
   const hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -5,11 +9,21 @@ export function effects(ctx, bus) {
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   const voices = new Set();
   const recent = new Map();
+  let monsterVoice, weaponVoice, spellVoice;
+  function creature(action, monster) {
+    if (monster) (monsterVoice ??= monsterVoices(ctx, bus))(action, monster);
+  }
+  function gear(action, detail) {
+    (weaponVoice ??= weaponSounds(ctx, bus))(action, detail.weapon || null);
+    if (detail.spell && detail.combatType === 'magic')
+      (spellVoice ??= spellSounds(ctx, bus))(action === 'swing' ? 'cast' : 'hit', detail.spell);
+  }
   return function play(event, detail = {}) {
     const now = ctx.currentTime;
-    if (now - (recent.get(event) ?? -1) < (event === 'step' ? 0.115 : event === 'click' ? 0.045 : 0.018))
+    const channel = detail.attacker ? event + detail.attacker : event;
+    if (now - (recent.get(channel) ?? -1) < (event === 'step' ? 0.115 : event === 'click' ? 0.045 : 0.018))
       return;
-    recent.set(event, now);
+    recent.set(channel, now);
     const jitter = 0.97 + Math.random() * 0.06;
     function voice(f, d, a, delay = 0, end = f, type = 'sine', attack = 0.004, q = 0.8) {
       if (voices.size >= 32) {
@@ -70,8 +84,6 @@ export function effects(ctx, bus) {
       }
     }
     const notes = (list, s = 0.1) => list.forEach((f, i) => ring(f, i * s, 0.52));
-    const weapon = detail.weapon?.name?.toLowerCase() || '';
-    const monster = detail.monster?.name?.toLowerCase() || '';
     const enemy = ['enemy', 'monster'].includes(detail.attacker);
     const spell = detail.combatType === 'magic';
     const ranged = detail.combatType === 'ranged';
@@ -174,19 +186,18 @@ export function effects(ctx, bus) {
             knock(168);
         }
         break;
+      case 'monsterIdle':
+        creature('idle', detail.monster);
+        break;
+      case 'monsterDeath':
+        creature('death', detail.monster);
+        break;
       case 'swing':
-        if (spell) {
-          voice(270, 0.32, 0.114, 0, 1340, 'triangle', 0.075);
-          rustle(1760, 0.31, 0.16, 0, 5050, 0.1);
-        } else if (ranged) {
-          voice(629, 0.16, 0.122, 0, 172, 'triangle');
-          rustle(4700, 0.26, 0.18, 0, 980, 0.024);
-        } else if (enemy && /dragon|wolf|bear|beast|demon/.test(monster)) {
-          rustle(442, 0.45, 0.49, 0, 126, 0.05, 2);
-          voice(131, 0.31, 0.093, 0, 63, 'triangle', 0.046);
-        } else {
-          const f = /hammer|axe|2h/.test(weapon) ? 780 : enemy ? 1290 : 2110;
-          rustle(f, 0.26, 0.36, 0, 330, 0.063, 1.2);
+        if (!enemy) gear('swing', detail);
+        else {
+          creature('attack', detail.monster);
+          if (spell) voice(270, 0.32, 0.064, 0, 1340, 'triangle', 0.075);
+          else rustle(ranged ? 4700 : 1290, 0.19, 0.14, 0, 330, 0.035);
         }
         break;
       case 'hit': {
@@ -194,11 +205,15 @@ export function effects(ctx, bus) {
           rustle(1230, 0.14, 0.16, 0, 2210);
           break;
         }
+        if (!enemy) {
+          gear('hit', detail);
+          if (!detail.lethal) creature('hurt', detail.monster);
+          break;
+        }
         const mass = Math.min(1, Math.log1p(Math.max(0, detail.damage || 0)) / 6);
-        knock((enemy ? 138 : 209) - mass * 52);
+        knock(138 - mass * 52);
         voice(107, 0.21, 0.14 + 0.08 * mass, 0, 44);
         if (spell) notes([988, 659], 0.047);
-        else if (!enemy && /knight|golem|armou?r|guardian/.test(monster)) ring(721, 0, 0.28);
         else if (ranged) rustle(3140, 0.13, 0.21, 0, 990);
         else rustle(870, 0.21, 0.22, 0, 217);
         break;
@@ -215,7 +230,7 @@ export function effects(ctx, bus) {
         [330, 277, 220, 165].forEach((f, i) => voice(f, 0.63, 0.14, i * 0.141, f * 0.98, 'triangle', 0.024));
         break;
       case 'victory':
-        notes([392, 494, 587, 784], 0.087);
+        [392, 494, 587, 784].forEach((f, i) => ring(f, 0.46 + i * 0.087, 0.52));
         break;
       case 'level':
         notes([523, 659, 784, 1047, 1318], 0.093);

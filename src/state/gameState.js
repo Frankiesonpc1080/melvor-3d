@@ -1793,7 +1793,7 @@ export class GameState {
         if (offlineSummary) offlineSummary.xp += Math.round(dmg * 5.33);
       }
 
-      if (!silent) this.emit('combat_hit', { attacker: 'player', damage: dmg, combatType: pStats.combatType });
+      if (!silent) this.emit('combat_hit', { attacker: 'player', damage: dmg, combatType: pStats.combatType, lethal: c.enemyHp === 0 });
       dirty = true;
 
       if (c.enemyHp <= 0) {

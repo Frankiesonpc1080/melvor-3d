@@ -88,6 +88,48 @@ const assert = require('node:assert/strict');
       }
       return tests.length;
     });
+    const encounter = await page.evaluate(async () => {
+      const { MONSTERS, SPELLS, ITEMS } = await import('./src/data/gameData.js');
+      const monster = MONSTERS.find((m) => m.name === 'Chicken');
+      const spell = SPELLS.at(-1);
+      const weapon = Object.values(ITEMS).find((i) => i.slot === 'weapon' && i.combatType === 'magic');
+      game.state.equipment.weapon = weapon.id;
+      game.state.activeSpell = spell.id;
+      game.state.combatStyle = 'magic';
+      game.startCombat(monster.id);
+      const calls = [];
+      sound.cue = (event, data) => calls.push([event, data]);
+      const c = game.state.combat;
+      sound.update(sceneCtrl, 'combat');
+      sound.nextIdle = 0;
+      sound.update(sceneCtrl, 'combat');
+      c.playerTimer = sceneCtrl.combatStats.attackSpeed - 0.12;
+      c.enemyTimer = monster.attackSpeed - 0.13;
+      sound.update(sceneCtrl, 'combat');
+      sound.update(sceneCtrl, 'combat');
+      const swings = calls.filter(([e]) => e === 'swing');
+      if (
+        swings.length !== 2 ||
+        swings[0][1].spell !== spell ||
+        swings[0][1].weapon !== weapon ||
+        swings[1][1].monster.id !== monster.id
+      )
+        throw Error('Combat windups');
+      c.enemyHp = 1;
+      const random = Math.random;
+      try {
+        Math.random = () => 0.1;
+        game.tickCombat(0.15, false);
+      } finally {
+        Math.random = random;
+      }
+      if (!calls.some(([e, d]) => e === 'hit' && d.lethal && d.spell === spell)) throw Error('Lethal hit');
+      if (!calls.some(([e, d]) => e === 'monsterDeath' && d.monster.id === monster.id))
+        throw Error('Death cue');
+      if (!calls.some(([e]) => e === 'monsterIdle')) throw Error('Idle cue');
+      return calls.map(([e]) => e);
+    });
+    console.log(encounter);
     assert.deepEqual(errors, []);
     console.log({ cues, peaks, muteAndRestore: true });
   } finally {

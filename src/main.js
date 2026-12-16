@@ -142,6 +142,7 @@ game.on('player_healed', () => {
 
 game.on('enemy_defeated', (payload) => {
   sceneCtrl.onEnemyDefeated(payload);
+  sound.play('monsterDeath', payload);
   sound.play('victory');
 });
 
