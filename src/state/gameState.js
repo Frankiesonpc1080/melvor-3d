@@ -785,6 +785,23 @@ export class GameState {
     this.emit('state_changed');
   }
 
+  adminResetAllStats(hitpointsLevel = 1) {
+    if (!this.isAdminAuthorized()) return;
+    const hpLvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(hitpointsLevel) || 1)));
+    for (const id of Object.keys(SKILLS_META)) {
+      this.state.skills[id] = id === 'hitpoints' ? xpForLevel(hpLvl) : 0;
+    }
+    this.state.playerHp = this.getPlayerMaxHp();
+    this.state.activeActivity = null;
+    this.state.combat = null;
+    this.save();
+    this.emit('toast', {
+      text: hpLvl === 1 ? 'All 24 stats reset to Level 1!' : `All stats reset to Lv 1 (Hitpoints Lv ${hpLvl})!`,
+      kind: 'warn',
+    });
+    this.emit('state_changed');
+  }
+
   adminSetCurrency(key, val) {
     if (!this.isAdminAuthorized()) return;
     const allowed = ['gp', 'slayerCoins', 'prayerPoints', 'stardust', 'goldenStardust'];

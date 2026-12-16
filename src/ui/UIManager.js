@@ -454,6 +454,7 @@ export class UIManager {
         case 'admin-slot': this.adminGearSlot = d.slot; this.renderPanel(); break;
         case 'admin-qty': this.adminSpawnQty = Number(d.qty) || 1; this.renderPanel(); break;
         case 'admin-max-all': this.game.adminMaxAllSkills(Number(d.lvl) || 99); break;
+        case 'admin-reset-stats': this.game.adminResetAllStats(Number(d.hp) || 1); break;
         case 'admin-heal': {
           this.game.state.playerHp = this.game.getPlayerMaxHp();
           this.game.save();
@@ -1108,6 +1109,14 @@ export class UIManager {
             <button class="btn btn-sm" data-action="admin-add-cur" data-key="gp" data-val="1000000">+1M GP</button>
             <button class="btn btn-sm" data-action="admin-add-cur" data-key="slayerCoins" data-val="10000">+10k SC</button>
             <button class="btn btn-sm" data-action="admin-add-cur" data-key="prayerPoints" data-val="10000">+10k PP</button>
+          </div>
+        </div>
+        <div class="nav-section-label" style="padding-left:0">Reset Stats</div>
+        <div class="action-card">
+          <div class="card-meta">Reset all 24 skill levels back to Lv 1. Keeps your bank, equipment, GP, and quests.</div>
+          <div class="bank-actions" style="margin-top:8px">
+            <button class="btn btn-danger btn-sm" data-action="admin-reset-stats" data-hp="1">Reset All Stats to 1</button>
+            <button class="btn btn-sm" data-action="admin-reset-stats" data-hp="10">Reset to Starter (HP 10)</button>
           </div>
         </div>
         <div class="nav-section-label" style="padding-left:0">Currencies</div>
