@@ -1,3 +1,4 @@
+import { VillageChat } from './scene/VillageChat.js';
 import { SKILLS_META } from './data/gameData.js';
 import { GameState } from './state/gameState.js';
 import { AuthManager } from './state/authManager.js';
@@ -18,6 +19,7 @@ let ui = null;
 
 const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   if (!meta) return;
+  if (meta.npc) sceneCtrl.chat.visit(meta.npc);
   if (meta.kind === 'player') {
     ui.openPlayerActionModal(meta.peerId);
     return;
@@ -32,6 +34,8 @@ const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
     ui.setView(meta.skill, true);
   }
 });
+
+const chat = sceneCtrl.chat = new VillageChat(sceneCtrl, sound);
 
 function enterAccount(account, isNew = false) {
   const offlineSummary = game.loadForAccount(account, auth.getSaveKey(account.usernameLower));
@@ -121,10 +125,11 @@ game.on('bars_tick', () => {
 
 game.on('action_complete', (payload) => {
   sceneCtrl.onActionComplete(payload);
+  chat.success(payload.skill);
   sound.play('skill', { mode: payload.skill, ...payload });
 });
 
-game.on('skill_cue', mode => sound.play('skill', {mode}));
+game.on('skill_cue', mode => { chat.success(mode); sound.play('skill', {mode}); });
 
 game.on('rock_depleted', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
 game.on('rock_respawned', () => sceneCtrl.world.syncMiningRocks(game.state.miningRocks));
@@ -142,6 +147,7 @@ game.on('player_healed', () => {
 
 game.on('enemy_defeated', (payload) => {
   sceneCtrl.onEnemyDefeated(payload);
+  chat.success('combat');
   sound.play('monsterDeath', payload);
   sound.play('victory');
 });

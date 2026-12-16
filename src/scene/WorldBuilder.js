@@ -123,7 +123,8 @@ export class WorldBuilder {
     this.buildAgilityCourse();
     this.buildTownshipVista();
     this.buildCombatArena();
-    this.animateVillagers = villagers(scene);
+    this.residents = new Map();
+    this.animateVillagers = villagers(scene, this.residents);
     this.animateMeadow = meadow(scene);
     this.animateSnow = winter(scene);
     this.buildDecor();

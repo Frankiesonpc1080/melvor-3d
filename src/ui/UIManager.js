@@ -382,7 +382,10 @@ export class UIManager {
   }
 
   setView(viewId, flyCamera = true) {
-    if (this.currentView !== viewId) this.sound.play('open');
+    if (this.currentView !== viewId) {
+      this.sound.play('open');
+      this.sceneCtrl.chat?.visit(viewId);
+    }
     this.currentView = viewId;
     if (document.body.classList.contains('panel-collapsed')) {
       document.body.classList.remove('panel-collapsed');
@@ -1990,6 +1993,7 @@ export class UIManager {
             <input type="range" min="0" max="100" value="${level}" data-volume="${name}">
             <span>${level}%</span>
           </label>`).join('')}
+        <label class="voice-option"><input type="checkbox" id="read-lines" ${this.sound.readAloud?'checked':''}>Read dialogue aloud when a local English voice is available</label>
       </section>
       <div class="card-meta">Change XP Rate anytime:</div>
       <div class="combat-controls-row" id="settings-diff-row">
@@ -2007,6 +2011,11 @@ export class UIManager {
     `;
     this.modalOverlayEl.classList.remove('hidden');
     this.refreshSoundButtons();
+    document.getElementById('read-lines').onchange = e => {
+      this.sound.readAloud=e.target.checked;
+      this.sound.save();
+      this.sound.speak('shop','Come in and warm up!',0);
+    };
     document.getElementById('audio-toggle').onclick = () => this.toggleSound();
     for (const slider of this.modalCardEl.querySelectorAll('[data-volume]')) {
       slider.oninput = () => {

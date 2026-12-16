@@ -1,3 +1,4 @@
+import { villagers as castLines } from '../data/VillageDialogue.js';
 import { Group } from 'three';
 import { schedule } from './VillageSchedule.js';
 import { villageProp } from './VillageProps.js';
@@ -153,12 +154,19 @@ function build(station, meta) {
   return rig;
 }
 
-export function villagers(scene) {
+export function villagers(scene, residents) {
   const routines = [];
   for (const station of scene.children) {
     const meta = station.children.find((c) => c.userData.interact?.kind === 'zone')?.userData.interact;
     if (!meta || !cast[meta.skill]) continue;
-    routines.push(schedule(build(station, meta), meta.skill, routines.length));
+    const rig = build(station, {
+      ...meta,
+      npc: meta.skill,
+      label: castLines[meta.skill].name,
+      sub: meta.sub + ' • Say hello',
+    });
+    residents.set(meta.skill, rig);
+    routines.push(schedule(rig, meta.skill, routines.length));
   }
   const update = (t) => {
     for (const routine of routines) routine(t);

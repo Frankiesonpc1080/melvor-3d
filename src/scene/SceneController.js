@@ -74,6 +74,7 @@ export class SceneController {
   updateViewOffset() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
+    this.chatBounds = { left: 0, right: w };
     if (w < 640) {
       this.camera.clearViewOffset();
       return;
@@ -83,6 +84,7 @@ export class SceneController {
     const leftW = w <= 920 ? 0 : sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
     const collapsed = document.body.classList.contains('panel-collapsed');
     const rightW = !collapsed && panelEl ? panelEl.getBoundingClientRect().width + 14 : 0;
+    if (w - leftW - rightW > 180) this.chatBounds = {left:leftW, right:w-rightW};
     const centerInGap = leftW + (w - leftW - rightW) / 2;
     const offsetX = w / 2 - centerInGap;
     this.camera.setViewOffset(w, h, offsetX, 0, w, h);
@@ -218,6 +220,12 @@ export class SceneController {
   flyToPreset(presetKey) {
     const preset = CAMERA_PRESETS[presetKey] || CAMERA_PRESETS.overview;
     this.camFlight = { pos: preset.pos.clone(), target: preset.target.clone() };
+    // Include the marshal outside the western gates until the fight begins.
+    if (presetKey === 'combat' && !this.combat) {
+      this.camFlight.pos.set(13,10,30);
+      this.camFlight.target.set(14,1.5,16);
+      this.atGate = true;
+    } else this.atGate = false;
   }
 
   syncState(game) {
@@ -227,6 +235,7 @@ export class SceneController {
     this.activitySpell = s.activeSpell;
     this.combat = act?.type === 'combat' ? s.combat : null;
     this.combatStats = this.combat ? game.getCombatStats() : null;
+    if (this.atGate && this.combat) this.flyToPreset('combat');
 
     this.hero.syncAppearance(
       s.equipment,
@@ -462,6 +471,7 @@ export class SceneController {
     this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed-this.combat.enemyTimer : Infinity);
     this.combatFx.update(dt,this.elapsedTime,this.enemy,this.combat,this.combatStats);
     this.effects.update(dt);
+    this.chat?.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }
