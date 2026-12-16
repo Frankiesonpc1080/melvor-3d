@@ -248,9 +248,12 @@ export function outfit(hero, equipment, type, tools, style) {
     });
     attach(hero, s < 0 ? hero.leftWrist : hero.rightWrist, (p) => {
       if (s > 0) fitting(p, gear.ring, 0.205, 0, 0.036, 0.041, 'z');
-      if (uniform) {
-        p('band',uniform[1],0,-.071,0,.285,.226,.277);
-        p('band',uniform[2],0,-.169,0,.291,.044,.286);
+      // Keep sleeve cuffs on the forearm. A turning wrist carries only the glove.
+      if (type === 'mining' && !gear.gloves) {
+        p('puff', 0x86472c, 0, 0, 0, .336,.31,.31);
+        for (let i=-1;i<=1;i++)
+          p('puff', 0xbf783e, -.027*s, .082, .084*i, .259,.181,.092);
+        p('puff',0xd29149,-.107*s,.047,.107,.129,.16,.132);
       }
       if (gear.gloves) {
         p('puff', color('gloves'), 0, 0, 0, 0.348, 0.318, 0.354);
@@ -336,10 +339,21 @@ function held(p, type, tools, style, item) {
     p('box', 0xe1f2f5, 0, 0, 0.39, 0.09, 0.045, 0.32);
     p('tip', white, 0, 0, 0.59, 0.086, 0.13, 0.053, axis);
   } else if (type === 'mining') {
-    grip(0.74);
-    for (const s of sides)
-      p('tip', tools?.pickaxe || c, s * 0.196, 0, 0.644, 0.167, 0.45, 0.161, 0, s * 0.31, -s * axis);
-    shaft(gold, 0.712, 0.172, 0.067);
+    // The shaft runs through the two palms along +Z, with the steel in
+    // the vertical swing plane. The lower point meets the seam at impact.
+    const metal = tools?.pickaxe || c;
+    grip(0.942);
+    for (let j = 0; j < 8; j++) shaft(j % 2 ? 0x64392e : 0x8e5032, -0.17 + 0.069 * j, 0.104, 0.066);
+    shaft(gold, 0.382, 0.113, 0.047);
+    shaft(dark, 0.81, 0.141, 0.125);
+    shaft(gold, 0.856, 0.156, 0.043);
+    p('box', metal, 0, 0, 0.92, 0.173, 0.279, 0.158);
+    for (const s of sides) {
+      p('box', metal, 0, s * 0.203, 0.906, 0.135, 0.201, 0.136, -s * 0.16);
+      p('tip', metal, 0, s * 0.384, 0.831, 0.14, 0.245, 0.121, -s * 0.51, 0, s < 0 ? Math.PI : 0);
+      p('gem', gold, s * 0.092, 0, 0.923, 0.05, 0.107, 0.094);
+    }
+    shaft(gold, 1.01, 0.117, 0.035);
   } else if (type === 'crafting' || type === 'smithing' || type === 'township') {
     grip(0.61);
     p('box', dark, 0, 0, 0.542, 0.231, 0.422, 0.25);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { upgradeStation } from './StationUpgrades.js';
 import { detail } from './Art.js';
 import { professions, workTier } from '../data/workLevels.js';
 
@@ -208,7 +209,8 @@ function makeRack(id, rank, parent) {
 }
 
 export class StationGrowth {
-  constructor(scene) {
+  constructor(scene, world) {
+    this.world = world;
     this.yards = new Map();
     for (const [id, [x, y, z, yaw, size = 1]] of Object.entries(yards)) {
       const parent = new T.Group();
@@ -223,7 +225,7 @@ export class StationGrowth {
   sync(game) {
     if (this.account !== game.state) {
       this.account = game.state;
-      this.counts = {};
+      this.counts = game.state.stationStock ??= {};
     }
     for (const [id, yard] of this.yards) {
       const rank = workTier(game.getSkillLevel(id));
@@ -233,6 +235,12 @@ export class StationGrowth {
           part.material.dispose();
         }
         yard.parent.clear();
+        if (yard.upgrade) {
+          yard.upgrade.removeFromParent();
+          yard.upgrade.geometry.dispose();
+          yard.upgrade.material.dispose();
+        }
+        yard.upgrade = upgradeStation(this.world, id, rank);
         Object.assign(yard, makeRack(id, rank, yard.parent));
       }
       this.fill(id);
@@ -241,7 +249,7 @@ export class StationGrowth {
   fill(id, earn = false) {
     const rack = this.yards.get(id);
     if (!rack) return;
-    if (earn) this.counts[id] = Math.min(6, (this.counts[id] || 0) + 1);
+    if (earn) this.counts[id] = Math.min(5, (this.counts[id] || 0) + 1);
     const n = Math.min(6, (this.counts[id] || 0) + 1);
     rack.stock.geometry.setDrawRange(0, rack.perSlot * n);
   }

@@ -41,13 +41,23 @@ const { chromium } = require('playwright-core');
           h.mode + ' ' + message + ' hidden at ' + innerWidth + 'x' + innerHeight,
         );
       }
-      let frames = 0;
+      let frames = 0,
+        shoulder = false;
       const tick = (dt = 0.05) => {
         const before = controls.getAzimuthalAngle();
         sc.update(dt);
         const turn = controls.getAzimuthalAngle() - before;
         check(Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < dt * 5.01, h.mode + ' yaw jump');
         check(eye().length() >= 4.499, h.mode + ' orbit cut through player');
+        if (
+          h.isMoving &&
+          sc.shot?.length > 18 &&
+          sc.shot.age > 0.6 &&
+          h.root.position.distanceTo(h.targetPos) > 11
+        ) {
+          const polar = controls.getPolarAngle();
+          if (polar > 0.77 && polar < 1.04 && eye().length() > 8 && eye().length() < 11) shoulder = true;
+        }
         frames++;
       };
       function visit(type, details = {}, dt = 0.05) {
@@ -88,7 +98,24 @@ const { chromium } = require('playwright-core');
         ['township'],
         ['prayer'],
       ];
-      for (const [type, details] of variants) visit(type, details);
+      for (const [type, details] of variants) {
+        visit(type, details);
+        if (type === 'woodcutting') {
+          const current = sc.world.treeMeshes.get(sc.tree);
+          const other = sc.world.forest.find((tree) => tree !== current);
+          const eye = camera.position.clone();
+          const original = other.basePos.clone();
+          other.basePos.copy(h.root.position).lerp(eye, 0.52);
+          sc.clearCanopy(0.18);
+          check(
+            other.group.children[0].material.opacity < 0.1 &&
+              current.group.children[0].material.opacity === 1,
+            'foreground tree',
+          );
+          other.basePos.copy(original);
+          sc.clearCanopy(0.5);
+        }
+      }
       const grill = visit('cooking', { recipeId: d.COOKING_RECIPES[0].id });
       const oven = visit(
         'cooking',
@@ -100,6 +127,7 @@ const { chromium } = require('playwright-core');
         'same station new recipe',
       );
       for (const plotIdx of [0, 5, 1, 4, 2, 3]) visit('farming', { plotIdx });
+      check(shoulder, 'missing low follow shot');
       controls.dispatchEvent({ type: 'start' });
       camera.position.copy(controls.target).add(eye().set(4, 6, 4));
       controls.update();

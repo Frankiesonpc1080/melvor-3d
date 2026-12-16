@@ -246,6 +246,20 @@ const charts = {
     [-5, -8, -2, -7, 0, -5, 2, -7, 5, -8],
     [-2, -4, -3, 0, -8, 1, -10, 4, -7, 6, -5, 6, -3, 9, 0, 10, 3, 9, 5, 6, 7, 6, 10, 4, 8, 1, 3, 0, 2, -4],
     [-5, 4, 0, -1, 5, 4],
+    ...[-1, 1].flatMap((s) =>
+      [2, 6].map((r) => [
+        s * r,
+        r - 1,
+        s * (r + 2),
+        r - 1,
+        s * (r + 3),
+        r + 2,
+        s * (r + 1),
+        r + 1,
+        s * r,
+        r - 1,
+      ]),
+    ),
   ],
   iridan: [
     [-10, -1, 10, -1, 7, -4, 3, -4, 2, -7, 5, -9, -5, -9, -2, -7, -3, -4, -8, -3, -10, -1],
@@ -268,6 +282,7 @@ const charts = {
     [6, 1, 10, -6],
     [-1, -6, 0, -1, 3, 1, 5, -2, 3, -6],
     [0, -1, 3, -6],
+    ...[-8, 7].map((x) => [x, 11, x - 1.4, 8, x, 6, x + 1.4, 8, x, 11]),
   ],
   vale: [
     [0, -9, -10, 1, -10, 5, -7, 8, -3, 8, 0, 5, 3, 8, 7, 8, 10, 5, 10, 1, 0, -9],
@@ -324,6 +339,7 @@ const charts = {
     [3, -7, 3, 0, 7, 4, 11, 0, 11, -7, 3, -7],
     [-7, 0, -7, -3],
     [7, 0, 7, -3],
+    ...[-7, 0, 7].map((x) => [x - 0.7, -0.7, x + 0.7, -0.7, x + 0.7, -2, x - 0.7, -2, x - 0.7, -0.7]),
   ],
   rosaniya: [
     circle(3, 8),
@@ -365,7 +381,88 @@ function glow(c, x, y, r, color) {
   c.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
-function starscape(deck) {
+// Deform each stroke in place, keeping repeated endpoints together.
+function animateStar(point, id, k, x, y, phase, t) {
+  const breath = sin(t * 2.3);
+  let angle = 0;
+  switch (id) {
+    case 'deedree':
+      y = ease(phase, 0.01, min(0.64, 0.32 + 0.044 * k)) * (y + 1) - 1;
+      x += 0.059 * (1 + y) * breath;
+      break;
+    case 'iridan': {
+      const strike = 0.5 - 0.5 * cos(2 * tau * phase);
+      if (k === 1 || k === 2) {
+        const lift = 0.57 * strike;
+        y += lift * (k === 1 ? 1 : ease(y, -0.137, 0.41));
+        x += lift * 0.63;
+      } else if (k >= 3) y += (1 - strike) * 0.41;
+      break;
+    }
+    case 'ameria':
+      x += 0.27 * breath;
+      y += (0.1 + 0.09 * max(0, x)) * sin(2.4 * x + t * 3.3);
+      break;
+    case 'terra':
+      y += k < 6 ? 0.112 * sin(1.61 * t) : 0.181 * sin(2.7 * t + k * PI);
+      break;
+    case 'vale': {
+      const beat = 1 + 0.12 * max(0, sin(5 * t)) ** 5 + 0.053 * max(0, sin(5 * t - 1.22)) ** 7;
+      x *= beat;
+      y *= k ? 1 + 0.55 * sin(x * 3 - 5 * t) : beat;
+      break;
+    }
+    case 'nysa':
+      x *= 0.875 + 0.125 * breath;
+      y += 0.11 * sin(x * 2 + t * 2.3);
+      break;
+    case 'syllia':
+      if (k > 0) x += 0.571 * ease(phase, 0.61, 0.86) - 0.194;
+      else x += 0.15 * sin(phase * 5 * PI) * (1 - abs(y / 1.37));
+      break;
+    case 'arachi':
+      angle = t * (k % 2 ? -0.239 : 0.24);
+      break;
+    case 'ko':
+      if (k > 1) x += 0.103 * sin(2 * t);
+      y += 0.084 * cos(t * 2 + x * 0.49);
+      break;
+    case 'tellus':
+      x *= 0.87 + 0.13 * cos(3.1 * t);
+      angle = -0.167 * breath;
+      break;
+    case 'hyden':
+      if (k < 3) y += 0.31 * abs(x) * sin(3.2 * t);
+      else y += 0.087 * cos(3.2 * t);
+      break;
+    case 'qimican':
+      if (k === 2 || k === 3) y *= 1 - 0.93 * ease(sin(5 * t), 0.88, 0.999);
+      y += 0.098 * breath;
+      angle = 0.088 * cos(2.7 * t);
+      break;
+    case 'variel':
+      angle = t * 0.51;
+      break;
+    case 'haemir':
+      y = (y + 1) * ease(phase, 0.015, min(0.59, 0.26 + k * 0.051)) - 1;
+      if (k >= 7) y += 0.027 * sin(6 * t + k);
+      break;
+    case 'rosaniya':
+      if (k) {
+        const bloom = 1 + 0.113 * sin(3 * t + k);
+        x *= bloom;
+        y *= bloom;
+      }
+      angle = t * 0.134;
+      break;
+    case 'ashtar':
+      angle = (k < 2 ? 1 : -1) * (0.31 * cos(tau * phase) - 0.061);
+      break;
+  }
+  point.set(x * cos(angle) - y * sin(angle), x * sin(angle) + y * cos(angle), 0.01);
+}
+
+function starscape(deck, quill) {
   const sky = group(deck, 1.42, 3.78, -2.15);
   sky.name = 'Celestial map';
   sky.rotation.y = -0.61;
@@ -442,7 +539,17 @@ function starscape(deck) {
   lines.frustumCulled = false;
   lines.renderOrder = 2;
   sky.add(lines);
-  const journal = new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x404779 }));
+  // Ink traces the resting illustration, independently of the moving sky.
+  const page = geo.clone();
+  const ink = page.attributes.position;
+  const journal = new T.LineSegments(page, new T.LineBasicMaterial({ color: 0x404779 }));
+  journal.name = 'Enchanted sketch';
+  const nib = new T.Sprite(
+    new T.SpriteMaterial({ map: flare, color: 0x43feff, depthWrite: false, toneMapped: false }),
+  );
+  nib.name = 'Ink spark';
+  nib.raycast = () => {};
+  deck.add(nib);
   journal.frustumCulled = false;
   journal.position.set(-0.552, 1.064, 0.777);
   journal.scale.setScalar(0.095);
@@ -452,34 +559,34 @@ function starscape(deck) {
   return {
     show(id, t, phase, opacity, night) {
       const paths = Object.hasOwn(charts, id) ? charts[id] : charts.deedree;
-      sky.visible = journal.visible = opacity > 0.01;
+      sky.visible = opacity > 0.01;
+      journal.visible = sky.visible && phase > 0.454;
+      nib.visible = journal.visible && phase < 0.895;
       if (!sky.visible) return;
       skyMaterial.opacity = opacity * (1 - 0.144 * night);
       const intensity = opacity * (1 - 0.61 * ease(phase, 0.895, 1));
       starMaterial.opacity = lines.material.opacity = intensity;
+      const honey = id === 'ameria' || id === 'haemir';
+      lines.material.color.setHex(honey ? 0xffb932 : 0xffe393);
+      starMaterial.color.setHex(honey ? 0xffce61 : 0xffffff);
       let count = 0,
         segments = 0;
       for (let k = 0; k < paths.length; k++) {
         const path = paths[k];
         for (let j = 0; j < path.length; j += 2) {
-          let x = path[j] * 0.137,
+          const x = path[j] * 0.137,
             y = path[j + 1] * 0.137;
-          if (id === 'deedree' || id === 'terra' || id === 'haemir') {
-            const lift = ease(phase, 0.01, min(0.63, 0.32 + 0.044 * k));
-            y = lift * (y + 1) - 1;
-          } else if (id === 'ameria') {
-            x += 0.213 * sin(2.3 * t);
-            y += 0.125 * sin(x * 1.1 + t * 3.3);
-          } else if (id === 'syllia' && k > 0) x += 0.49 * ease(phase, 0.63, 0.85) - 0.17;
-          else if (id === 'qimican' && (k === 2 || k === 3)) y *= 1 - 0.93 * ease(sin(5 * t), 0.88, 0.999);
-          else if (id === 'variel' || id === 'arachi' || id === 'rosaniya') {
-            const a = t * (id === 'variel' ? 0.51 : 0.134) * (k % 2 && id === 'arachi' ? -1 : 1);
-            [x, y] = [x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)];
+          if (j > 0) {
+            coords.setXYZ(segments, point.position.x, point.position.y, 0.005);
+            ink.setXYZ(segments++, path[j - 2] * 0.137, path[j - 1] * 0.137, 0.005);
           }
-          if (j > 0) coords.setXYZ(segments++, point.position.x, point.position.y, 0.005);
-          point.position.set(x, y, 0.01);
-          if (j > 0) coords.setXYZ(segments++, x, y, 0.005);
-          point.scale.setScalar((j % 6 ? 0.18 : 0.295) + 0.051 * sin(t * 4 + count));
+          animateStar(point.position, id, k, x, y, phase, t);
+          if (j > 0) {
+            coords.setXYZ(segments, point.position.x, point.position.y, 0.005);
+            ink.setXYZ(segments++, x, y, 0.005);
+          }
+          const windowLight = id === 'haemir' && k >= 7;
+          point.scale.setScalar((windowLight ? 0.425 : j % 6 ? 0.18 : 0.295) + 0.051 * sin(t * 4 + count));
           point.updateMatrix();
           stars.setMatrixAt(count++, point.matrix);
         }
@@ -488,6 +595,16 @@ function starscape(deck) {
       stars.count = Math.ceil(count * draw);
       stars.instanceMatrix.needsUpdate = coords.needsUpdate = true;
       geo.setDrawRange(0, 2 * Math.floor((segments * draw) / 2));
+      const written = (ease(phase, 0.451, 0.863) * segments) / 2;
+      const i = 2 * min(segments / 2 - 1, Math.floor(written));
+      page.setDrawRange(0, 2 * Math.floor(written));
+      ink.needsUpdate = true;
+      point.position.fromBufferAttribute(ink, i);
+      nib.position.fromBufferAttribute(ink, i + 1).lerp(point.position, 1 - (written - i / 2));
+      nib.position.multiplyScalar(journal.scale.x).applyQuaternion(journal.quaternion).add(journal.position);
+      nib.position.y += 0.01;
+      nib.scale.setScalar(0.17 + 0.045 * sin(t * 25));
+      quill.position.copy(nib.position);
     },
   };
 }
@@ -613,7 +730,13 @@ function writingDesk(deck) {
   deck.add(jar);
   const fill = detail(deck, (add) => add('drum', ivory, 0, 0.5, 0, 0.287, 1, 0.287));
   fill.position.set(-1.08, 1.055, 0.576);
-  fill.material.emissive.setHex(0xffab26);
+  fill.name = 'Stored stardust';
+  fill.material.emissive.setHex(0x76dfff);
+  const gilt = fill.clone();
+  gilt.name = 'Stored golden stardust';
+  gilt.material = fill.material.clone();
+  gilt.material.emissive.setHex(0xffab26);
+  deck.add(gilt);
   const quill = detail(deck, (add) => {
     add('drum', wood, 0, 0.185, 0, 0.036, 0.384, 0.036);
     add('gem', ivory, 0, 0.468, 0, 0.083, 0.392, 0.137);
@@ -622,7 +745,7 @@ function writingDesk(deck) {
   });
   quill.rotation.z = 0.87;
   quill.name = 'Star chart quill';
-  return { quill, fill };
+  return { quill, fill, gilt };
 }
 
 function planets(deck) {
@@ -652,10 +775,9 @@ function planets(deck) {
   };
 }
 
-function rewards(deck, fill) {
+function rewards(deck, fill, gilt) {
   let age = Infinity,
-    golden = false,
-    amount = 0;
+    golden = false;
   const dust = new T.InstancedMesh(
     new T.OctahedronGeometry(0.064),
     new T.MeshBasicMaterial({ color: ivory, toneMapped: false }),
@@ -679,17 +801,25 @@ function rewards(deck, fill) {
       if (!(count || goldenDust)) return;
       age = 0;
       golden = !!goldenDust;
-      amount = (amount % 9) + 1;
       dust.material.color.setHex(golden ? gold : 0xaffffd);
     },
-    update(dt, active) {
+    update(dt, active, account) {
       age = active ? age + dt : Infinity;
       const hot = age < 1.34;
       comet.visible = hot && golden && age < 0.57;
       if (comet.visible) comet.position.set(2.83 - 7.4 * age, 5.04 - 2.79 * age, -0.84 - age * 2.67);
       dust.visible = hot;
-      fill.scale.y = 0.018 + amount * 0.037;
-      fill.material.emissiveIntensity = hot ? 1.77 : 0.58;
+      // Both bands show current stock, including imported and spent dust.
+      // Compress large reserves so the jar never spills past its rim.
+      const white = Math.log1p(account?.stardust || 0);
+      const yellow = Math.log1p(account?.goldenStardust || 0);
+      const unit = 0.428 / (4 + white + yellow);
+      fill.visible = white > 0;
+      gilt.visible = yellow > 0;
+      fill.scale.y = unit * white;
+      gilt.scale.y = unit * yellow;
+      gilt.position.y = fill.position.y + fill.scale.y;
+      fill.material.emissiveIntensity = gilt.material.emissiveIntensity = hot ? 1.77 : 0.58;
       if (!hot) return;
       for (let i = 0; i < dust.count; i++) {
         const f = ease(age, 0.012 * i, 0.775 + 0.021 * i),
@@ -715,8 +845,8 @@ export function observatory(obs) {
     open = dome(deck),
     orbit = planets(deck);
   const desk = writingDesk(deck),
-    atlas = starscape(deck),
-    drops = rewards(deck, desk.fill);
+    atlas = starscape(deck, desk.quill),
+    drops = rewards(deck, desk.fill, desk.gilt);
   const { setLevel, illuminate } = archives(deck);
   setLevel(1);
   let aperture = 0,
@@ -725,7 +855,7 @@ export function observatory(obs) {
     setLevel,
     reward: drops.reward,
     rise: 0,
-    update(h, act, t, dt, env, handwork) {
+    update(h, act, t, dt, env, handwork, account) {
       const pos = h.root.position;
       illuminate(env?.night ?? 0);
       const y = observatoryHeight(pos.x, pos.z);
@@ -737,12 +867,12 @@ export function observatory(obs) {
       aperture = T.MathUtils.clamp(aperture + dt * (opening ? 2.04 : -1.08), 0, 1);
       const phase = active ? h.skillPhase : 0;
       age = active ? age + dt : 0;
-      this.rise = ease(age, 0.44, 1.75);
+      this.rise = ease(age, 0.44, 1.75) * ease(phase, 0.3, 0.655) * (1 - ease(phase, 0.86, 1));
       open(ease(aperture, 0, 1));
       adjust(phase, t, active, aperture);
       orbit(t, aperture);
       atlas.show(act?.constId, t, phase, ease(age, 0.055, 0.536), env?.night || 0);
-      drops.update(dt, active);
+      drops.update(dt, active, account);
       const write = ease(phase, 0.402, 0.613) * (1 - ease(phase, 0.847, 0.99));
       desk.quill.visible = active && write > 0.09;
       if (!active) return;
@@ -751,9 +881,8 @@ export function observatory(obs) {
       const a = phase * tau;
       h.torsoGroup.rotation.set(0.071 + 0.34 * write, -0.108 * sin(a) + 0.238 * write, 0);
       h.headGroup.rotation.set(-0.318 + 0.79 * write - 0.102 * sin(a), 0.231 * write, 0);
-      const qx = 0.648 + 0.082 * sin(a * 4),
-        qz = 0.607 + 0.073 * cos(a * 7);
-      desk.quill.position.set(-qx, 1.073 + 0.22 * (qz - 0.607), 1.38 - qz);
+      const qx = -desk.quill.position.x,
+        qz = 1.38 - desk.quill.position.z;
       reach(
         h,
         'right',

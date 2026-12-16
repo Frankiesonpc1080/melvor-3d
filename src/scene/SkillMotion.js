@@ -66,6 +66,42 @@ function swing(mode, p) {
   return { rise, tap };
 }
 
+// Position a rigid grip between both shoulders. Constrain the whole shaft
+// to the intersection of both arm spans so neither palm can slide off it.
+const pickBase = new T.Vector3(),
+  pickSpan = new T.Vector3();
+const shoulderR = new T.Vector3(),
+  shoulderL = new T.Vector3(),
+  correction = new T.Vector3();
+function mine(h, raise, impact) {
+  const spine = h.torsoGroup;
+  function joint(out, arm) {
+    return out.copy(arm.position).applyQuaternion(spine.quaternion).add(spine.position).add(h.step.position);
+  }
+  joint(shoulderR, h.rightArmPivot);
+  joint(shoulderL, h.leftArmPivot);
+  const pitch = -0.46 - 0.328 * raise + 0.43 * impact;
+  const yaw = -0.32 + 0.082 * impact - 0.075 * raise;
+  pickSpan.set(0, 0, 0.302 + 0.059 * raise).applyEuler(angle.set(pitch, yaw, 0, 'XYZ'));
+  // Each arm describes a sphere of reachable points for the rear grip.
+  shoulderL.sub(pickSpan);
+  pickBase.lerpVectors(shoulderR, shoulderL, 0.5);
+  pickBase.x += 0.026;
+  pickBase.y += -0.059 + 0.142 * raise - 0.045 * impact;
+  pickBase.z += 0.318 + 0.11 * raise - 0.041 * impact;
+  for (let i = 0; i < 3; i++) {
+    for (const origin of [shoulderR, shoulderL]) {
+      correction.subVectors(pickBase, origin);
+      if (correction.lengthSq() > 0.607 ** 2) pickBase.copy(origin).add(correction.setLength(0.607));
+    }
+  }
+  for (const side of ['right', 'left']) {
+    if (side === 'left') pickBase.add(pickSpan);
+    reach(h, side, pickBase.x, pickBase.y, pickBase.z);
+    h[side + 'Wrist'].quaternion.multiply(inverse.setFromEuler(angle.set(pitch, yaw, 0, 'XYZ')));
+  }
+}
+
 export function skillMotion(hero, t, phase, mode) {
   const p = phase % 1,
     a = 2 * PI * p;
@@ -114,24 +150,20 @@ export function skillMotion(hero, t, phase, mode) {
       );
       left(0.58 + 0.37 * lift, 0.54 - 0.34 * hit, -0.32);
       break;
-    case 'mining':
+    case 'mining': {
+      const raise = T.MathUtils.smoothstep(p, 0.19, 0.48) * (1 - T.MathUtils.smoothstep(p, 0.48, 0.68));
+      const impact = T.MathUtils.smoothstep(p, 0.48, 0.68) * (1 - T.MathUtils.smoothstep(p, 0.69, 0.96));
       body(
-        0.34 + 0.28 * hit - 0.38 * lift,
-        0.23 * (lift - hit),
-        0.38,
-        0.28 + 0.34 * hit - 0.15 * lift,
-        -0.07 * hit,
-        0.13,
+        0.235 - 0.36 * raise + 0.325 * impact,
+        0.07 * (raise - impact),
+        0.18 - 0.12 * raise,
+        0.22 + 0.28 * impact - 0.08 * raise,
+        0.026 * (raise - impact),
+        0.17,
       );
-      right(
-        0.88 + 1.51 * lift - 0.21 * hit,
-        0.27 + 0.44 * lift,
-        0.78 + 0.49 * lift - 0.41 * hit,
-        0.17 - 0.27 * hit,
-        -0.22 * hit,
-      );
-      left(0.48 - 0.61 * hit, 0.44 + 0.39 * lift, 0.32 * hit);
+      mine(hero, raise, impact);
       break;
+    }
     case 'smithing':
     case 'crafting':
     case 'township': {

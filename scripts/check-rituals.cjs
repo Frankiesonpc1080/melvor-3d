@@ -17,7 +17,7 @@ const { chromium } = require('playwright-core');
     });
     await page.goto(process.argv[2] || 'http://127.0.0.1:8129/');
     const result = await page.evaluate(async () => {
-      const { THIEVING_NPCS, SUMMONING_FAMILIARS, RUNECRAFTING_RECIPES } =
+      const { THIEVING_NPCS, SUMMONING_FAMILIARS, RUNECRAFTING_RECIPES, MONSTERS, ITEMS, PRAYERS } =
         await import('./src/data/gameData.js');
       const { hero, handwork, world } = sc,
         { rituals } = world;
@@ -26,6 +26,7 @@ const { chromium } = require('playwright-core');
       };
       document.getElementById('auth-overlay').classList.add('hidden');
       sc.renderer.render = () => {};
+      game.save = () => {};
       sc.chat = null;
       let active;
       function start(type, id) {
@@ -53,7 +54,12 @@ const { chromium } = require('playwright-core');
         return h;
       }
       const visitors = new Set(),
+        distractions = new Set(),
         spirits = new Set(),
+        entrances = new Set(),
+        seals = new Set(),
+        marks = new Set(),
+        motions = new Set(),
         routes = new Set();
       const hand = hero.targetPos.clone(),
         purse = hero.targetPos.clone();
@@ -64,25 +70,40 @@ const { chromium } = require('playwright-core');
         visitors.add(shape(actor.root));
         routes.add(actor.route.stand.toArray().join(','));
         at(0.331);
-        verify(actor.coin.visible, id + ' distraction');
+        verify(actor.decoy.visible, id + ' distraction');
+        distractions.add(shape(actor.decoy));
         at(0.745);
         const gap = hero.rightWrist.getWorldPosition(hand).distanceTo(actor.purse.getWorldPosition(purse));
         distance = Math.max(distance, gap);
         verify(gap < 0.28, id + ' reach ' + gap);
         at(0.875);
-        verify(handwork.product.visible && !actor.purse.visible, id + ' pickpocket');
+        verify(!handwork.product.visible && actor.purse.visible, id + ' premature pickpocket');
         game.emit('theft_failed');
         at(0.016);
-        verify(actor.alert.visible && !handwork.product.visible, id + ' caught');
+        verify(actor.alert.visible && !handwork.product.visible && actor.purse.visible, id + ' caught');
         sc.onActionComplete({ skill: 'thieving', targetId: id, qty: 1, xp: 1 });
         at(0.021);
-        verify(!actor.alert.visible && handwork.product.visible, id + ' success');
+        verify(!actor.alert.visible && handwork.product.visible && !actor.purse.visible, id + ' success');
       }
-      verify(visitors.size === THIEVING_NPCS.length && routes.size >= 6, 'reused targets or routes');
+      verify(
+        visitors.size === THIEVING_NPCS.length &&
+          routes.size === visitors.size &&
+          distractions.size === visitors.size,
+        'reused targets, distractions or routes ' + distractions.size,
+      );
       for (const { id } of SUMMONING_FAMILIARS) {
         start('summoning', id);
         at(0.217);
         verify(rituals.seal.pointer.visible, id + ' trace');
+        seals.add(JSON.stringify(rituals.seal.group.userData.nodes));
+        rituals.familiar.animate(2, 0.39, 0.47, 0);
+        const model = rituals.familiar.root;
+        entrances.add(
+          [...model.position.toArray(), ...model.rotation.toArray()]
+            .slice(0, 6)
+            .map((n) => n.toFixed(3))
+            .join(','),
+        );
         at(0.537);
         const { root } = rituals.familiar;
         verify(root.visible && root.name.endsWith(id) && !rituals.relics.summoning.visible, id + ' spirit');
@@ -90,10 +111,24 @@ const { chromium } = require('playwright-core');
         at(0.926);
         verify(!root.visible && handwork.product.visible, id + ' tablet');
       }
-      verify(spirits.size === SUMMONING_FAMILIARS.length, 'reused spirits');
+      verify(
+        spirits.size === SUMMONING_FAMILIARS.length &&
+          seals.size === spirits.size &&
+          entrances.size === spirits.size,
+        'reused spirits, seals or entrances',
+      );
       for (const { id } of RUNECRAFTING_RECIPES) {
         start('runecrafting', id);
-        at(0.445);
+        const path = [];
+        for (const p of [0.222, 0.304, 0.388, 0.552, 0.611, 0.445]) {
+          at(p);
+          hero.root.worldToLocal(hero.rightWrist.getWorldPosition(hand));
+          path.push(...hand.toArray().map((v) => v.toFixed(3)));
+        }
+        const signature = path.join(',');
+        verify(!motions.has(signature), id + ' duplicate carving or charging motion');
+        motions.add(signature);
+        marks.add(JSON.stringify(rituals.mark.group.userData.nodes));
         const sculpt = id.endsWith('_rune');
         verify(
           rituals.mark.pointer.visible && rituals.pen.visible === sculpt && rituals.orbit.visible !== sculpt,
@@ -102,6 +137,7 @@ const { chromium } = require('playwright-core');
         at(0.882);
         verify(handwork.product.visible && Number.isFinite(handwork.product.scale.x), id + ' result');
       }
+      verify(marks.size === RUNECRAFTING_RECIPES.length, 'duplicate glyphs');
       start('prayer');
       at(0.55);
       verify(hero.rightKnee.rotation.x > 1 && hero.step.position.y < -0.2, 'kneeling');
@@ -117,11 +153,58 @@ const { chromium } = require('playwright-core');
           !rituals.market.actor,
         'reset',
       );
+      const s = game.state;
+      const initial = s.prayerPoints,
+        xp = s.skills.prayer;
+      const points = ITEMS.bones.prayerPoints + game.perk('prayer', 'bones');
+      s.bank.bones = 3;
+      game.buryBones('bones', 2);
+      game.buryBones('bones', 2);
+      game.buryBones('bones', 2);
+      verify(sc.cue?.propId === 'bones' && sc.pendingPoses.length === 1, 'bone reservations');
+      const offer = sc.cue;
+      for (let i = 0; i < 160 && !offer.applied; i++) {
+        verify(s.bank.bones === 3 && s.prayerPoints === initial && s.skills.prayer === xp, 'early reward');
+        sc.update(0.05);
+      }
+      verify(
+        offer.applied &&
+          s.bank.bones === 1 &&
+          s.prayerPoints === initial + 2 * points &&
+          s.skills.prayer > xp,
+        'offering impact',
+      );
+      game.startCombat(MONSTERS[0].id);
+      verify(!sc.cue && !s.bank.bones && s.prayerPoints === initial + 3 * points, 'interrupted queue');
+      s.bank.bones = 1;
+      game.buryBones('bones');
+      game.togglePrayer(PRAYERS[0].id);
+      verify(
+        s.combat &&
+          !sc.cue &&
+          !s.bank.bones &&
+          s.prayerPoints === initial + 4 * points &&
+          s.activePrayers.includes(PRAYERS[0].id),
+        'instant combat prayer',
+      );
+      game.stopActivity();
+      s.bank.bones = 1;
+      game.buryBones('bones');
+      game.removeItem('bones');
+      const oldXp = s.skills.prayer;
+      for (let i = 0; i < 220 && sc.cue; i++) sc.update(0.05);
+      verify(
+        !sc.cue && s.prayerPoints === initial + 4 * points && s.skills.prayer === oldXp,
+        'spent bones gave a second reward',
+      );
       return {
         targets: visitors.size,
-        lanes: routes.size,
+        routes: routes.size,
+        distractions: distractions.size,
         spirits: spirits.size,
-        recipes: RUNECRAFTING_RECIPES.length,
+        recipes: motions.size,
+        marks: marks.size,
+        offerings: true,
         reach: distance.toFixed(2),
       };
     });

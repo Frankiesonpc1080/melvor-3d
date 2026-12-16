@@ -186,6 +186,7 @@ function createInitialState() {
       totalActions: 0,
       totalDungeons: 0,
     },
+    stationStock: {},
     animalBoostUntil: 0,
     lastSavedAt: Date.now(),
   };
@@ -313,7 +314,11 @@ export class GameState {
   }
 
   completeAction(action, silent) {
-    if (!action.burnt) this.advanceQuest(action.skill, 1, silent);
+    if (!action.burnt) {
+      const stock = this.state.stationStock;
+      stock[action.skill] = Math.min(5, (stock[action.skill] || 0) + 1);
+      this.advanceQuest(action.skill, 1, silent);
+    }
     if (!silent) this.emit('action_complete', action);
   }
 
@@ -1355,17 +1360,35 @@ export class GameState {
 
   buryBones(itemId, qty = 1) {
     const item = ITEMS[itemId];
-    const have = this.state.bank[itemId] || 0;
-    const count = Math.min(have, qty);
-    if (!item || !item.prayerPoints || count <= 0) return;
-    this.removeItem(itemId, count);
-    const pts = (item.prayerPoints + this.perk('prayer', 'bones')) * count;
-    this.emit('skill_pose', {type:'prayer',propId:itemId});
-    this.state.prayerPoints += pts;
-    this.addXp('prayer', pts * 3);
-    this.advanceQuest('prayer');
-    this.emit('toast', { skill: 'prayer', text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
-    this.emit('state_changed');
+    if (!item?.prayerPoints) return;
+    // Keep queued offerings out of the save. Until contact, a reload leaves the bones intact.
+    const account = this.state;
+    if (this.offerings?.account !== account) this.offerings = { account, held: new Map() };
+    const { held } = this.offerings;
+    const reserved = held.get(itemId) || 0;
+    const count = Math.min((account.bank[itemId] || 0) - reserved, Math.floor(qty));
+    if (!(count > 0)) return;
+    held.set(itemId, reserved + count);
+    let open = true;
+    const offer = () => {
+      if (!open || this.state !== account) return false;
+      open = false;
+      held.set(itemId, held.get(itemId) - count);
+      if (!this.removeItem(itemId, count)) {
+        this.emit('toast', { text: 'Those bones are no longer in your bank.', kind: 'warn' });
+        return false;
+      }
+      const pts = (item.prayerPoints + this.perk('prayer', 'bones')) * count;
+      account.prayerPoints += pts;
+      this.addXp('prayer', pts * 3);
+      this.advanceQuest('prayer');
+      this.emit('toast', { skill: 'prayer', text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
+      return true;
+    };
+    const pose = { type: 'prayer', propId: itemId, impact: 0.5, offer };
+    this.emit('skill_pose', pose);
+    // Combat and headless play have no trip to the altar.
+    if (!pose.deferred && offer()) this.emit('state_changed');
   }
 
   openChest(itemId, qty = 1) {
@@ -1706,7 +1729,7 @@ export class GameState {
               offlineSummary.items[tree.itemId] = (offlineSummary.items[tree.itemId] || 0) + qty;
               offlineSummary.xp += gainedXp;
             }
-            this.completeAction({ skill: 'woodcutting', targetId: tree.id, qty, xp: gainedXp }, silent);
+            this.completeAction({ skill: 'woodcutting', targetId: tree.id, qty, perfect: qty > 1, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'mining') {
@@ -1743,7 +1766,7 @@ export class GameState {
               offlineSummary.items[ore.itemId] = (offlineSummary.items[ore.itemId] || 0) + qty;
               offlineSummary.xp += gainedXp;
             }
-            this.completeAction({ skill: 'mining', targetId: ore.id, qty, rare, xp: gainedXp }, silent);
+            this.completeAction({ skill: 'mining', targetId: ore.id, qty, rare, perfect: mult > 1, xp: gainedXp }, silent);
           }
         }
       } else if (act.type === 'fishing') {
@@ -1766,7 +1789,7 @@ export class GameState {
             offlineSummary.items[fish.itemId] = (offlineSummary.items[fish.itemId] || 0) + qty;
             offlineSummary.xp += gainedXp;
           }
-          this.completeAction({ skill: 'fishing', targetId: fish.id, qty, xp: gainedXp }, silent);
+          this.completeAction({ skill: 'fishing', targetId: fish.id, qty, perfect: qty > 1, xp: gainedXp }, silent);
         }
       } else if (act.type === 'firemaking') {
         const log = FIREMAKING_LOGS.find((l) => l.id === act.logId);
@@ -1806,7 +1829,9 @@ export class GameState {
             act.elapsed -= act.duration;
             this.consumeIngredients(rec.ingredients, 'cooking');
             const burnt = Math.random() < this.getCookingBurnChance(rec);
-            const outId = burnt ? 'burnt_fish' : rec.itemId;
+            const raw = Object.keys(rec.ingredients);
+            const seafood = raw.length === 1 && FISH_LIST.some(fish => fish.itemId === raw[0]);
+            const outId = burnt ? (seafood ? 'burnt_fish' : 'burnt_food') : rec.itemId;
             const qty = !burnt && Math.random() < this.getDoubleChance('cooking', rec.id) ? 2 : 1;
             this.addItem(outId, qty, silent);
             const xp = burnt ? Math.round(rec.xp * 0.25) : rec.xp;
@@ -1815,7 +1840,7 @@ export class GameState {
             this.maybeDiscoverMark('Cooking', silent);
             this.state.stats.totalActions += 1;
             dirty = true;
-            this.completeAction({ skill: 'cooking', targetId: rec.id, qty, xp: gainedXp, perfect: !burnt && qty > 1, burnt }, silent);
+            this.completeAction({ skill: 'cooking', targetId: rec.id, outId, qty, xp: gainedXp, perfect: !burnt && qty > 1, burnt }, silent);
           }
         }
       } else if (['smithing', 'fletching', 'crafting', 'runecrafting', 'herblore', 'summoning'].includes(act.type)) {
@@ -2194,6 +2219,8 @@ export class GameState {
       miningRocks: { ...fresh.miningRocks, ...(parsed.miningRocks || {}) },
       township: { ...fresh.township, ...(parsed.township || {}) },
       stats: { ...fresh.stats, ...(parsed.stats || {}) },
+      stationStock: Object.fromEntries(Object.keys(fresh.skills).map(id =>
+        [id, Math.min(5,Math.max(0,Math.floor(Number(parsed.stationStock?.[id]) || 0)))])),
     };
     if (!this.isAdminAuthorized()) {
       this.state.isAdmin = false;

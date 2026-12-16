@@ -1,3 +1,4 @@
+import { meadowTrees } from './Meadow.js';
 import { WorkLife } from './WorkLife.js';
 import { StationGrowth } from './StationGrowth.js';
 import { professions, workTier } from '../data/workLevels.js';
@@ -72,8 +73,8 @@ export class SceneController {
     this.world.focus = this.controls.target;
     this.town = new TownView(this);
     this.site = new Construction(this.scene);
-    this.growth = new StationGrowth(this.scene);
-    this.updateClimate = climate(this.scene,this.world,this.renderer);
+    this.growth = new StationGrowth(this.scene, this.world);
+    this.updateClimate = climate(this.scene, this.world, this.renderer);
     this.hero = new CharacterBuilder(this.scene, false);
     this.handwork = new Handwork(this.hero);
     this.messages = new Map();
@@ -83,9 +84,10 @@ export class SceneController {
     this.focus = new THREE.Vector3();
     this.focusOffset = new THREE.Vector3();
     this.orbit = new THREE.Spherical();
+    this.travel = new THREE.Spherical();
     this.view = new THREE.Vector3();
     this.enemy = new EnemyBuilder(this.scene);
-    this.updateFootShadows = footShadows(this.scene,this.hero,this.enemy,this.world.residents);
+    this.updateFootShadows = footShadows(this.scene, this.hero, this.enemy, this.world.residents);
     this.effects = new EffectsManager(this.scene);
     this.workLife = new WorkLife(this);
     this.festival = new LevelFestival(this.scene, this.hero);
@@ -116,34 +118,43 @@ export class SceneController {
       const bottom = sheet ? h - panelEl.offsetHeight - 9 : h;
       this.chatBounds.bottom = bottom;
       // Keep the full-height skyline shot above the open action sheet.
-      this.camera.zoom = sheet ? Math.max(0.3, (Math.min(w, bottom - 58) * 1.12) / h) : Math.min(1, (w / h) * 1.54);
-      this.camera.setViewOffset(w,h,0,sheet?(h-bottom-58)/2:0,w,h);
-      if(this.town.map)this.town.fit();
+      this.camera.zoom = sheet
+        ? Math.max(0.3, (Math.min(w, bottom - 58) * 1.12) / h)
+        : Math.min(1, (w / h) * 1.54);
+      this.camera.setViewOffset(w, h, 0, sheet ? (h - bottom - 58) / 2 : 0, w, h);
+      if (this.town.map) this.town.fit();
       return;
     }
     const leftW = w <= 920 ? 0 : sidebarEl ? sidebarEl.getBoundingClientRect().width + 14 : 240;
     const rightW = !collapsed && panelEl ? panelEl.getBoundingClientRect().width + 14 : 0;
-    if (w - leftW - rightW > 180) this.chatBounds = {left:leftW, right:w-rightW};
+    if (w - leftW - rightW > 180) this.chatBounds = { left: leftW, right: w - rightW };
     // Make room for the entire agility run and both sides of the arena on
     // narrow tablets, where the skill and action panels share the screen.
-    this.camera.zoom = Math.min(1, (this.chatBounds.right - this.chatBounds.left) * 1.28 / h);
+    this.camera.zoom = Math.min(1, ((this.chatBounds.right - this.chatBounds.left) * 1.28) / h);
     const centerInGap = leftW + (w - leftW - rightW) / 2;
     const offsetX = w / 2 - centerInGap;
     this.camera.setViewOffset(w, h, offsetX, 0, w, h);
-    if(this.town.map)this.town.fit();
+    if (this.town.map) this.town.fit();
   }
 
   bindEvents() {
-    window.addEventListener('keydown', e => {
-      if (!/^Key[WASD]$/.test(e.code) || e.ctrlKey || e.altKey || e.metaKey ||
-          e.target.isContentEditable || e.target.closest?.('input,textarea,select') ||
-          document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')) return;
+    window.addEventListener('keydown', (e) => {
+      if (
+        !/^Key[WASD]$/.test(e.code) ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.target.isContentEditable ||
+        e.target.closest?.('input,textarea,select') ||
+        document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')
+      )
+        return;
       e.preventDefault();
       this.keys.add(e.code);
     });
-    window.addEventListener('keyup', e => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
-    document.addEventListener('focusin', e => {
+    document.addEventListener('focusin', (e) => {
       if (e.target.matches('input,textarea,select,[contenteditable]')) this.keys.clear();
     });
     window.addEventListener('resize', () => this.onResize());
@@ -240,7 +251,7 @@ export class SceneController {
     const hits = this.raycaster.intersectObjects(this.world.interactables, true);
     for (const h of hits) {
       let parent = h.object;
-      while(parent && parent.visible)parent=parent.parent;
+      while (parent && parent.visible) parent = parent.parent;
       if (parent) continue;
       const meta = townHit(h) || h.object.userData.interact;
       if (meta) return meta;
@@ -296,7 +307,7 @@ export class SceneController {
     const angles = pet
       ? [-1.28, 1.28, -1.66, 1.66]
       : gathering
-        ? [-1.58, 1.58, -1.84, 1.84, -1.36, 1.36, -2.04, 2.04, -1.12, 1.12]
+        ? [grove ? 1.37 : 1.12, -1.37, 1.58, -1.58, -1.84, 1.84, -2.04, 2.04, -1.12, grove ? 1.12 : 1.37]
         : this.world.stations.has(hero.mode)
           ? [side, -side, -1.97, 1.97, -1.32, 1.32, -2.28, 2.28]
           : [-1.14, 1.14, -0.74, 0.74, -1.55, 1.55];
@@ -307,7 +318,13 @@ export class SceneController {
         o !== hero.root && o !== selected?.group && o.visible && !o.isLight && !o.isSprite && !o.isPoints,
     );
     this.scene.updateMatrixWorld(true);
-    for (const pitch of pet ? [1.65, 2.7] : grove ? [1, 0.56, 1.95] : [3.15, 4.9, 6.8]) {
+    for (const pitch of pet
+      ? [1.65, 2.7]
+      : grove
+        ? [1, 0.56, 1.95]
+        : gathering
+          ? [1.64, 2.42, 3.35, 4.9]
+          : [3.15, 4.9, 6.8]) {
       for (const a of angles) {
         offset.set(distance * Math.sin(yaw + a), pitch, distance * Math.cos(yaw + a));
         eye.copy(target).add(offset);
@@ -322,7 +339,12 @@ export class SceneController {
           else ray.set(eye, aim.sub(eye).normalize());
           return !ray
             .intersectObjects(obstacles, true)
-            .some((hit) => hit.object.isMesh && hit.object.visible && hit.object.material.opacity > 0.65);
+            .some(
+              (hit) =>
+                hit.object.isMesh &&
+                hit.object.visible &&
+                (hit.object.material.opacity > 0.65 || hit.object.parent?.userData.interact?.kind === 'tree'),
+            );
         });
         if (clear) return eye.clone();
       }
@@ -416,7 +438,7 @@ export class SceneController {
     this.atGate = false;
     this.camFlight = {
       pos: cottage.localToWorld(new THREE.Vector3(1, 7.8, 7.6)),
-      target: cottage.localToWorld(new THREE.Vector3(0, 1.2, 1))
+      target: cottage.localToWorld(new THREE.Vector3(0, 1.2, 1)),
     };
   }
 
@@ -426,14 +448,14 @@ export class SceneController {
       if (this.cue || presetKey === this.activity?.type || !CAMERA_PRESETS[presetKey]) return;
       this.setFollow(false);
     }
-    if(presetKey==='township')return this.town.overview();
+    if (presetKey === 'township') return this.town.overview();
     this.town.clear();
     const preset = CAMERA_PRESETS[presetKey] || CAMERA_PRESETS.overview;
     this.camFlight = { pos: preset.pos.clone(), target: preset.target.clone() };
     // Include the marshal outside the western gates until the fight begins.
     if (presetKey === 'combat' && !this.combat) {
-      this.camFlight.pos.set(13,10,30);
-      this.camFlight.target.set(14,1.5,16);
+      this.camFlight.pos.set(13, 10, 30);
+      this.camFlight.target.set(14, 1.5, 16);
       this.atGate = true;
     } else this.atGate = false;
   }
@@ -441,10 +463,19 @@ export class SceneController {
   preview(pose, game) {
     const pet = pose.pet;
     // Combat prayers take effect in the arena.
-    if (this.combat && (pose.type === 'prayer' || pet)) {
-      if (!pet) game.emit('skill_cue', pose.type);
+    if ((this.combat || game.state.combat) && (pose.type === 'prayer' || pet)) {
+      if (!pet) {
+        this.effects.spawnBurst(
+          this.hero.root.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
+          0xffda77,
+          12,
+          1.4,
+        );
+        game.emit('skill_cue', pose.type);
+      }
       return;
     }
+    if (pose.offer) pose.deferred = true;
     const cue = {
       ...pose,
       game,
@@ -499,6 +530,13 @@ export class SceneController {
       if (cue.type === 'farming') this.world.farmGesture(cue, phase, this.effects);
       if (!cue.applied && phase >= (cue.impact ?? 0.57)) {
         cue.applied = true;
+        if (cue.offer) {
+          if (!cue.offer()) {
+            this.flushRewards(cue);
+            return;
+          }
+          cue.game.emit('state_changed');
+        }
         if (cue.buildingId) {
           this.syncState(cue.game);
           // Mark the new building without interrupting follow or a manual orbit.
@@ -509,8 +547,8 @@ export class SceneController {
           this.effects.spawnBurst(this.hero.lookTarget, 0xffcd78, 25, 2.4);
         }
         if (cue.bonfire) this.world.syncBonfire(cue.account.bonfire);
-        this.workLife.complete({skill:cue.type});
-        this.growth.fill(cue.type,true);
+        this.workLife.complete({ skill: cue.type });
+        this.growth.fill(cue.type, true);
         cue.game.emit('skill_cue', cue.type);
         this.flushRewards(cue);
       }
@@ -535,45 +573,49 @@ export class SceneController {
     else deliver();
   }
 
-  endPreview(){
-    const cue=this.cue;
-    this.cue=null;
-    if(cue.pet){
-      cue.pet.waiting=false;
-      this.hero.nameSprite.visible=true;
-      this.controls.minDistance=8;
-      if(cue.restore.follow)this.setFollow(true);
-      else this.camFlight=cue.restore;
+  endPreview() {
+    const cue = this.cue;
+    this.cue = null;
+    if (cue.pet) {
+      cue.pet.waiting = false;
+      this.hero.nameSprite.visible = true;
+      this.controls.minDistance = 8;
+      if (cue.restore.follow) this.setFollow(true);
+      else this.camFlight = cue.restore;
     }
   }
 
-  stroke(cue){
-    const {pet,elapsed:t}=cue,h=this.hero;
-    pet.age=t;
-    pet.turn=THREE.MathUtils.smoothstep(t,0,.58)*(1-THREE.MathUtils.smoothstep(t,3,3.6));
-    h.handItemGroup.visible=h.shieldGroup.visible=h.nameSprite.visible=false;
-    const contact=THREE.MathUtils.smoothstep(t,.5,1)*(1-THREE.MathUtils.smoothstep(t,2.85,3.25));
-    const crouch=contact*Math.max(.05,1.28-(pet.hip+pet.neck+.44)*pet.root.scale.x);
-    h.step.position.y=-crouch*.65;
-    h.leftLeg.rotation.x=h.rightLeg.rotation.x=-crouch*1.35;
-    h.leftKnee.rotation.x=h.rightKnee.rotation.x=crouch*2.7;
-    h.torsoGroup.rotation.set(.55*contact,0,0);
-    h.headGroup.rotation.x=.18*contact;
-    const arm=h.rightArmPivot;
-    const point=pet.head.localToWorld(new THREE.Vector3(0,pet.neck+.32,.23+.17*Math.sin(6*t)));
+  stroke(cue) {
+    const { pet, elapsed: t } = cue,
+      h = this.hero;
+    pet.age = t;
+    pet.turn = THREE.MathUtils.smoothstep(t, 0, 0.58) * (1 - THREE.MathUtils.smoothstep(t, 3, 3.6));
+    h.handItemGroup.visible = h.shieldGroup.visible = h.nameSprite.visible = false;
+    const contact = THREE.MathUtils.smoothstep(t, 0.5, 1) * (1 - THREE.MathUtils.smoothstep(t, 2.85, 3.25));
+    const crouch = contact * Math.max(0.05, 1.28 - (pet.hip + pet.neck + 0.44) * pet.root.scale.x);
+    h.step.position.y = -crouch * 0.65;
+    h.leftLeg.rotation.x = h.rightLeg.rotation.x = -crouch * 1.35;
+    h.leftKnee.rotation.x = h.rightKnee.rotation.x = crouch * 2.7;
+    h.torsoGroup.rotation.set(0.55 * contact, 0, 0);
+    h.headGroup.rotation.x = 0.18 * contact;
+    const arm = h.rightArmPivot;
+    const point = pet.head.localToWorld(new THREE.Vector3(0, pet.neck + 0.32, 0.23 + 0.17 * Math.sin(6 * t)));
     arm.parent.worldToLocal(point).sub(arm.position);
-    const reach=THREE.MathUtils.clamp(point.length(),.08,.61);
-    const bend=Math.acos(THREE.MathUtils.clamp((reach*reach-.3*.3-.31*.31)/(.6*.31),-1,1));
-    const aim=Math.atan2(point.z,-point.y)-Math.atan2(.31*Math.sin(bend),.3+.31*Math.cos(bend));
-    arm.rotation.set(-aim*contact,0,0);
-    h.rightElbow.rotation.x=-bend*contact;
-    if(t>=1.15&&!cue.rewarded){
-      cue.rewarded=true;
+    const reach = THREE.MathUtils.clamp(point.length(), 0.08, 0.61);
+    const bend = Math.acos(
+      THREE.MathUtils.clamp((reach * reach - 0.3 * 0.3 - 0.31 * 0.31) / (0.6 * 0.31), -1, 1),
+    );
+    const aim =
+      Math.atan2(point.z, -point.y) - Math.atan2(0.31 * Math.sin(bend), 0.3 + 0.31 * Math.cos(bend));
+    arm.rotation.set(-aim * contact, 0, 0);
+    h.rightElbow.rotation.x = -bend * contact;
+    if (t >= 1.15 && !cue.rewarded) {
+      cue.rewarded = true;
       this.onStroke?.(pet.kind);
-      const heart=pet.head.getWorldPosition(point);
-      heart.y+=pet.root.scale.x*(pet.neck+.63);
-      this.effects.spawnText(heart,'♥','#ff98a1',1.4,0);
-      this.effects.spawnBurst(pet.head.getWorldPosition(point),0xffca80,12,1.4);
+      const heart = pet.head.getWorldPosition(point);
+      heart.y += pet.root.scale.x * (pet.neck + 0.63);
+      this.effects.spawnText(heart, '♥', '#ff98a1', 1.4, 0);
+      this.effects.spawnBurst(pet.head.getWorldPosition(point), 0xffca80, 12, 1.4);
     }
   }
 
@@ -583,7 +625,10 @@ export class SceneController {
       this.cue &&
       (s !== this.cue.account || (this.cue.original !== s.activeActivity && (this.cue.pet || s.combat)))
     ) {
-      for (const cue of [this.cue, ...this.pendingPoses]) this.flushRewards(cue);
+      for (const cue of [this.cue, ...this.pendingPoses]) {
+        if (s.combat && cue.account === s && !cue.applied && cue.offer) cue.offer();
+        this.flushRewards(cue);
+      }
       this.pendingPoses.length = 0;
       this.endPreview();
     }
@@ -620,8 +665,11 @@ export class SceneController {
     this.hero.syncAppearance(
       s.equipment,
       act?.building ? { type: 'township' } : act,
-      { axe: game.getToolColor('axe'), pickaxe: game.getToolColor('pickaxe'),
-        workTier: professions[act?.type] ? workTier(game.getSkillLevel(act.type)) : 0 },
+      {
+        axe: game.getToolColor('axe'),
+        pickaxe: game.getToolColor('pickaxe'),
+        workTier: professions[act?.type] ? workTier(game.getSkillLevel(act.type)) : 0,
+      },
       s.combatStyle,
     );
 
@@ -634,7 +682,10 @@ export class SceneController {
     if (builds.length) {
       const buildings = { ...s.township.buildings };
       for (const p of builds) buildings[p.buildingId]--;
-      this.world.syncTownshipBuildings({ buildings, order: s.township.order }, !!act?.buildingId && !act.applied);
+      this.world.syncTownshipBuildings(
+        { buildings, order: s.township.order },
+        !!act?.buildingId && !act.applied,
+      );
     } else this.world.syncTownshipBuildings(s.township);
     // A reset or imported save can remove the ground under the previous player.
     if (previousBlocks > this.world.districts.length) {
@@ -711,7 +762,9 @@ export class SceneController {
     } else {
       const thief = act.type === 'thieving' && this.world.rituals;
       const spot = thief ? thief.stand(act) : ZONE_SPOTS[act.type] || ZONE_SPOTS.overview;
-      const look = thief ? thief.focus(act) : this.world.stations.get(act.type) ?? spot.clone().add(new THREE.Vector3(0, 0, -2.5));
+      const look = thief
+        ? thief.focus(act)
+        : (this.world.stations.get(act.type) ?? spot.clone().add(new THREE.Vector3(0, 0, -2.5)));
       this.hero.setTarget(spot, look, act.type);
       this.world.setSelectionTarget(spot);
       this.enemy.setEnemy(null);
@@ -720,7 +773,7 @@ export class SceneController {
 
   onActionComplete(payload) {
     this.workLife.complete(payload);
-    this.growth.fill(payload.skill,true);
+    this.growth.fill(payload.skill);
     if (!this.cue) this.handwork.complete(payload);
     if (payload.skill === 'astrology') this.world.observatory.reward(payload);
     if (payload.skill === 'thieving') this.world.rituals.theft(true);
@@ -745,26 +798,26 @@ export class SceneController {
     }
   }
 
-  onCombatHit({attacker,damage,combatType}) {
+  onCombatHit({ attacker, damage, combatType }) {
     const player = attacker === 'player';
     const mode = player ? combatType : this.enemy.monster?.attackStyle || 'melee';
     const target = player ? ENEMY_SPAWN_POS : HERO_COMBAT_POS;
     const height = player ? this.enemy.height || 2 : 2;
-    if(player) {
+    if (player) {
       this.hero.triggerSwing();
-      if(damage) this.enemy.triggerHit();
+      if (damage) this.enemy.triggerHit();
     } else {
       this.enemy.triggerLunge();
-      if(damage) this.hero.triggerHitRecoil();
+      if (damage) this.hero.triggerHitRecoil();
     }
     const fx = player ? this.combatFx.hero : this.combatFx.enemy;
-    fx.strike(mode, !damage, target.x, Math.min(2.6,Math.max(.68,height*.51)));
-    const label = damage ? '−'+damage : player ? 'Miss' : 'Blocked';
-    const color = damage ? player ? '#fff3b6' : '#ff9077' : '#a9ebff';
+    fx.strike(mode, !damage, target.x, Math.min(2.6, Math.max(0.68, height * 0.51)));
+    const label = damage ? '−' + damage : player ? 'Miss' : 'Blocked';
+    const color = damage ? (player ? '#fff3b6' : '#ff9077') : '#a9ebff';
     const at = target.clone();
-    at.x += player ? .55 : -.55;
-    at.y = Math.max(1.38,height-.61);
-    this.effects.spawnText(at,label,color,damage?1.35:1.05);
+    at.x += player ? 0.55 : -0.55;
+    at.y = Math.max(1.38, height - 0.61);
+    this.effects.spawnText(at, label, color, damage ? 1.35 : 1.05);
   }
 
   onEnemyDefeated(payload) {
@@ -815,7 +868,7 @@ export class SceneController {
         eq,
         peer.mode && peer.mode !== 'idle' ? { type: peer.mode } : null,
         toolCols,
-        peer.combatStyle || 'attack'
+        peer.combatStyle || 'attack',
       );
     }
 
@@ -853,10 +906,15 @@ export class SceneController {
     const entry = this.remotePlayers.get(peerId);
     const char = isSelf ? this.hero : entry?.char;
     if (!char || !text?.trim()) return;
-    if (!this.messages.has(char)) this.messages.set(char,new SpeechBubble(this.scene));
+    if (!this.messages.has(char)) this.messages.set(char, new SpeechBubble(this.scene));
     const bubble = this.messages.get(char);
     bubble.heightOffset = 3.45;
-    bubble.show(char.root,isSelf ? 'You' : entry.name || 'Friend',text,Math.min(12,3+text.length*.055));
+    bubble.show(
+      char.root,
+      isSelf ? 'You' : entry.name || 'Friend',
+      text,
+      Math.min(12, 3 + text.length * 0.055),
+    );
   }
 
   flyToPeer(peerId) {
@@ -903,32 +961,91 @@ export class SceneController {
       pos = target.clone().add(new THREE.Vector3(0.66, 4.45, h.targetPos.z > 1 ? -4.2 : 4.2));
     else if (this.world.trades.camera[mode]) pos = target.clone().add(this.world.trades.camera[mode]);
     else pos = this.world.rituals.shot(mode, target) ?? this.clearView(target);
+    const orbit = new THREE.Spherical().setFromVector3(this.view.subVectors(pos, target));
+    const route = h.targetPos.clone().sub(h.root.position).setY(0);
+    const length = route.length();
+    route.normalize();
+    const from = this.controls.getAzimuthalAngle();
+    // Look down the road from one shoulder. Keep that side through the
+    // bends, favouring the shortest turn into the destination framing.
+    const back = Math.atan2(-route.x, -route.z);
+    const arc = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    let heading = orbit.theta,
+      cost = Infinity;
+    if (length > 4)
+      for (const side of [-1, 1]) {
+        const angle = back + side * 0.92;
+        const score = Math.abs(arc(angle - from)) + 1.28 * Math.abs(arc(orbit.theta - angle));
+        if (score < cost) {
+          cost = score;
+          heading = angle;
+        }
+      }
     return {
       mode,
+      route,
+      length,
+      heading,
+      age: 0,
       stand: h.targetPos.clone(),
       look: h.lookTarget.clone(),
-      orbit: new THREE.Spherical().setFromVector3(this.view.subVectors(pos, target)),
+      orbit,
     };
   }
 
-  // Orbit around the subject along the short arc. Interpolating eye positions
-  // directly cuts through the player when two stations face opposite ways.
-  glide(target, goal, blend, dt, follow) {
-    const { lerp, smoothstep, clamp } = THREE.MathUtils;
+  glide(target, goal, dt, follow) {
+    const { lerp, clamp } = THREE.MathUtils;
     const center = this.controls.target;
     const orbit = this.orbit.setFromVector3(this.view.subVectors(this.camera.position, center));
-    const alpha = 1 - Math.exp(-(follow ? 11 : 5.5) * dt);
     if (!follow || !this.userOrbit) {
-      const turn = goal.theta - orbit.theta;
-      const arc = Math.atan2(Math.sin(turn), Math.cos(turn));
-      // Lift above roofs on long crossings and when orbiting a close bench.
-      const close = follow ? blend * (1 - smoothstep(Math.abs(arc), 0.4, 2.2)) : 1;
-      orbit.theta += clamp(arc * alpha, -5 * dt, 5 * dt);
-      orbit.phi = lerp(orbit.phi, lerp(0.38, goal.phi, close), alpha);
-      orbit.radius = lerp(orbit.radius, lerp(12, goal.radius, close), alpha);
+      const arc = goal.theta - orbit.theta;
+      const alpha = 1 - Math.exp(-(follow ? 10.5 : 5.5) * dt);
+      const turn = Math.atan2(Math.sin(arc), Math.cos(arc));
+      const maxTurn = (follow ? 3.7 : 4.6) * dt;
+      orbit.theta += clamp(turn * alpha, -maxTurn, maxTurn);
+      orbit.phi = lerp(orbit.phi, goal.phi, alpha);
+      orbit.radius = lerp(orbit.radius, goal.radius, alpha);
     }
-    center.lerp(target, follow ? 1 - Math.exp(-17 * dt) : alpha);
+    // Travel begins with a broader pan from the skill preview. Tighten the
+    // tracking only once the character is in frame, avoiding a first-frame snap.
+    const rate = follow ? 7 + 10 * THREE.MathUtils.smoothstep(this.shot.age, 0, 0.45) : 5.5;
+    center.lerp(target, 1 - Math.exp(-rate * dt));
     this.camera.position.setFromSpherical(orbit).add(center);
+  }
+
+  // Rise briefly over roofs and trees that lie between the lens and the
+  // runner. Check the short sightline using footprints, without per-frame raycasts.
+  travelCover(p, theta) {
+    const sx = Math.sin(theta),
+      sz = Math.cos(theta);
+    let lift = 0;
+    function cover(x, z, r) {
+      const dx = x - p.x,
+        dz = z - p.z;
+      const along = dx * sx + dz * sz;
+      if (along < 0 || along > 6) return;
+      const across = Math.abs(dx * sz - dz * sx);
+      if (across > r + 0.7) return;
+      lift = Math.max(
+        lift,
+        (1 - THREE.MathUtils.smoothstep(across, r - 0.18, r + 0.7)) *
+          (1 - THREE.MathUtils.smoothstep(along, 2.4, 5.6)),
+      );
+    }
+    for (const { home } of this.world.residents.values()) cover(home.x, home.z, 1.78);
+    for (const { basePos } of this.world.treeMeshes.values()) cover(basePos.x, basePos.z, 1.38);
+    for (const [x, z, k] of meadowTrees) cover(x, z, 2.15 * k);
+    cover(0, 0, 1.39);
+    for (const x of [2.7, 6.5, 10.3]) cover(x, 3.13, 0.46);
+    cover(-10, 17.7, 1.95);
+    cover(-16, 4, 1.69);
+    cover(-2.4, 12.05, 1.87);
+    cover(5.2, 4.5, 1.44);
+    if (p.z >= 18)
+      for (const [x, z, k] of this.world.occupied) {
+        if (Math.abs(p.z - z) < 6 && Math.abs(p.x - x) < 6) cover(x, z, k);
+      }
+    return lift;
   }
 
   trackWork(dt) {
@@ -946,12 +1063,67 @@ export class SceneController {
     const p = h.root.position;
     const distance = Math.hypot(p.x - h.targetPos.x, p.z - h.targetPos.z);
     this.framed = h.isMoving || distance > 0.15 ? 'travel' : mode;
-    // Start settling before the last footstep, including short one-off actions.
-    const blend =
-      this.keys.size && !this.cue && !this.combat ? 0 : 1 - THREE.MathUtils.smoothstep(distance, 0.15, 7.25);
-    const target = this.focus.set(0, 1.22, 0).lerp(this.focusOffset, blend).add(p);
+    const { route, length, heading, orbit } = this.shot;
+    this.shot.age += dt;
+    const manual = this.keys.size && !this.cue && !this.combat;
+    const moving = manual || distance > 0.15;
+    const progress = manual ? 0 : 1 - THREE.MathUtils.smoothstep(distance, 0.34, 10.8);
+    const turn = orbit.theta - heading;
+    const theta = manual
+      ? this.controls.getAzimuthalAngle()
+      : heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * progress;
+    const preview = moving
+      ? (1 - THREE.MathUtils.smoothstep(this.shot.age, 0, 0.54)) * Math.min(6, length * 0.32)
+      : 0;
+    const cover = moving ? this.travelCover(p, this.controls.getAzimuthalAngle()) : 0;
+    const lift = cover * (manual ? 1 : THREE.MathUtils.smoothstep(distance, 0.62, 4.7));
+    const pitch = THREE.MathUtils.lerp(0.91, orbit.phi, progress);
+    this.travel.set(
+      THREE.MathUtils.lerp(9.35 + preview, orbit.radius, progress),
+      THREE.MathUtils.lerp(pitch, 0.5, lift),
+      theta,
+    );
+    const target = this.focus.set(0, 1.13, 0).lerp(this.focusOffset, progress).add(p);
+    if (!manual) target.addScaledVector(route, 1.52 * (1 - progress));
     if (mode === 'astrology') target.y += 0.38 * (this.world.observatory.rise || 0);
-    this.glide(target, this.shot.orbit, blend, dt, true);
+    this.glide(target, this.travel, dt, true);
+  }
+
+  // A steep view cannot see through overlapping tree crowns in the grove.
+  // Fade only the foreground tree and restore it as the sightline clears.
+  clearCanopy(dt) {
+    const p = this.hero.root.position;
+    const lens = this.camera.position;
+    const dx = lens.x - p.x,
+      dz = lens.z - p.z;
+    const span = Math.max(0.01, Math.hypot(dx, dz));
+    const selected = this.world.treeMeshes.get(this.tree);
+    const { smoothstep, damp } = THREE.MathUtils;
+    for (const entry of this.world.forest) {
+      const material = entry.group.children[0].material;
+      let opacity = 1;
+      if (this.following && (entry !== selected || this.hero.isMoving)) {
+        const x = entry.basePos.x - p.x,
+          z = entry.basePos.z - p.z;
+        const along = (x * dx + z * dz) / span;
+        const across = Math.abs(x * dz - z * dx) / span;
+        if (along > 0 && along < span + 1 && across < 2.3) {
+          const height = ((lens.y - p.y - 1.2) * along) / span;
+          const obstruction =
+            smoothstep(along, 0, 0.74) *
+            (1 - smoothstep(across, 1.27, 2.3)) *
+            (1 - smoothstep(height, 3.1, 4.5));
+          opacity = 1 - 0.976 * obstruction;
+        }
+      }
+      if (opacity === 1 && !material.transparent) continue;
+      const a = damp(material.opacity, opacity, opacity < material.opacity ? 32 : 14, dt);
+      material.opacity = a > 0.995 ? 1 : a;
+      if (material.transparent !== material.opacity < 1) {
+        material.transparent = material.opacity < 1;
+        material.needsUpdate = true;
+      }
+    }
   }
 
   updateCamera(dt) {
@@ -959,7 +1131,7 @@ export class SceneController {
     else if (this.camFlight) {
       const flight = this.camFlight;
       flight.orbit ??= new THREE.Spherical().setFromVector3(this.view.subVectors(flight.pos, flight.target));
-      this.glide(flight.target, flight.orbit, 1, dt, false);
+      this.glide(flight.target, flight.orbit, dt, false);
       if (
         this.camera.position.distanceTo(flight.pos) < 0.05 &&
         this.controls.target.distanceTo(flight.target) < 0.05
@@ -977,7 +1149,7 @@ export class SceneController {
 
     this.walk(dt);
     this.hero.nameSprite.visible =
-      !this.cue?.pet && (!this.following || !this.activity || this.combat != null || this.hero.isMoving);
+      !this.cue?.pet && (!this.following || !this.activity || (this.combat != null && !this.hero.isMoving));
     // Map culling needs the new view immediately. During travel use the
     // character’s final step and stair height from this same frame instead.
     const tracking = this.following || this.cue?.pet;
@@ -1018,7 +1190,15 @@ export class SceneController {
     this.handwork.update(this.activity, this.elapsedTime, dt);
     this.world.trades.update(this.hero, this.activity, this.handwork, this.elapsedTime, dt);
     this.world.rituals.update(this.activity, this.hero, this.handwork, this.elapsedTime, dt);
-    this.world.observatory.update(this.hero, this.activity, this.elapsedTime, dt, this.environment, this.handwork);
+    this.world.observatory.update(
+      this.hero,
+      this.activity,
+      this.elapsedTime,
+      dt,
+      this.environment,
+      this.handwork,
+      this.account,
+    );
     this.site.update(this.hero, this.activity, this.handwork, this.elapsedTime, this.effects);
     this.workLife.update(this.hero, dt, this.elapsedTime);
     this.skillFx.update(
@@ -1030,6 +1210,7 @@ export class SceneController {
     );
     if (depleted) this.hero.mode = mode;
     if (tracking) this.updateCamera(dt);
+    this.clearCanopy(dt);
     this.advancePreview(dt);
     for (const entry of this.remotePlayers.values()) {
       entry.char.update(this.elapsedTime, dt);

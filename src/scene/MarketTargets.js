@@ -1,7 +1,8 @@
-import { Group, Vector3, MathUtils } from 'three';
+import { Group, Vector3, MathUtils, Box3 } from 'three';
 import { detail } from './Art.js';
+import { itemModel } from './ItemModels.js';
 import { reach } from './SkillMotion.js';
-import { THIEVING_NPCS } from '../data/gameData.js';
+import { THIEVING_NPCS, ITEMS } from '../data/gameData.js';
 
 const { sin, cos, PI, abs, max } = Math,
   ease = MathUtils.smoothstep;
@@ -65,10 +66,66 @@ const looks = {
   madremonte: ['blossom', 'leaf', 0x268f82, 4, 4],
   vampire_lord: ['crown', 'collar', wine, 5, 5, 1.12],
 };
-export function laneFor(id) {
+// Local detour, passing side, motion and bait. Each visitor has a different
+// reason to stop. The thrown props are stage business, never inventory drops.
+const detours = {
+  man: [0, 0, 0.29, 'skip', 'apple'],
+  woman: [-0.19, 0.13, -0.26, 'flutter', 'fine_coinpurse'],
+  golbin: [0.12, 0.05, 0.43, 'roll', 'bones'],
+  bandit_thug: [-0.13, 0.19, -0.31, 'skip', 'silver_bar'],
+  golbin_chief: [-0.07, -0.19, -0.42, 'lob', 'golbin_mask'],
+  marauder: [0.12, -0.06, 0.38, 'roll', 'gold_bar'],
+  assistant_cook: [0.18, 0.14, -0.36, 'lob', 'carrot'],
+  merchant: [0.05, -0.14, 0.41, 'flutter', 'merchant_s_permit'],
+  chef: [-0.11, -0.04, 0.34, 'skip', 'bread'],
+  bob_the_farmer: [0.07, 0.21, -0.37, 'roll', 'potatoes'],
+  dock_hand: [0.06, 0.02, 0.26, 'lob', 'raw_lobster'],
+  troll: [0.09, 0.11, 0.47, 'skip', 'raw_beef'],
+  fisherman: [-0.17, 0.11, -0.45, 'skip', 'raw_trout'],
+  cyclops: [0.18, -0.13, -0.42, 'float', 'diamond'],
+  lumberjack: [0.18, -0.09, -0.34, 'roll', 'normal_logs'],
+  squire: [-0.09, -0.16, 0.28, 'roll', 'training_shield'],
+  miner: [-0.18, 0.13, 0.44, 'lob', 'coal_ore'],
+  acolyte: [0.04, -0.16, 0.31, 'flutter', 'book_of_scholars'],
+  court_jester: [-0.07, -0.21, -0.44, 'lob', 'jester_s_hat'],
+  wizard: [-0.16, 0.19, 0.41, 'float', 'rune_essence'],
+  knight: [0.14, 0.19, -0.35, 'skip', 'knight_s_defender'],
+  princess: [0.19, 0.06, -0.33, 'float', 'jadestone'],
+  king: [-0.14, 0.01, 0.48, 'roll', 'gold_crested_shield'],
+  explorer: [-0.16, 0.13, 0.25, 'skip', 'grappling_hook'],
+  necromancer: [-0.17, -0.09, 0.36, 'float', 'necromancers_crown'],
+  pilgrim: [0.2, -0.12, -0.37, 'float', 'amulet_of_prayers'],
+  adventurer: [-0.18, -0.14, 0.34, 'lob', 'adventurers_backpack'],
+  dark_knight: [0.19, 0.08, -0.47, 'lob', 'dark_blade_defender'],
+  treasure_hunter: [-0.08, -0.16, 0.42, 'flutter', 'hunters_journal'],
+  sage: [0.08, 0.05, -0.43, 'lob', 'potion_stirrer'],
+  travelling_merchant: [0.14, 0.17, -0.32, 'roll', '2_000_travellers_compass'],
+  vampire: [0.03, 0.21, 0.29, 'skip', 'blood_ring'],
+  madremonte: [0.14, 0.14, -0.49, 'flutter', 'crown_of_madremonte'],
+  vampire_lord: [-0.18, -0.2, 0.32, 'flutter', 'vampiric_cloak'],
+};
+export function laneFor(id = 'man') {
   const [x, z, d] = lanes[looks[id]?.[4] ?? 0];
-  return { stand: new Vector3(x, 0, z), focus: new Vector3(x + 1.61 * d, 0, z), d };
+  const [dx, dz, bend, motion, bait] = detours[id];
+  const stand = new Vector3(x + dx, 0, z + dz);
+  return {
+    stand,
+    focus: stand.clone().add(new Vector3(1.61 * d, 0, 0)),
+    d,
+    bend,
+    turn: dx - dz,
+    motion,
+    bait,
+  };
 }
+
+const tosses = {
+  roll: (u) => 0.72 * (1 - ease(u, 0, 0.53)) + 0.19 * abs(sin(PI * 4 * u)) + 0.14,
+  skip: (u) => 1.3 * (1 - u) + 0.63 * abs(sin(PI * 2 * u)) + 0.14,
+  flutter: (u) => 1.31 * (1 - u) + 1.16 * sin(PI * u) + 0.23 * sin(PI * 5 * u) + 0.14,
+  lob: (u) => 1.28 * (1 - u) + 1.73 * sin(PI * u) + 0.14,
+  float: (u) => 1.33 + 0.64 * sin(PI * u) + 0.17 * sin(PI * 4 * u),
+};
 
 function portrait(add, id, hat, coat, skin, hair) {
   const monster = id.includes('golbin') || id === 'troll';
@@ -371,11 +428,16 @@ function visitor(id) {
   });
   alert.material.emissive.setHex(0xf2351d);
   alert.position.y = 2.268;
-  const coin = detail(root, (add) => {
-    add('drum', gold, 0, 0, 0, 0.199, 0.048, 0.199);
-    add('gem', white, 0, 0.028, 0, 0.129, 0.024, 0.112);
-  });
-  return { root, stride, head, arms, feet, torso, coin, alert, purse, route: laneFor(id) };
+  const route = laneFor(id);
+  const decoy = new Group(),
+    prop = itemModel(ITEMS[route.bait]);
+  const box = new Box3().setFromObject(prop),
+    extent = box.getSize(new Vector3());
+  prop.position.sub(box.getCenter(new Vector3()));
+  decoy.scale.setScalar(0.381 / (root.scale.x * max(extent.x, extent.y, extent.z)));
+  decoy.add(prop);
+  root.add(decoy);
+  return { root, stride, head, arms, feet, torso, decoy, alert, purse, route };
 }
 
 export class MarketTargets {
@@ -400,8 +462,8 @@ export class MarketTargets {
     this.resultTime = 0.61;
   }
   update(hero, work, t, dt) {
-    const { root, stride, head, arms, feet, torso, coin, alert, purse, route } = this.actor;
-    const { stand, d } = route;
+    const { root, stride, head, arms, feet, torso, decoy, alert, purse, route } = this.actor;
+    const { stand, d, bend, motion } = route;
     const walking = hero.isMoving;
     const p = walking ? 0 : hero.skillPhase;
     this.resultTime = max(0, this.resultTime - dt);
@@ -413,31 +475,44 @@ export class MarketTargets {
     const distract = ease(p, 0.26, 0.442) - ease(p, 0.592, 0.746);
     this.enter = walking ? max(0, this.enter - dt * 1.87) : 0;
     const walk = walking ? this.enter : 1 - ease(p, 0.146, 0.34) + ease(p, 0.877, 1);
-    const step = sin(t * 8.71) * walk;
-    const gap = 1.61 - this.enter * 0.683 + 0.232 * sin(p * PI * 2) + 0.207 * sneak + 0.154 * caught;
-    root.position.set(stand.x + d * gap, 0.04, stand.z - 0.045 * d);
-    root.rotation.y = d * PI * 0.5 - 0.38 * distract + 2.72 * caught + 0.095 * step;
+    const cadence = t * (8.71 + 2.72 * bend);
+    const step = sin(cadence) * walk;
+    const arc = sin(PI * this.enter) + sin(PI * ease(p, 0, 0.65));
+    const drift = arc * (bend + route.turn * cos(PI * toss));
+    const gap =
+      1.61 -
+      this.enter * 0.683 +
+      0.232 * sin(p * PI * 2) +
+      0.207 * sneak +
+      0.154 * caught +
+      bend * arc * 0.45;
+    root.position.set(stand.x + d * gap, 0.04, stand.z + (drift - 0.045) * d);
+    root.rotation.y = d * PI * 0.5 + (0.42 + bend * 0.36) * distract - drift + 2.72 * caught + 0.095 * step;
     stride.position.y = 0.043 * abs(step) + 0.129 * sin(caught * PI);
     torso.rotation.z = 0.04 * step;
-    head.rotation.y = -0.14 * sin(t * 2.8) - 0.811 * distract + 0.28 * caught;
-    head.rotation.x = 0.421 * distract + 0.12 * sin(t * 3.77) * caught;
+    head.rotation.y = -0.14 * sin(t * 2.8) + (0.58 + 0.36 * bend) * distract + 0.28 * caught;
+    head.rotation.x = (0.78 - tosses[motion](toss) * 0.53) * distract + 0.12 * sin(t * 3.77) * caught;
     for (let i = 0; i < 2; i++) {
       const s = sides[i];
       feet[i].rotation.x = s * 0.551 * step;
-      feet[i].position.y = 0.637 + 0.116 * max(0, -cos(t * 8.71) * s) * walk;
+      feet[i].position.y = 0.637 + 0.116 * max(0, -cos(cadence) * s) * walk;
       arms[i].rotation.x = -s * 0.451 * step - caught * (i === 0 ? 1.23 : 2.14) - 0.21 * distract;
       arms[i].rotation.z = s * (0.137 + 0.51 * caught);
     }
-    purse.visible = p < 0.775 && !result;
+    purse.visible = !this.ok || !result;
     alert.visible = caught > 0.061;
     alert.rotation.y = -root.rotation.y + (d === 1 ? PI : 0);
-    coin.visible = toss > 0 && toss < 1;
-    if (coin.visible) {
+    decoy.visible = toss > 0 && toss < 1;
+    if (decoy.visible) {
       const u = toss;
-      const x = (0.302 + 0.447 * u) / root.scale.x,
-        z = (0.29 + 2.24 * u - gap) / root.scale.x;
-      coin.position.set(x, 0.952 * (1 - u) + sin(PI * u) * 1.31, z);
-      coin.rotation.z = 7 * PI * u;
+      const lateral = -0.42 + 1.34 * ease(u, 0, 0.53) + bend * sin(PI * u * (motion === 'flutter' ? 4 : 1));
+      decoy.position.set(stand.x + d * (0.42 + (2.18 + bend) * u), tosses[motion](u), stand.z - d * lateral);
+      root.worldToLocal(decoy.position);
+      decoy.rotation.set(
+        motion === 'roll' ? u * PI * 5 : 0.16,
+        u * PI * (1 + bend),
+        u * PI * (motion === 'float' ? 0.29 : 2),
+      );
     }
     if (walking) return;
     // The hips move along the lane, while the hands are solved in rig space.
@@ -453,7 +528,14 @@ export class MarketTargets {
       hero[side + 'Knee'].rotation.x = 2 * crouch + 0.181 * abs(scuff);
     }
     const fling = sin(PI * ease(p, 0.083, 0.331));
-    reach(hero, 'left', -0.406, 1.07 + 0.48 * fling + 0.344 * caught, 0.264 + forward + 0.231 * fling);
+    const lift = motion === 'roll' ? -0.31 : motion === 'lob' ? 0.67 : 0.44;
+    reach(
+      hero,
+      'left',
+      -0.406 + bend * fling,
+      1.07 + lift * fling + 0.344 * caught,
+      0.264 + forward + 0.231 * fling,
+    );
     const snag = 0.782 * root.scale.x;
     reach(
       hero,
@@ -468,8 +550,8 @@ export class MarketTargets {
     hero.root.worldToLocal(hero.rightWrist.getWorldPosition(item.position));
     item.position.y -= 0.073;
     item.position.z += 0.127;
-    item.visible = !caught && (p > 0.775 || result > 0);
-    item.scale.setScalar(0.355 * item.userData.unit * (p > 0.775 ? 1 : result));
+    item.visible = this.ok === true && result > 0;
+    item.scale.setScalar(0.355 * item.userData.unit * result);
     hero.workpiece = item.visible ? item : null;
   }
 }

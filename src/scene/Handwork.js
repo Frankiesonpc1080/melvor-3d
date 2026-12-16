@@ -94,6 +94,10 @@ function prop(id, town = false) {
   mesh.position.copy(box.getCenter(new T.Vector3())).negate();
   const pivot = new T.Group();
   pivot.add(mesh);
+  // Item models lead with the body colour (bark, potion dye, gemstone facet).
+  const colours = (mesh.geometry ?? mesh.children[0]?.geometry)?.attributes.color;
+  pivot.userData.tone = colours ? new T.Color().fromBufferAttribute(colours, 0) : new T.Color();
+  pivot.userData.itemId = id;
   pivot.userData.unit = 1 / Math.max(size.x, size.y, size.z);
   pivot.name = 'In hand · ' + (TOWNSHIP_BUILDINGS[lot]?.name || ITEMS[id]?.name || id);
   return pivot;
@@ -103,6 +107,7 @@ export class Handwork {
   constructor(hero) {
     this.hero = hero;
     this.root = new T.Group();
+    this.extras = [];
     hero.root.add(this.root);
     this.tip = new T.Vector3();
     this.palm = new T.Vector3();
@@ -126,7 +131,8 @@ export class Handwork {
     const key = mode + ':' + id;
     if (this.key === key) return;
     this.key = key;
-    for (const mesh of [this.product, this.material]) {
+    this.charred = false;
+    for (const mesh of [this.product, this.material, ...this.extras]) {
       if (!mesh) continue;
       mesh.removeFromParent();
       mesh.traverse((m) => {
@@ -137,7 +143,8 @@ export class Handwork {
       });
     }
     const recipe = tables[mode]?.find((r) => r.id === id);
-    const source = Object.keys(recipe?.ingredients || {})[0];
+    this.extras.length = 0;
+    const [source, ...others] = Object.keys(recipe?.ingredients || {});
     const output = recipe?.itemId ?? id ?? mode;
     if ((tables[mode] || mode === 'farming') && !ITEMS[output]) {
       this.product = this.material = null;
@@ -147,6 +154,36 @@ export class Handwork {
     this.material = source ? prop(source) : null;
     this.root.add(this.product);
     if (this.material) this.root.add(this.material);
+    for (const ingredient of others) {
+      const mesh = prop(ingredient);
+      mesh.visible = false;
+      this.extras.push(mesh);
+      this.root.add(mesh);
+    }
+  }
+  // Bring every secondary ingredient into the workpiece in recipe order.
+  feed(p, start, end, x, y, z, X, Y, Z, width = 0.27) {
+    const n = this.extras.length;
+    for (let i = 0; i < n; i++) {
+      const mesh = this.extras[i];
+      const delay = (end - start) * 0.41 / n;
+      const u = ease(p, start + delay * i, end - delay * (n - 1 - i));
+      mesh.visible = u < 1;
+      if (!mesh.visible) continue;
+      const dx = (i - (n - 1) / 2) * width * 1.14;
+      mesh.position.set(
+        T.MathUtils.lerp(x + dx, X, u),
+        T.MathUtils.lerp(y, Y, u) + 0.26 * Math.sin(Math.PI * u),
+        T.MathUtils.lerp(z + 0.05 * Math.abs(dx), Z, u),
+      );
+      mesh.rotation.set(0.13 + 0.37 * u, 0.22 + 1.06 * u, -0.23 * dx);
+      mesh.scale.setScalar(width * mesh.userData.unit * (1 - ease(u, 0.6, 1)));
+    }
+  }
+  offer(p, start, end) {
+    if (!this.material?.visible || !this.extras.length) return;
+    const { x, y, z } = this.material.position;
+    this.feed(p, start, end, x, y + 0.367, z, x, y, z, 0.255);
   }
   complete(payload) {
     this.finish = { ...payload, age: 0 };
@@ -180,8 +217,15 @@ export class Handwork {
       this.finish = null;
     const done = this.finish;
     const id = (tables[mode] ? done?.targetId : null) ?? selected;
-    this.prepare(mode, done?.burnt ? 'burnt_fish' : id);
+    this.prepare(mode, id);
     if (!this.product) return;
+    for (const mesh of this.extras) mesh.visible = false;
+    if (mode === 'cooking' && this.charred !== !!done?.burnt) {
+      this.charred = !!done?.burnt;
+      this.product.traverse((mesh) => {
+        if (mesh.isMesh) mesh.material.color.setHex(this.charred ? 0x5f3b30 : 0xffffff);
+      });
+    }
     const age = done?.age ?? 0;
     // Short recipes need both hands back for the first stroke of the next cycle.
     const inspection = tradeNames.has(mode) ? 0.155 : 0.26;
@@ -344,6 +388,7 @@ export class Handwork {
       item.position.x += 0.192 - 0.18 * lift;
       item.position.y += (bow ? 0.035 - 0.15 * lift : -0.025 - 0.036 * lift) + 0.012 * stroke;
       item.position.z += bow ? 0.15 - 0.05 * lift : 0.035;
+      this.feed(done ? 1 : p, 0.15, 0.51, 0.35, 1.08, 0.94, item.position.x, item.position.y, item.position.z);
       size = length * (done ? show : form);
       const raw = this.material;
       if (raw) {

@@ -17,21 +17,19 @@ const wrist = new T.Vector3(),
   tip = new T.Vector3(),
   axis = new T.Vector3(0, 1, 0);
 const circles = ['summoning', 'runecrafting', 'prayer'];
-const glyphs = [
-  [0, 3, 1, 4, 2, 5, 0],
-  [0, 2, 5, 3, 0, 4, 1],
-  [1, 3, 5, 1, 2, 4, 0, 2],
-  [2, 0, 4, 2, 5, 1, 3, 5],
-  [5, 0, 2, 4, 1, 5, 3],
-  [3, 5, 2, 1, 4, 0, 3],
-  [4, 1, 2, 0, 5, 3, 4],
-  [0, 3, 4, 5, 2, 1, 0],
-];
+// Traces use a 5 × 5 lattice, row-major a..y. An element has one
+// recognisable motif. Charged equipment adds its outline and rank stitches.
+function trace(mark, pitch = 0.31) {
+  return [...mark].map((key) => {
+    const i = key.charCodeAt(0) - 97;
+    return [((i % 5) - 2) * pitch, (Math.floor(i / 5) - 2) * pitch];
+  });
+}
 
 // Trace each mark in drawing order. Shared line and pen buffers stay allocated across recipes.
 function inscription() {
   const group = new T.Group();
-  const count = 96;
+  const count = 216;
   const geo = new T.BufferGeometry();
   const pos = new T.BufferAttribute(new Float32Array(count * 3), 3);
   geo.setAttribute('position', pos);
@@ -66,16 +64,9 @@ function inscription() {
     }
   });
   let selected;
-  function draw(index, color, p) {
-    if (selected !== index) {
-      selected = index;
-      const mark = glyphs[index % glyphs.length];
-      const nodes = mark.map((i) => {
-        const a = (i * PI) / 3 + 0.314 * Math.floor(index / 8);
-        return [sin(a) * 0.784, cos(a) * 0.784];
-      });
-      // The last stroke joins a central knot to the outer rim.
-      nodes.push([0, 0], [0.732 * sin(index), 0.732 * cos(index)]);
+  function draw(nodes, color, p) {
+    if (selected !== nodes) {
+      selected = nodes;
       group.userData.nodes = nodes;
       stroke.material.color.setHex(color);
       ring.material.emissive.setHex(color);
@@ -83,6 +74,7 @@ function inscription() {
     }
     let j = 0;
     const points = group.userData.nodes;
+    if (!p) pointer.position.set(points[0][0], 0.012, points[0][1]);
     const amount = (points.length - 1) * p;
     for (let i = 0; i < amount; i++) {
       const [x, z] = points[i],
@@ -92,7 +84,7 @@ function inscription() {
         u = min(1, amount - i);
       const tx = x + dx * u,
         tz = z + dz * u,
-        k = 0.034 / Math.hypot(dx, dz);
+        k = 0.034 / max(0.0001, Math.hypot(dx, dz));
       const a = k * dz,
         b = -k * dx;
       pos.setXYZ(j++, x - a, 0, z - b);
@@ -264,12 +256,72 @@ const tones = {
   infernal: 0xf54968,
   blood: 0xfc4776,
 };
-const runeIds = RUNECRAFTING_RECIPES.map((r) => r.id),
-  familiarIds = SUMMONING_FAMILIARS.map((r) => r.id);
+const elementalMarks = {
+  air: 'krnihgfkoj',
+  mind: 'mwkbcjtsqlghn',
+  water: 'ckqwsoc',
+  earth: 'cuymkfjo',
+  fire: 'wkgmlcdjotw',
+  light: 'cwknfhsc',
+  body: 'cwkchjo',
+  chaos: 'aubdivyko',
+  nature: 'uejrmkgbce',
+  havoc: 'vbnyahk',
+  death: 'aysfek',
+  blood: 'cistwqgcms',
+  spirit: 'umydkginm',
+  ancient: 'auyefjm',
+  poison: 'mkhclotmb',
+  decay: 'cbgqysmh',
+  infernal: 'uagwceysl',
+  despair: 'akhqcsnje',
+  soul: 'whgqtojcbk',
+  lightning: 'dkmvoh',
+  archaic: 'wmokfbin',
+  calamity: 'aeuwgcys',
+  mist: 'fkghjtsrqp',
+  dust: 'chgevnspm',
+  mud: 'gcolqnyp',
+  smoke: 'wplhinbc',
+  steam: 'uplhgrjty',
+  lava: 'ukchdymkv',
+  crystal: 'cmwqkcosw',
+  meteorite: 'ekpwsnlvdi',
+  unholy: 'agieowkacw',
+};
+const outlines = {
+  staff: 'wmcigc',
+  battlestaff: 'wcokc',
+  mystic: 'wmfcjm',
+  wand: 'uicem',
+  hat: 'ukcoy',
+  boots: 'bhquwdnys',
+  bottoms: 'aewuomy',
+  robes: 'fbdjtryup',
+};
+const outfitKinds = new Set(['hat', 'boots', 'bottoms', 'robes']);
+const tiers = ['acolyte', 'adept', 'expert', 'master', 'legendary', 'mythical'];
+function runePlan(id) {
+  const words = id.split('_');
+  const element = words.find((key) => elementalMarks[key]);
+  const kind = words.find((key) => outlines[key]) ?? 'rune';
+  const rank = tiers.findIndex((key) => words.includes(key)) + 1;
+  const nodes = trace(elementalMarks[element], kind === 'rune' ? 0.313 : 0.174);
+  if (kind !== 'rune') nodes.push(...trace(outlines[kind]));
+  for (let j = 0; j < rank; j++) {
+    const a = (PI * j) / 3;
+    nodes.push([0.811 * sin(a), 0.811 * cos(a)]);
+  }
+  const tone =
+    tones[element] ?? [jade, 0xffd279, 0xff75a4, 0xb095ff][Object.keys(elementalMarks).indexOf(element) % 4];
+  return { kind, nodes, rank, tone };
+}
+const plans = new Map(RUNECRAFTING_RECIPES.map((r) => [r.id, runePlan(r.id)]));
+const familiarIds = SUMMONING_FAMILIARS.map((r) => r.id);
 const lens = {
   prayer: [-4.552, 1.273, -0.46],
   summoning: [2.869, 2.641, 4.789],
-  runecrafting: [-3.952, 2.561, -0.97],
+  runecrafting: [-3.22, 2.44, -2.136],
 };
 
 export class Rituals {
@@ -384,19 +436,21 @@ export class Rituals {
     const draw = ease(p, 0.069, 0.391),
       rise = ease(p, 0.294, 0.501),
       gather = ease(p, 0.686, 0.886);
-    const a = tau * draw;
-    this.seal.draw(i, 0xff88c3, draw);
+    this.familiar.nodes ??= trace(this.familiar.mark);
+    this.seal.draw(this.familiar.nodes, this.familiar.color, draw);
     this.seal.group.rotation.y = 0.177 * sin(t);
     this.seal.group.scale.setScalar(1.352 * (1 - ease(p, 0.664, 0.847)));
-    reach(h, 'right', 0.319 + 0.294 * sin(a), 1.326 + 0.23 * cos(a) + 0.232 * rise - 0.394 * gather, 0.626);
+    const tracePoint = this.seal.pointer.position;
+    reach(
+      h,
+      'right',
+      0.312 + tracePoint.x * 0.43,
+      1.316 - tracePoint.z * 0.34 + 0.232 * rise - 0.39 * gather,
+      0.626,
+    );
     reach(h, 'left', -0.289 - 0.348 * rise * (1 - gather), 1.26 + 0.286 * rise - 0.387 * gather, 0.623);
     const spirit = this.familiar.root;
-    const scale = rise * (1 - gather);
-    spirit.visible = scale > 0.01;
-    spirit.position.set(0, 0.42 + 1.093 * rise + 0.091 * sin(t * 8), 0);
-    spirit.rotation.y = -0.349 + 0.217 * sin(t * 4.6);
-    spirit.scale.setScalar(1.44 * scale);
-    this.familiar.animate(t, p);
+    this.familiar.animate(t, p, rise, gather);
     const tablet = work.product;
     if (!tablet) return;
     h.root.worldToLocal(h.leftWrist.getWorldPosition(wrist));
@@ -407,6 +461,7 @@ export class Rituals {
       material.position.lerpVectors(wrist, tip, draw);
       material.position.y += sin(draw * PI) * 0.41;
       material.scale.setScalar(0.411 * (1 - rise) * material.userData.unit);
+      work.offer(p, 0.1, 0.42);
     }
     if (work.finish) return;
     h.root.worldToLocal(spirit.getWorldPosition(tip));
@@ -417,64 +472,130 @@ export class Rituals {
     h.workpiece = tablet.visible ? tablet : spirit.visible ? spirit : this.seal.pointer;
   }
   enchant(id, h, work, t, p) {
-    const index = runeIds.indexOf(id);
+    const plan = plans.get(id);
     const product = work.product;
-    if (index < 0 || !product) return;
+    if (!plan || !product) return;
     if (this.rune.parent !== h.root) h.root.add(this.rune);
-    const carving = id.endsWith('_rune'),
-      staff = /staff|wand/.test(id);
-    const tone =
-      tones[id.split('_').find((k) => tones[k])] ?? [jade, 0xffd279, 0xff75a4, 0xb095ff][index % 4];
+    const { kind, nodes, rank, tone } = plan;
+    const carving = kind === 'rune',
+      staff = !carving && !outfitKinds.has(kind);
     const draw = ease(p, 0.141, 0.654),
       finish = ease(p, 0.687, 0.931);
     const forming = ease(p, 0.194, 0.47) * (1 - finish);
     const stamp = this.mark.group;
     stamp.position.set(0, carving ? 1.09 : 1.397, 0.735);
-    stamp.rotation.set(carving ? 0.228 : PI * 0.5, 0, carving ? 0 : t * 0.8);
+    stamp.rotation.set(carving ? 0.228 : PI * 0.5, 0, carving ? 0 : 0.23 * sin(PI * draw));
     stamp.scale.setScalar((carving ? 0.319 : 0.711) * ease(p, 0.06, 0.176) * (1 - finish));
-    this.mark.draw(index, tone, draw);
+    this.mark.draw(nodes, tone, draw);
     this.pen.visible = carving && forming > 0.014;
     this.orbit.visible = !carving && forming > 0.014;
     this.orbit.material.emissive.setHex(tone);
-    this.orbit.position.set(0, staff ? 1.71 : 1.13 + 0.351 * sin(draw * tau), 0.677);
-    this.orbit.rotation.set(staff ? 0.226 : 0, t * 5, staff ? -0.253 : 0);
-    this.orbit.scale.setScalar((staff ? 0.773 : 1.096) * forming);
+    // The animated pen drives the actual hand. Apparel is sewn along its
+    // edges, while a staff draws the charge up the shaft into the setting.
+    h.root.worldToLocal(this.mark.pointer.getWorldPosition(tip));
+    const dx = tip.x,
+      dy = tip.y - stamp.position.y;
+    const swing = sin(draw * tau),
+      stitch = sin(draw * PI * (rank + 2));
     const lift = 0.192 * finish;
+    let x = 0,
+      y = carving ? 1.106 : 1.413,
+      roll = 0,
+      radius = 1;
+    let span = 0.43,
+      height = 1.23;
+    switch (kind) {
+      case 'wand':
+        roll = -0.53 + 0.54 * swing;
+        height = 1.47 + 0.29 * draw;
+        radius = 0.42;
+        break;
+      case 'staff':
+        roll = -0.22;
+        height = 1.04 + 0.9 * draw;
+        radius = 0.65;
+        break;
+      case 'battlestaff':
+        roll = -0.41 + 0.2 * swing;
+        height = 1.42 - 0.46 * cos(PI * draw * 3);
+        radius = 0.89;
+        break;
+      case 'mystic':
+        x = 0.211 * swing;
+        roll = -0.36 - 0.34 * swing;
+        height = 1.54 + 0.36 * sin(PI * draw);
+        radius = 1.12 - 0.68 * draw;
+        break;
+      case 'hat':
+        span = 0.33 + 0.131 * cos(tau * draw);
+        height = 1.26 + 0.49 * draw;
+        radius = 1.11 - 0.6 * draw;
+        y += 0.19 * sin(PI * draw);
+        break;
+      case 'boots':
+        x = 0.19 * swing;
+        roll = 0.48 * swing;
+        span = 0.285;
+        height = 1.08 + 0.16 * stitch;
+        radius = 0.73;
+        break;
+      case 'bottoms':
+        height = 1.65 - 0.64 * draw;
+        span = 0.25 + 0.21 * draw;
+        radius = 0.82;
+        break;
+      case 'robes':
+        span = 0.25 + 0.31 * sin(PI * draw);
+        height = 1.18 + 0.32 * sin(PI * draw);
+        roll = 0.24 * stitch;
+        radius = 1.1;
+        break;
+    }
+    if (!carving) {
+      x += dx * 0.146;
+      y += dy * 0.125;
+      roll += dx * 0.28;
+    }
+    this.orbit.position.set(x + dx * 0.27 - (height - y) * sin(roll), height + dy * 0.31, 0.677);
+    this.orbit.rotation.set(staff ? 0.226 : 0.19 * stitch, t * 5 + tau * draw, roll);
+    this.orbit.scale.setScalar(radius * forming);
     if (carving) {
-      h.root.worldToLocal(this.mark.pointer.getWorldPosition(tip));
       reach(h, 'left', -0.211, 1.057 + lift, 0.668);
       reach(h, 'right', tip.x + 0.186, tip.y + 0.302, tip.z - 0.142);
       h.root.worldToLocal(h.rightWrist.getWorldPosition(wrist));
       this.point(wrist, tip);
     } else if (staff) {
-      reach(h, 'left', -0.132, 1.058 + lift, 0.639);
-      reach(h, 'right', 0.436 + 0.163 * sin(tau * draw), 1.338 + 0.311 * draw, 0.633);
+      reach(h, 'left', x + 0.34 * sin(roll), 1.058 + lift, 0.639);
+      reach(h, 'right', 0.34 + x + dx * 0.43, height + 0.4 * dy, 0.599);
     } else {
       for (const s of [-1, 1])
         reach(
           h,
           s < 0 ? 'left' : 'right',
-          s * (0.24 + 0.326 * forming),
-          1.157 + 0.281 * forming + 0.142 * s * sin(tau * 2 * draw),
-          0.597,
+          x + s * (span + 0.23 * dx),
+          height + 0.31 * dy + 0.102 * s * stitch,
+          0.595 + 0.084 * s * swing,
         );
     }
     if (work.finish) return;
     h.root.worldToLocal(h.leftWrist.getWorldPosition(wrist));
     wrist.y += 0.197;
-    product.position.set(0, carving ? 1.106 : 1.413, 0.732);
+    product.position.set(x, y, 0.732);
     product.position.lerp(wrist, finish * 0.83);
     product.rotation.set(
       carving ? 1.384 * (1 - finish) : 0.108,
       carving ? 0.194 : 0.344 * sin(t * 3.11),
-      staff ? -0.32 : 0,
+      roll,
     );
     if (work.material) {
       work.material.position.set(0, carving ? 0.944 : 1.24, 0.63);
       work.material.rotation.set(0.166, draw * tau, 0.077);
+      work.offer(p, 0.15, 0.53);
     }
     product.scale.setScalar(
-      product.userData.unit * (carving ? 0.575 : staff ? 1.614 : 1.042) * ease(p, 0.341, 0.622),
+      product.userData.unit *
+        (carving ? 0.575 : staff && kind !== 'wand' ? 1.614 : 1.042) *
+        ease(p, 0.341, 0.622),
     );
     product.visible = p > 0.347;
     h.workpiece = product.visible ? product : this.mark.pointer;

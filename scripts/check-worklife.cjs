@@ -35,7 +35,10 @@ const { chromium } = require('playwright-core');
       const tick = (n = 1) => {
         while (n--) sc.update(0.05);
       };
-      const old = {};
+      const { onStreet } = await import('./src/scene/IslandStreets.js');
+      const { ZONE_SPOTS } = await import('./src/scene/WorldBuilder.js');
+      const old = {},
+        previous = {};
       for (const [i, level] of milestones.entries()) {
         for (const id of Object.keys(professions)) state.skills[id] = d.xpForLevel(level);
         sc.syncState(game);
@@ -43,6 +46,18 @@ const { chromium } = require('playwright-core');
           const count = rack.casing.geometry.attributes.position.count;
           check(count > (old[id] || 0) && rack.rank === i + 1, id + ' upgrade ' + level);
           old[id] = count;
+          const mesh = rack.upgrade;
+          if (!i) check(!mesh, id + ' base station');
+          else {
+            check(mesh.parent === sc.scene && Number.isFinite(mesh.position.length()), id + ' anchor');
+            check(!previous[id]?.parent, id + ' retained previous upgrade');
+            check(
+              mesh.geometry.attributes.position.count >
+                (previous[id]?.geometry.attributes.position.count || 0),
+              id + ' workshop ' + level,
+            );
+            previous[id] = mesh;
+          }
           for (let n = 0; n < 6; n++) growth.fill(id, true);
           check(
             rack.stock.geometry.drawRange.count === rack.stock.geometry.attributes.position.count,
@@ -50,6 +65,40 @@ const { chromium } = require('playwright-core');
           );
         }
       }
+      for (const [id, rig] of workLife.apprentices) {
+        const pos = rig.root.position;
+        check(!onStreet(pos.x, pos.z, 0.55), id + ' apprentice on road');
+        const forest = id === 'woodcutting';
+        const nodes = forest ? sc.world.treeMeshes : sc.world.oreMeshes;
+        for (const node of nodes.values()) {
+          const source = node.basePos ?? node.group.position;
+          const spot = ZONE_SPOTS[id];
+          const stand = source
+            .clone()
+            .lerp(spot, Math.min(1, (forest ? 1.27 : 1.81) / spot.distanceTo(source)));
+          check(
+            pos.distanceTo(source) > 1.25 && pos.distanceTo(stand) > 1.2,
+            id + ' apprentice blocked stand',
+          );
+        }
+      }
+      const restored = new game.constructor();
+      restored.save = () => {};
+      restored.applyLoadedData(JSON.parse(game.exportSave()));
+      growth.sync(restored);
+      for (const [id, rack] of growth.yards)
+        check(
+          restored.state.stationStock[id] === 5 && rack.stock.geometry.drawRange.count === rack.perSlot * 6,
+          id + ' save',
+        );
+      restored.applyLoadedData({});
+      growth.sync(restored);
+      for (const [id, rack] of growth.yards)
+        check(
+          !rack.upgrade && !previous[id].parent && rack.stock.geometry.drawRange.count === rack.perSlot,
+          id + ' fresh account',
+        );
+      growth.sync(game);
       const outfits = new Set();
       for (const type of Object.keys(professions)) {
         h.syncAppearance({}, { type }, { workTier: 6 });
@@ -80,7 +129,11 @@ const { chromium } = require('playwright-core');
       game.tick(0.01);
       check(workLife.flare?.kind === 'perfect', 'double yield');
       tick(8);
-      check(workLife.stars.visible && workLife.help, 'helper and sparkles');
+      check(workLife.stars.visible && workLife.help && !workLife.help.assist, 'admiration and sparkles');
+      check(
+        workLife.reward.visible && workLife.reward.children[0]?.name === sc.handwork.product.name,
+        'perfect bonus model',
+      );
       sc.world.animateVillagers = animate;
       game.stopActivity();
       tick(2);
@@ -168,7 +221,79 @@ const { chromium } = require('playwright-core');
           last = v;
         }
       }
-      return { upgraded: growth.yards.size, outfits: outfits.size, bridge, scaffold, plots: plans.length };
+      // Exercise the belt, both NPC responses, and wind-down variations at
+      // every profession without waiting for each resident's work shift.
+      const tools = new Set();
+      const motions = new Set();
+      const origin = h.root.position.clone();
+      sc.following = false;
+      const worldPoint = new Vector3();
+      for (const [id, rig] of world.residents) rig.root.visible = id === 'fletching';
+      rig.daily.place = 'work';
+      rig.root.position.copy(rig.root.parent.worldToLocal(origin.clone().add(new Vector3(1.5, 0, 0))));
+      for (const type of Object.keys(professions)) {
+        const act = { type, recipeId: type === 'cooking' ? 'grilled_fish' : 'leather' };
+        workLife.change(act);
+        h.syncAppearance({}, act, { workTier: 6 });
+        world.trades.sync(act);
+        h.setTarget(origin, origin.clone().add(new Vector3(0, 0, 1)), type);
+        h.isMoving = true;
+        h.root.position.copy(origin).z += 7;
+        workLife.update(h, 0.4, 1);
+        workLife.update(h, 0.05, 1.05);
+        check(workLife.carry?.visible && workLife.carry.position.equals(workLife.belt), type + ' belt');
+        tools.add(workLife.carry.name);
+        h.root.position.copy(origin).z += 0.2;
+        workLife.update(h, 0.05, 1.1);
+        const wrist = h.rightWrist.localToWorld(worldPoint.set(0, 0, 0.079));
+        check(
+          workLife.carry.getWorldPosition(new Vector3()).distanceTo(wrist) < 0.001,
+          type + ' grip on approach',
+        );
+        h.root.position.copy(origin);
+        h.isMoving = false;
+        h.skillPhase = 0.13;
+        h.update(1.1, 0.05);
+        workLife.completed[type] = 5;
+        workLife.nextHelp[type] = 0;
+        workLife.complete({ skill: type });
+        const right = h.rightWrist.getWorldPosition(new Vector3());
+        const left = h.leftWrist.getWorldPosition(new Vector3());
+        rig.left.rotation.set(0, 0, 0);
+        workLife.update(h, 0.32, 1.42);
+        check(workLife.help?.assist && rig.left.rotation.x < -0.3, type + ' assistance');
+        check(!workLife.carry.visible && workLife.sweat.visible, type + ' wind-down');
+        motions.add(h.headGroup.rotation.toArray().join(','));
+        if (type === 'mining') {
+          check(
+            right.distanceTo(h.rightWrist.getWorldPosition(worldPoint)) < 0.0001 &&
+              left.distanceTo(h.leftWrist.getWorldPosition(worldPoint)) < 0.0001,
+            'pick grip',
+          );
+          const gem = Object.values(d.ITEMS).find((x) => x.name.includes('Topaz'));
+          workLife.complete({ skill: type, rare: gem.id });
+          workLife.update(h, 0.12, 1.54);
+          check(
+            workLife.reward.visible && workLife.flare?.kind === 'rare' && workLife.reward.children.length,
+            'rare model',
+          );
+        }
+        workLife.change(null);
+        check(workLife.stow && !workLife.help && !workLife.reward.visible, type + ' return');
+        h.mode = 'idle';
+        workLife.update(h, 0.4, 2);
+        check(!workLife.stow, type + ' belt return finished');
+      }
+      check(tools.size === 17 && motions.size === 17, 'tool and response coverage');
+      return {
+        upgraded: growth.yards.size,
+        outfits: outfits.size,
+        bridge,
+        scaffold,
+        plots: plans.length,
+        tools: tools.size,
+        motions: motions.size,
+      };
     });
     if (errors.length) throw Error(errors.join(', '));
     console.log(result, 'workwear, materials, helpers and construction passed');

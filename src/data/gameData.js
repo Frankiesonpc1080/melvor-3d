@@ -127,6 +127,7 @@ export const TOWNSHIP_BUILDINGS = WIKI_DATA.townshipBuildings;
 // Merge Wiki Items with essential extra items & ensure every referenced ingredient exists
 export const ITEMS = {
   ...WIKI_DATA.items,
+  burnt_food: { id: 'burnt_food', name: 'Burnt Food', category: 'loot', value: 1 },
   burnt_fish: { id: 'burnt_fish', name: 'Burnt Fish', category: 'loot', value: 1 },
   feathers: { id: 'feathers', name: 'Feathers', category: 'ingredient', value: 3 },
   bowstring: { id: 'bowstring', name: 'Bowstring', category: 'ingredient', value: 6 },

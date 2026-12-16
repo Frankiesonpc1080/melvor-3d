@@ -27,6 +27,10 @@ const { chromium } = require('playwright-core');
       const scope = find('Brass telescope');
       const quill = find('Star chart quill');
       const comet = find('Golden shooting star');
+      const sketch = find('Enchanted sketch');
+      const spark = find('Ink spark');
+      const white = find('Stored stardust');
+      const gilt = find('Stored golden stardust');
       const deck = find('Observatory terrace');
       const lines = sky.children.find((x) => x.isLineSegments);
       const check = (ok, msg) => {
@@ -67,7 +71,10 @@ const { chromium } = require('playwright-core');
         step(32);
         const early = lines.geometry.drawRange.count;
         const angle = scope.rotation.x;
-        check(sky.visible && scope.visible && !quill.visible, chart.id + ' observation');
+        check(
+          sky.visible && scope.visible && !quill.visible && !sketch.visible && !spark.visible,
+          chart.id + ' observation',
+        );
         act.elapsed = 0.75 * act.duration;
         step(3);
         check(quill.visible && angle !== scope.rotation.x, chart.id + ' sketching');
@@ -76,17 +83,43 @@ const { chromium } = require('playwright-core');
         const coords = lines.geometry.getAttribute('position').array.slice(0, 3 * count);
         check(coords.every(Number.isFinite), chart.id + ' geometry');
         drawings.add(coords.join(','));
+        check(sketch.visible && spark.visible && spark.position.equals(quill.position), chart.id + ' nib');
+        const written = sketch.geometry.drawRange.count;
+        check(written > 0 && written < count, chart.id + ' independent ink trace');
+        check(observatory.rise > 0.98, chart.id + ' rise');
+        act.elapsed = 0.96 * act.duration;
+        step(5);
+        check(
+          coords.some((v, i) => Math.abs(lines.geometry.attributes.position.array[i] - v) > 0.0001),
+          chart.id + ' motion',
+        );
+        check(
+          sketch.geometry.drawRange.count === count && !spark.visible && observatory.rise < 0.5,
+          chart.id + ' ink finish',
+        );
       }
       check(
         stairs > 2 && drawings.size === ASTROLOGY_CONSTELLATIONS.length,
         'unique charts and stair access',
       );
+      check(!white.visible && !gilt.visible, 'empty jar');
+      game.state.stardust = 2;
       observatory.reward({ dust: 2 });
       step();
-      check(!comet.visible, 'false golden reward');
+      check(!comet.visible && white.visible && !gilt.visible, 'false golden reward');
+      const before = white.scale.y;
+      game.state.stardust = 500;
+      game.state.goldenStardust = 2;
       observatory.reward({ goldenDust: 1 });
       step();
-      check(comet.visible, 'golden stardust');
+      check(
+        comet.visible && gilt.visible && white.scale.y > before && white.scale.y + gilt.scale.y < 0.43,
+        'golden stardust',
+      );
+      game.state.goldenStardust = 0;
+      game.state.stardust = 0;
+      step();
+      check(!white.visible && !gilt.visible, 'spent dust');
       game.startMining('copper');
       step(80);
       check(!comet.visible && !scope.visible && !sky.visible && !quill.visible, 'close after exit');

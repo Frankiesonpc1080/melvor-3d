@@ -26,6 +26,24 @@ const signs = {
   fox: [0xf06b2e, cream, 0x982e1d],
 };
 const birds = ['owl', 'eagle', 'crow'];
+// Five columns of points (a..e, f..j, ... u..y). Follow the silhouette
+// of a branch, digging claw, tentacles, snout, wings, hat, spiral tail, etc.
+const signsToTrace = {
+  ent: 'wmkgamlmecmhc',
+  mole: 'pqfglgchrdiots',
+  octopus: 'upgciotysnwrmlv',
+  pig: 'kgagiedjotlqnsk',
+  crow: 'mgakojemywnm',
+  leprechaun: 'uflgbiendtosqpu',
+  monkey: 'mnhgkpsyjdbfr',
+  salamander: 'ulghdjnrqwyt',
+  bear: 'qkgafmhdiotyswq',
+  devil: 'afmhjeowkag',
+  eagle: 'kagmhieonwmk',
+  owl: 'agimejotwpkaghni',
+  beaver: 'ckwoysqhic',
+  fox: 'agiejowkfahc',
+};
 function face(a, id, fur, light, trim) {
   const bird = birds.includes(id),
     humanoid = id === 'leprechaun',
@@ -232,7 +250,15 @@ export function familiar(id) {
       m.material.emissiveIntensity = 0.134;
     }
   });
-  function animate(t, p) {
+  function animate(t, p, rise, gather) {
+    const u = Math.min(1, Math.max(0, (p - 0.294) / 0.39));
+    const arc = sin(PI * u),
+      wave = sin(2 * PI * u);
+    const scale = 1.44 * rise * (1 - gather);
+    root.visible = scale > 0.01;
+    root.position.set(0, 0.42 + 1.093 * rise + 0.091 * sin(t * 8), 0);
+    root.rotation.set(0, -0.349 + 0.217 * sin(t * 4.6), 0);
+    root.scale.setScalar(scale);
     body.rotation.z = 0.084 * sin(t * 4);
     head.rotation.set(-0.195 + 0.157 * sin(t * 4.21), 0.236 * sin(t * 3.62), 0.162 * sin(t * 3.1));
     tail.rotation.y = -0.861 + 0.433 * sin(t * 8.6);
@@ -245,6 +271,82 @@ export function familiar(id) {
         limb.rotation.x = -0.623 - 0.512 * cos(t * 6 + i * 3);
       }
     });
+    // The traveller settles at the seal centre before folding into a tablet.
+    switch (id) {
+      case 'ent':
+        root.scale.y *= 0.59 + 0.41 * u;
+        root.position.y += 0.24 * arc;
+        arms.forEach((m, i) => (m.rotation.z += sides[i] * arc * 0.85));
+        break;
+      case 'mole':
+        root.position.y -= 0.44 * wave;
+        head.rotation.x += 0.55 * wave;
+        arms.forEach((m, i) => (m.rotation.x += sides[i] * sin(PI * u * 6) * 0.81));
+        break;
+      case 'octopus':
+        root.position.x = 0.49 * wave;
+        root.rotation.y += PI * 2 * u;
+        root.position.z = -0.41 * arc;
+        break;
+      case 'pig':
+        root.position.y += 0.43 * absBounce(u);
+        root.scale.y *= 1 - 0.24 * arc * cos(PI * u * 4);
+        root.rotation.z = -0.35 * wave;
+        break;
+      case 'crow':
+        root.position.set(0.72 * wave, root.position.y + 0.44 * arc, -0.52 * arc);
+        root.rotation.z = 0.6 * wave;
+        break;
+      case 'leprechaun':
+        root.position.x = -0.63 * arc;
+        root.position.y += 0.37 * absBounce(u);
+        root.rotation.y -= PI * 2 * u;
+        arms[1].rotation.x -= arc;
+        break;
+      case 'monkey':
+        root.rotation.x = -PI * 2 * u;
+        root.position.y += 0.63 * arc;
+        tail.rotation.x += wave;
+        break;
+      case 'salamander':
+        root.position.z = 0.41 * wave;
+        root.position.x = 0.43 * sin(PI * 4 * u);
+        root.rotation.y += 0.6 * wave;
+        tail.rotation.y += sin(PI * 6 * u);
+        break;
+      case 'bear':
+        root.position.y += 0.64 * arc - 0.26 * wave;
+        root.rotation.x = -0.36 * wave;
+        arms.forEach((m) => (m.rotation.x -= arc));
+        break;
+      case 'devil':
+        root.position.set(0.41 * arc, root.position.y + 0.43 * sin(PI * 3 * u), -0.41 * wave);
+        root.rotation.z = -0.41 * arc;
+        break;
+      case 'eagle':
+        root.position.set(-1.1 * arc, root.position.y + 0.6 * wave, 0.42 * arc);
+        root.rotation.z = -0.54 * arc;
+        root.rotation.x = 0.45 * wave;
+        break;
+      case 'owl':
+        root.position.set(0.41 * arc, root.position.y + 0.57 * arc, -0.42 * arc);
+        head.rotation.y += 1.14 * wave;
+        break;
+      case 'beaver':
+        root.position.x = -0.65 * wave;
+        root.rotation.x = 0.53 * wave;
+        tail.rotation.x += sin(PI * u * 4);
+        break;
+      case 'fox':
+        root.position.set(0.81 * arc, root.position.y + 0.63 * arc, 0.26 * wave);
+        root.rotation.z = -0.39 * wave;
+        tail.rotation.y += 0.91 * arc;
+        break;
+    }
   }
-  return { root, animate };
+  return { root, animate, mark: signsToTrace[id], color: trim };
+}
+
+function absBounce(u) {
+  return Math.abs(sin(PI * u * 2));
 }

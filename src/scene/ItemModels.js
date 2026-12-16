@@ -142,6 +142,17 @@ export function itemModel(item) {
       tilt = -0.41;
       return;
     }
+    if (item.id === 'burnt_food') {
+      disc(0x555365,0,-.27,0,1.87,.14);
+      disc(0xc18c54,0,-.19,0,1.78,.079);
+      for (let i=0;i<6;i++) {
+        const a = i*2.4;
+        oval(i%2?0x432a27:0x2b2329,.42*Math.sin(a),.011+i*.052,.42*Math.cos(a),.72,.53,.71,a);
+        box(0xe86924,.42*Math.sin(a),.24+i*.052,.42*Math.cos(a),.14,.046,.046,0,a);
+      }
+      tilt = -.21;
+      return;
+    }
     equipmentDetails(item, add);
     if (
       (['food', 'raw_fish', 'ingredient', 'loot'].includes(cat) || has(/herring|swordfish/)) &&

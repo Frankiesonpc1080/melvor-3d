@@ -973,6 +973,7 @@ export const ids = [
   "webbed_chest",
   "cursed_chest",
   "bone_chest",
+  "burnt_food",
   "burnt_fish",
   "mirror_shield",
   "slayer_helmet",

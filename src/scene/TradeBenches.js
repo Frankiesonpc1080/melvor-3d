@@ -120,7 +120,16 @@ export function kitchen(station) {
     a('box', light, -0.448, 2.312, 1.882, 0.479, 0.075, 0.455);
   });
   oven.position.z = 0.188;
-  return { grill, oven, soup };
+  const sandwich = detail(g, (a) => {
+    board(a, 0, 0.915, 1.174, 1.25, 0.971);
+    for (let j = -2; j <= 2; j++)
+      a('box', j % 2 ? cherry : maple, 0, 0.943, 1.133 + 0.14 * j, 1.042, 0.057, 0.137);
+    for (const s of sides) {
+      a('drum', mint, s * 0.338, 1.006, 1.493, 0.244, 0.095, 0.244);
+      a('drum', s > 0 ? red : light, s * 0.338, 1.057, 1.493, 0.201, 0.017, 0.201);
+    }
+  });
+  return { grill, oven, soup, sandwich };
 }
 
 export function atelier(station) {
@@ -292,6 +301,12 @@ export function tools(g) {
       a('box', silver, 0, -0.046, 0.378, 0.041, 0.147, 0.352);
       a('box', iron, 0, 0.026, 0.377, 0.048, 0.029, 0.36);
     }),
+    roller: make((a) => {
+      a('drum', cherry, 0, 0, 0, 0.06, 0.924, 0.06, pi / 2);
+      a('drum', maple, 0, 0, 0, 0.181, 0.638, 0.181, pi / 2);
+      for (const s of sides) a('drum', gold, s * 0.28, 0, 0, 0.186, 0.025, 0.186, pi / 2);
+    }),
+    dough: make((a) => a('stone', 0xffdc97, 0, 0, 0, 0.566, 0.146, 0.479)),
     mallet: make((a) => {
       grip(a);
       a('box', steel, 0, 0, 0.401, 0.151, 0.281, 0.137);
@@ -311,6 +326,15 @@ export function tools(g) {
     needle: make((a) => {
       a('drum', silver, 0, 0, 0.047, 0.024, 0.379, 0.024, 0, 0, pi / 2);
       a('stone', gold, 0, 0, -0.115, 0.043, 0.065, 0.047);
+    }),
+    skiver: make((a) => {
+      grip(a, 0.227);
+      a('box', silver, 0, -0.039, 0.246, 0.167, 0.072, 0.206, 0, -0.141, -0.32);
+      a('box', iron, 0, -0.017, 0.202, 0.177, 0.042, 0.038);
+    }),
+    offcut: make((a) => {
+      a('box', 0xffffff, 0, 0, 0, 0.428, 0.031, 0.067);
+      a('box', 0xffffff, 0.242, 0.043, 0, 0.104, 0.03, 0.068, 0.91);
     }),
     awl: make((a) => {
       grip(a, 0.278);
@@ -333,12 +357,31 @@ export function tools(g) {
       a('box', iron, 0, 0, 0.104, 0.133, 0.071, 0.247);
       a('box', gold, 0, 0.027, 0.033, 0.149, 0.04, 0.083);
     }),
-    kindling: make((a) => {
+    glass: make((a) => {
+      a('drum', 0x9deaf2, 0, -0.037, 0, 0.249, 0.212, 0.249);
+      a('cone', 0xdffaff, 0, 0.135, 0, 0.226, 0.132, 0.226);
+    }),
+    vial: make((a) => {
+      a('drum', silver, 0, -0.143, 0, 0.233, 0.026, 0.233);
+      a('drum', gold, 0, 0.159, 0, 0.138, 0.028, 0.138);
+      a('drum', iron, 0, 0.176, 0, 0.093, 0.01, 0.093);
       for (const s of sides) {
-        a('drum', cherry, 0, 0.03, s * 0.064, 0.128, 0.592, 0.129, pi / 2);
-        a('drum', light, 0, 0.03, s * 0.064, 0.102, 0.602, 0.101, pi / 2);
-        a('box', maple, 0, 0.078, s * 0.064, 0.588, 0.062, 0.117);
+        a('box', 0xc8fbff, s * 0.119, -0.041, 0, 0.016, 0.204, 0.025);
+        a('box', 0xc8fbff, s * 0.085, 0.098, 0, 0.018, 0.12, 0.025, 0.68 * s);
       }
+    }),
+    draught: make((a) => a('drum', 0xffffff, 0, 0.1, 0, 0.231, 0.2, 0.231)),
+    cork: make((a) => {
+      a('drum', cherry, 0, 0, 0, 0.09, 0.097, 0.09);
+      a('drum', light, 0, 0.041, 0, 0.106, 0.031, 0.106);
+    }),
+    kindling: make((a) => {
+      a('drum', 0xffffff, 0, 0.03, 0, 0.128, 0.592, 0.129, pi / 2);
+      a('box', 0xffffff, 0, 0.078, 0, 0.588, 0.062, 0.117);
+    }),
+    splinter: make((a) => {
+      a('box', 0xffffff, 0, 0.052, 0, 0.562, 0.086, 0.102);
+      a('drum', 0xffffff, -0.105, 0.081, 0.034, 0.039, 0.127, 0.038, 0.39, 0, -0.717);
     }),
   };
 }

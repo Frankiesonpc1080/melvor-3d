@@ -107,10 +107,26 @@ const { chromium } = require('playwright-core');
           logId: rec?.id,
         });
         if (type === 'woodcutting') a.trees = [{ id: rec.id, duration: 2, elapsed: 1.78 }];
+        if (type === 'thieving') a.npcId = data.THIEVING_NPCS[0].id;
         sc.syncState(g);
-        tick(55);
-        assert(type === 'astrology' ? sc.scene.getObjectByName('Celestial map').visible :
-          sc.handwork.root.visible && sc.handwork.product.visible, type);
+        for (let count = 0; count < 90 && !sc.readyFor(a); count++) tick();
+        assert(sc.readyFor(a), type + ' arrival');
+        tick(5);
+        if (type === 'thieving') {
+          const { purse } = sc.world.rituals.market.actor;
+          assert(purse.visible && !sc.handwork.product.visible, 'theft pending');
+          a.elapsed = 0;
+          sc.onActionComplete({ skill: type, targetId: a.npcId, qty: 1, xp: 1 });
+          tick(2);
+          assert(!purse.visible && sc.handwork.root.visible && sc.handwork.product.visible, 'successful swipe');
+          continue;
+        }
+        assert(
+          type === 'astrology'
+            ? sc.scene.getObjectByName('Celestial map').visible
+            : sc.handwork.root.visible && sc.handwork.product.visible,
+          type,
+        );
         if (rec) assert(sc.handwork.product.name.includes(data.ITEMS[rec.itemId].name), type + ' product');
         if (['crafting', 'fishing', 'fletching'].includes(type)) snap(type);
         sc.handwork.complete({ skill: type, targetId: rec?.id });
@@ -120,7 +136,10 @@ const { chromium } = require('playwright-core');
       sc.syncState(g);
       for (const type of ['farming', 'township', 'prayer']) {
         sc.preview({ type }, g);
-        tick(65);
+        tick();
+        for (let count = 1; count < 90 && h.isMoving; count++) tick();
+        assert(!h.isMoving, type + ' arrival');
+        tick(20);
         assert(!sc.cue, type);
       }
       click('#btn-camera-reset');

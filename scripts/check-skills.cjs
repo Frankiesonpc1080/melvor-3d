@@ -70,6 +70,7 @@ const { chromium } = require('playwright-core');
       const bow = d.FLETCHING_RECIPES[0];
       Object.assign(s.bank, bow.ingredients);
       ui.setView('fletching');
+      check(sc.following && !sc.camFlight, 'opening a recipe list pulled the camera off the player');
       document.querySelector('[data-action=artisan][data-id="' + bow.id + '"]').click();
       check(
         document.querySelectorAll('[data-action=artisan]').length === d.FLETCHING_RECIPES.length,

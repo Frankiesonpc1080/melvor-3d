@@ -77,9 +77,10 @@ export class SkillEffects {
     hero.rightWrist.getWorldPosition(pos);
     if (kind === 'splash') pos.set(hero.lookTarget.x, 0.24, hero.lookTarget.z);
     if (kind === 'trail') hero.step.getWorldPosition(pos);
-    if (mode === 'mining' || mode === 'woodcutting') {
+    if (mode === 'mining') hero.handItemGroup.localToWorld(pos.set(0, -0.49, 0.77));
+    if (mode === 'woodcutting') {
       pos.lerp(hero.lookTarget, 0.78);
-      pos.y = hero.root.position.y + (mode === 'mining' ? 0.53 : 0.76);
+      pos.y = hero.root.position.y + 0.76;
     }
     if (mode === 'farming') {
       hero.root.localToWorld(pos.set(0, 0.3, 0.86));

@@ -8,7 +8,6 @@ const up = new T.Vector3(0, 1, 0);
 const pulse = (phase, peak, width) => 1 - ease(Math.abs(phase - peak), 0, width);
 const apple = 0xbdf071,
   honey = 0xffb44b,
-  ice = 0x9bdffe,
   steam = 0xffebd6;
 const taps = (p, a, b) => max(pulse(p, a, 0.064), pulse(p, b, 0.064));
 const camera = {
@@ -16,13 +15,14 @@ const camera = {
   firemaking: new T.Vector3(-3.69, 2.86, -0.66),
   crafting: new T.Vector3(1.79, 3.01, 3.32),
   smithing: new T.Vector3(-3.35, 2.93, -2.24),
-  herblore: new T.Vector3(-3.76, 2.76, -1.6),
+  herblore: new T.Vector3(-3.54, 1.94, -0.96),
 };
 
 export const tradeNames = new Set(Object.keys(camera));
 
 function variant(mode, id) {
   if (mode === 'cooking') {
+    if (/sandwich/.test(id)) return 'sandwich';
     if (/soup|stew|chilli/.test(id)) return 'soup';
     if (/cake|pizza|bread|pie/.test(id)) return 'oven';
     return 'grill';
@@ -50,7 +50,9 @@ export class Trades {
     this.variants = {};
     this.group = new T.Group();
     this.kit = tools(this.group);
+    Object.assign(this.kit.glass.material, { transparent: true, opacity: 0.24, depthWrite: false });
     this.wrist = new T.Vector3();
+    this.tip = new T.Vector3();
     this.centre = new T.Vector3();
     this.pivot = new T.Object3D();
     this.tint = new T.Color();
@@ -98,13 +100,9 @@ export class Trades {
     this.kind = variant(this.mode, act?.recipeId);
     if (this.variants[this.mode]) this.select(this.mode, this.kind);
     if (this.mode === 'cooking') {
+      this.camp.visible = this.kind !== 'sandwich';
       this.camp.userData.baseScale = this.kind === 'soup' ? 0.85 : this.kind === 'grill' ? 0.62 : 0.36;
-      this.camera.cooking.set(...(this.kind === 'oven' ? [-3.41, 2.99, 1.92] : [-3.48, 2.72, -1.92]));
-    }
-    if (this.mode === 'herblore') {
-      let hue = 0;
-      for (const char of act.recipeId || '') hue = (hue * 31 + char.charCodeAt(0)) % 360;
-      this.brewHue = hue / 360;
+      this.camera.cooking.set(...(this.kind === 'oven' ? [-3.59, 2.55, 0.22] : [-3.48, 2.72, -1.92]));
     }
     this.crucible.rotation.z = 0;
   }
@@ -135,6 +133,11 @@ export class Trades {
   }
   left(...args) {
     return this.grip('left', ...args);
+  }
+  tipOf(tool, length) {
+    const mesh = this.kit[tool];
+    mesh.updateMatrix();
+    return this.tip.set(0, 0, length).applyMatrix4(mesh.matrix);
   }
   line(tint, width, x, y, z, X, Y, Z) {
     const s = this.stream,
@@ -235,22 +238,32 @@ export class Trades {
     if (this.fx.instanceColor) this.fx.instanceColor.needsUpdate = true;
   }
 
-  cooking(hw, p, t) {
+  cooking(hw, p, t, act) {
     const soup = this.kind === 'soup',
-      oven = this.kind === 'oven';
+      oven = this.kind === 'oven',
+      sandwich = this.kind === 'sandwich',
+      grill = this.kind === 'grill';
     const chop = taps(p, 0.122, 0.253),
       slide = ease(p, 0.28, 0.44),
       cook = ease(p, 0.43, 0.69);
-    const flip = !soup && !oven ? pulse(p, 0.571, 0.14) : 0;
+    const flip = grill ? pulse(p, 0.571, 0.14) : 0;
     const lift = ease(p, 0.709, 0.961);
-    const x = lerp(0.676, 0, slide),
+    const pastry = oven && /bread|pizza|pie/.test(act.recipeId);
+    const x = lerp(pastry ? 0.033 : 0.676, 0, slide),
       z = lerp(0.772, soup ? 1.106 : oven ? 1.013 : 1.093, slide);
-    const y = lerp(1.056, soup ? 1.381 : oven ? 0.981 : 1.027, slide) + 0.225 * sin(slide * PI) + 0.37 * flip;
+    const y = lerp(1.056, soup ? 1.381 : oven ? 0.981 : sandwich ? 1.105 : 1.027, slide) + 0.225 * sin(slide * PI) + 0.37 * flip;
     const angle = PI * 2 * ease(p, 0.39, 0.717);
-    const turn = soup || oven ? 0 : PI * ease(p, 0.441, 0.697);
-    if (p < 0.337) {
+    const turn = grill ? PI * ease(p, 0.441, 0.697) : 0;
+    hw.feed(p, 0.148, sandwich ? 0.684 : 0.447, pastry ? 0.612 : 0.42, 1.082, 0.963, x, y + 0.037, z, 0.235);
+    if (pastry && p < 0.337) {
+      const roll = sin(12 * PI * p);
+      display(this.kit.roller, x, 1.073, 0.776 + 0.099 * roll, 1, roll);
+      this.right(null, x + 0.392, 1.073, this.kit.roller.position.z);
+    } else if (p < 0.337 && !grill) {
       this.right('chopper', 0.596, 1.423 - 0.244 * chop, 0.434, 0.026 + 0.101 * chop, 0.102);
       for (const at of [0.122, 0.253]) this.burst((p - at) / 0.1, 0.681, 1.05, 0.773, apple, 4);
+    } else if (sandwich) {
+      this.right(null, 0.159, 1.302 - 0.122 * pulse(p, 0.656, 0.109), 0.789);
     } else if (soup) {
       this.right(
         'spoon',
@@ -271,18 +284,21 @@ export class Trades {
       );
     }
     display(hw.material, x, y, z, 0.518 * (1 - ease(cook, 0.39, 1)), 1.28, 0.48, turn);
+    if (pastry && hw.material) {
+      const knead = ease(p, 0, 0.133);
+      hw.material.scale.multiplyScalar(1 - knead);
+      hw.material.visible = knead < 1;
+      display(this.kit.dough, x, y - 0.103, z, knead * (1 - cook));
+    }
     const cooked = 0.642 * ease(cook, 0, 0.65) * this.scale;
     this.present(hw, lift, x, y + 0.04, z, cooked, 0, 0.63);
+    if (this.kit.roller.visible) this.left(null, x - 0.392, 1.073, this.kit.roller.position.z);
     if (flip > 0) hw.product.rotation.z = turn;
-    if (!hw.product.visible) this.hero.workpiece = hw.material?.visible ? hw.material : null;
-    this.mist(
-      t,
-      0,
-      soup ? 1.43 : 1.12,
-      z,
-      hw.finish?.burnt ? 0x704d4c : steam,
-      ease(p, 0.357, 0.531) * (1 - lift),
-    );
+    if (!hw.product.visible) this.hero.workpiece = hw.material?.visible ? hw.material : this.kit.dough.visible ? this.kit.dough : null;
+    if (hw.charred) {
+      const food = hw.product.position;
+      this.mist(t, food.x, food.y + 0.103, food.z, 0x544347, this.scale);
+    } else if (!sandwich) this.mist(t, 0, soup ? 1.43 : 1.12, z, steam, ease(p, 0.357, 0.531) * (1 - lift));
   }
 
   crafting(hw, p, t) {
@@ -309,32 +325,35 @@ export class Trades {
     );
     if (!clay) hw.product.scale.y *= 0.42 + lift * 0.58;
     if (!hw.product.visible) this.hero.workpiece = hw.material?.visible ? hw.material : null;
+    if (!jewel) hw.feed(p, 0.128, 0.47, -0.44, 1.129, 1.091, x, y, z);
     if (clay) {
       const smooth = 0.078 * sin(5 * PI * p);
       this.right(null, 0.26 + smooth, 1.228 + 0.19 * sin(PI * p), 0.758);
       this.mist(t, 0, 1.176, 0.966, 0xffb38d, 0.273 * (1 - lift));
     } else if (jewel) {
-      const hand = this.right('tongs', 0.366, 1.538 - 0.221 * tap, 0.536, 0.41, -0.688);
-      if (p < 0.471) this.fleck(hand.x - 0.302, hand.y - 0.177, hand.z + 0.329, 0x8cecff, 0.137);
-      this.burst((p - 0.48) / 0.189, x, y, z, ice);
+      const stone = hw.extras.at(-1) || hw.material;
+      const tint = stone.userData.tone;
+      this.right('tongs', 0.366, 1.538 - 0.221 * tap, 0.536, 0.41, -0.688);
+      const tip = this.tipOf('tongs', 0.468);
+      hw.feed(p, 0.349, 0.511, tip.x, tip.y, tip.z, x, y, z, 0.219);
+      this.burst((p - 0.48) / 0.189, x, y, z, tint);
       this.burst((p - 0.68) / 0.24, x, y, z, honey);
+    } else if (!sew && p < 0.354) {
+      const cut = ease(p, 0.027, 0.244);
+      const peel = ease(p, 0.161, 0.334);
+      if (p <= 0.25) this.right('skiver', 0.331 - cut * 0.443, 1.269, 0.542, 0.483, -0.095);
+      this.kit.offcut.material.color.copy(hw.material.userData.tone);
+      display(this.kit.offcut, x - 0.136 * peel, y + 0.035 * sin(PI * peel), 0.823 - peel * 0.141, cut);
+      this.burst((p - 0.238) / 0.144, x, y, z, 0xe2924b, 5);
+      if (p > 0.25) this.right('awl', 0.21, 1.563 - tap * 0.18, 0.652, 0.756, -0.173);
     } else {
-      const u = ease(p, 0.187, 0.752);
+      const u = ease(p, sew ? 0.187 : 0.354, 0.752);
       const stitch = lerp(0.191, -0.12, u);
-      const hand = this.right(
-        sew ? 'needle' : 'awl',
-        stitch + 0.128,
-        1.573 - (sew ? 0.315 : 0.193) * tap,
-        0.658,
-        sew ? 1.004 : 0.773,
-        -0.253,
-      );
-      if (sew) {
-        this.line(0xffdb91, 0.013 * (1 - lift), hand.x, hand.y, hand.z, stitch, 1.158, 0.797);
-        for (let i = 0; i < 8 * u; i++) this.fleck(0.191 - 0.044 * i, 1.155, 0.79, 0xffdb91, 0.029, 0.056);
-      } else {
-        for (const at of [0.28, 0.48, 0.68]) this.burst((p - at) / 0.156, stitch, 1.097, 0.846, 0xe2924b, 5);
-      }
+      const hand = this.right('needle', stitch + 0.128, 1.573 - 0.315 * tap, 0.658, 1.004, -0.253);
+      const thread = sew ? 0xffdb91 : 0xffeda4;
+      this.line(thread, 0.013 * (1 - lift), hand.x, hand.y, hand.z, stitch, 1.158, 0.797);
+      if (lift < 0.35)
+        for (let i = 0; i < 8 * u; i++) this.fleck(0.191 - 0.044 * i, 1.155, 0.79, thread, 0.029, 0.056);
     }
   }
 
@@ -342,35 +361,46 @@ export class Trades {
     const cast = act.recipeId?.endsWith('_bar');
     const heat = ease(p, 0.02, 0.209),
       pour = ease(p, 0.089, 0.198) * (1 - ease(p, 0.277, 0.355));
-    const strike = taps(p, 0.38, 0.669),
+    const strike = max(taps(p, 0.38, 0.669), pulse(p, 0.518, 0.055)),
       quench = pulse(p, 0.81, 0.123);
-    const shape = ease(p, 0.227, 0.524),
+    const shape = cast ? ease(p, 0.227, 0.474) : ease(p, 0.341, 0.669),
       cool = ease(p, 0.747, 0.878),
       lift = ease(p, 0.829, 0.979);
-    const metal = 0.044 + quench * 0.738,
-      height = 1.021 - 0.316 * quench;
-    // The heated stock or ore enters the crucible before flowing down into the mould.
-    display(
-      hw.material,
-      lerp(-0.281, -0.63, heat),
-      1.362 + 0.225 * sin(PI * heat),
-      lerp(0.528, 1.018, heat),
-      0.458 * (1 - heat),
-    );
-    this.crucible.rotation.z = -1.201 * pour;
-    const spout = this.crucible.localToWorld(this.wrist.set(0.179, 0.169, 0));
-    this.hero.root.worldToLocal(spout);
-    this.line(0xffac3e, 0.046 * pour, spout.x, spout.y, spout.z, -0.224, 0.959, 0.978);
-    for (let i = 0; i < 6; i++) {
-      if (p > 0.186 + i * 0.012 && p < 0.433)
-        this.fleck(-0.382 + i * 0.056, 0.971, 0.981, 0xffaf31, 0.126, 0.045);
-    }
-    if (p < 0.31) {
-      this.right(null, 0.187, 1.177, 0.57);
-    } else if (p < 0.748) {
-      this.right('mallet', 0.338, 1.606 - 0.319 * strike, 0.446, -0.451 + 0.821 * strike, -0.56);
+    const release = ease(p, 0.498, 0.661);
+    const metal = 0.044 + quench * 0.738 - (cast ? 0.28 * (1 - release) : 0),
+      height = 1.021 - 0.316 * quench + (cast ? 0.153 * sin(PI * release) : 0);
+    if (cast) {
+      // Cast ore in a mould and lift out the solid bar.
+      display(hw.material, lerp(-0.281, -0.63, heat), 1.362 + 0.225 * sin(PI * heat),
+        lerp(0.528, 1.018, heat), 0.458 * (1 - heat));
+      hw.feed(p, 0.021, 0.202, 0.15, 1.212, 0.596, -0.63, 1.359, 1.018);
+      this.crucible.rotation.z = -1.201 * pour;
+      const spout = this.crucible.localToWorld(this.wrist.set(0.179, 0.169, 0));
+      this.hero.root.worldToLocal(spout);
+      this.line(0xffac3e, 0.046 * pour, spout.x, spout.y, spout.z, -0.224, 0.959, 0.978);
+      for (let i = 0; i < 6; i++) {
+        if (p > 0.186 + i * 0.012 && p < 0.433)
+          this.fleck(-0.382 + i * 0.056, 0.971, 0.981, 0xffaf31, 0.126, 0.045);
+      }
+      if (p < 0.393) this.right(null, 0.187, 1.177, 0.57);
+      else this.right('tongs', 0.177 + 0.149 * release, height + 0.198, 0.604, 0.389, -0.843 + 0.253 * release);
     } else {
-      this.right('tongs', 0.49 + 0.119 * quench, 1.011 - 0.174 * quench, 0.48, 0.396, 0.42);
+      // Gear starts as a hot billet. Move it onto the anvil and shape it in three blows.
+      const draw = ease(p, 0.112, 0.342);
+      display(hw.material, lerp(-0.589, 0.045, draw), lerp(1.442, 1.026, draw) + 0.155 * sin(PI * draw),
+        0.986, 0.521 * (1 - shape), 0, 0.311);
+      hw.feed(p, 0.178, 0.404, 0.284, 1.142, 0.835, 0.05, 1.043, 0.959);
+      if (p < 0.303) this.right('tongs', -0.122 + 0.426 * draw, 1.41 - 0.198 * draw, 0.62, 0.09, -0.81);
+      else this.right('mallet', 0.338, 1.606 - 0.319 * strike, 0.446, -0.451 + 0.821 * strike, -0.56);
+      for (const at of [0.38, 0.518, 0.669]) this.burst((p - at) / 0.137, 0.069, 0.977, 0.965, honey);
+      if (hw.material.visible) {
+        const point = hw.material.position;
+        for (let i = -2; i <= 2; i++) this.fleck(point.x + i * 0.074, point.y, point.z, honey, 0.139 * (1 - shape));
+      }
+    }
+    if (p >= 0.718) {
+      this.kit.mallet.visible = false;
+      this.right('tongs', 0.39 + 0.219 * quench, 1.011 - 0.174 * quench, 0.48, 0.396, -0.52 + 0.94 * quench);
     }
     this.present(
       hw,
@@ -391,17 +421,22 @@ export class Trades {
       for (let i = 0; i < 5; i++)
         this.fleck(metal + (i - 2) * 0.074, height + 0.049, 0.964, 0xff982f, glow, 0.099);
     }
-    for (const at of [0.38, 0.669]) this.burst((p - at) / 0.18, 0.069, 0.977, 0.965, honey);
     this.mist(t, 0.862, 0.682, 0.735, steam, pulse(p, 0.86, 0.141));
   }
 
   herblore(hw, p, t) {
+    // Straighten before measuring so the brim stays behind the vial.
+    const stand = ease(p, 0.465, 0.681);
+    this.hero.torsoGroup.rotation.x *= 1 - stand;
+    this.hero.headGroup.rotation.x = lerp(this.hero.headGroup.rotation.x, -0.105, stand);
     const grind = 2 * PI * ease(p, 0, 0.269) * 2;
     const add = ease(p, 0.224, 0.421),
       pour = ease(p, 0.351, 0.43) * (1 - ease(p, 0.467, 0.541));
     const stir = 2 * PI * ease(p, 0.461, 0.767) * 1.3;
-    const fill = ease(p, 0.666, 0.791),
-      lift = ease(p, 0.751, 0.954);
+    const scoop = ease(p, 0.649, 0.731),
+      fill = ease(p, 0.719, 0.833),
+      seal = ease(p, 0.836, 0.899),
+      lift = ease(p, 0.872, 0.971);
     if (p < 0.299) {
       this.right(
         'pestle',
@@ -413,14 +448,15 @@ export class Trades {
       );
     } else if (p < 0.48) {
       this.right('spoon', 0.537 - 0.236 * add, 1.354 + 0.317 * add, 0.434, 0.204, -0.586, 0.641);
-    } else {
+    } else if (p < 0.838) {
       this.right(
         'spoon',
-        0.248 + 0.174 * cos(stir),
-        1.527 + 0.113 * lift,
-        0.651 + 0.11 * sin(stir),
-        0.79,
-        -0.494,
+        lerp(0.248 + 0.174 * cos(stir), 0.287, scoop),
+        lerp(1.527, 1.722, scoop),
+        lerp(0.651 + 0.11 * sin(stir), 0.407, scoop),
+        lerp(0.79, -0.329, scoop),
+        lerp(-0.494, -0.801, scoop),
+        0.44 * fill,
       );
     }
     display(
@@ -432,26 +468,36 @@ export class Trades {
       0,
       0.622,
     );
+    hw.feed(p, 0.267, 0.493, -0.252, 1.56, 0.784, 0.062, 1.221, 1.184, 0.321);
     this.line(0xb8ec6c, 0.036 * pour, 0.133, 1.598, 1.083, 0.062, 1.198, 1.184);
     for (let i = 0; i < 6; i++) {
       const age = (p - 0.335 - i * 0.016) / 0.14;
       if (age >= 0 && age < 1)
         this.fleck(0.234 - 0.206 * age, 1.72 - 0.514 * age, 1.084 + 0.156 * sin(age * PI), apple, 0.076);
     }
-    this.tint.setHSL(this.brewHue, 0.714, 0.58);
-    this.brew.material.color.setHex(0x40df99).lerp(this.tint, ease(p, 0.397, 0.605));
+    this.brew.material.color.setHex(0x40df99).lerp(hw.product.userData.tone, ease(p, 0.397, 0.605));
     const tint = this.brew.material.color.getHex();
     this.mist(t, 0, 1.228, 1.224, tint, 0.311 + 0.736 * pulse(p, 0.627, 0.279));
-    this.present(hw, lift, 0.143, 1.279, 0.938, 0.586 * fill * this.scale, -1.186);
-    if (p > 0.699) {
-      const hand = this.right(null, 0.247, 1.344, 0.624);
-      hw.product.position.lerp(hand, lift);
-      hw.product.position.y += 0.132 * lift;
-      hw.product.position.z += 0.12 * lift;
-      this.kit.spoon.visible = false;
+    const hand = this.left(null, -0.221, 1.245 + 0.119 * lift, 0.654, -0.237);
+    const x = hand.x + 0.073, y = hand.y + 0.159, z = hand.z + 0.225;
+    const vial = ease(p, 0.538, 0.638) * (1 - ease(p, 0.889, 0.916));
+    display(this.kit.vial, x, y, z, vial);
+    display(this.kit.glass, x, y, z, vial);
+    display(this.kit.draught, x, y - 0.127, z, vial);
+    this.kit.draught.scale.y *= fill;
+    this.kit.draught.visible = vial > 0.01 && fill > 0.001;
+    this.kit.draught.material.color.copy(this.brew.material.color).lerp(this.tint.setHex(0xb1edff), 0.16);
+    if (p > 0.69 && p < 0.838) {
+      const tip = this.tipOf('spoon', 0.629);
+      this.line(tint, 0.034 * sin(PI * fill), tip.x, tip.y, tip.z, x, y + 0.167, z);
+      this.fleck(tip.x, tip.y + 0.041, tip.z, tint, 0.139 * (1 - fill));
+    } else if (p >= 0.838) {
+      const cap = y + 0.189 + 0.207 * (1 - seal);
+      this.right(null, x + 0.106 + 0.312 * lift, cap + 0.029, z - 0.117);
+      display(this.kit.cork, x, cap, z, vial);
     }
-    if (lift < 0.05) this.left(null, -0.241, 1.36, 0.616, -0.33);
-    if (!hw.product.visible) this.hero.workpiece = hw.material?.visible ? hw.material : null;
+    display(hw.product, x, y, z, 0.586 * ease(p, 0.88, 0.919) * this.scale, 0, 0.172);
+    this.hero.workpiece = hw.product.visible ? hw.product : this.kit.vial.visible ? this.kit.vial : hw.material.visible ? hw.material : null;
   }
 
   firemaking(hw, p, t, act) {
@@ -468,22 +514,23 @@ export class Trades {
     display(
       log,
       0.58 - 0.691 * stack,
-      0.713 - 0.212 * stack + 0.32 * sin(PI * stack),
+      0.713 - 0.092 * split - 0.069 * stack + 0.32 * sin(PI * stack),
       0.53 + 0.619 * stack,
-      0.549 * (1 - ease(p, 0.465, 0.591)),
+      0.549 * (1 - 0.55 * split) * (1 - ease(p, 0.465, 0.591)),
       0.21 * (1 - split),
       0.11,
       1.39 * (1 - split),
     );
-    display(
-      this.kit.kindling,
-      0.58 - 0.642 * stack,
-      0.552 - 0.069 * stack + 0.341 * sin(stack * PI),
-      0.512 + 0.682 * stack,
-      split,
-      0.012,
-      0.55 * stack,
-    );
+    const { kindling, splinter } = this.kit;
+    const spread = 0.094 * split + 0.063 * sin(split * PI);
+    const x = 0.58 - 0.642 * stack, y = 0.552 - 0.069 * stack + 0.341 * sin(stack * PI);
+    const z = 0.512 + 0.682 * stack;
+    display(kindling, x, y, z - spread, split, 0.012, 0.55 * stack);
+    display(splinter, x, y + 0.12 * stack, z + spread, split, 0.039, -0.86 * stack);
+    kindling.material.color.copy(log.userData.tone);
+    splinter.material.color.copy(log.userData.tone).lerp(this.tint.setHex(0xffd899), 0.36);
+    kindling.scale.x *= 1.73 * log.userData.unit;
+    splinter.scale.z *= 0.44 + log.userData.unit;
     this.flame.scale.multiplyScalar(0.191 + 0.41 * ease(p, contact, 0.733) + 0.19 * blow + 0.45 * tend);
     this.burst((p - 0.218) / 0.179, 0.579, 0.643, 0.509, 0xd69b68, 9);
     if (p < 0.292) {

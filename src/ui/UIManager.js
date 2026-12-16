@@ -417,7 +417,10 @@ export class UIManager {
     });
   }
 
-  setView(viewId, flyCamera = true) {
+  setView(viewId, flyCamera) {
+    // Keep the current shot while browsing recipes in follow mode. The new job
+    // will take the camera there once, with the player. Map clicks can still fly.
+    flyCamera ??= !this.sceneCtrl.following || !SKILLS_META[viewId] || viewId === 'township';
     if (this.currentView !== viewId) {
       this.sound.play('open');
       this.sceneCtrl.chat?.visit(viewId);

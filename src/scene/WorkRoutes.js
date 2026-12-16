@@ -1,3 +1,4 @@
+import { onStreet } from './IslandStreets.js';
 import { lamps } from './GardenPaths.js';
 import { meadowTrees } from './Meadow.js';
 import { yards } from './StationGrowth.js';
@@ -13,7 +14,8 @@ const xAt = (i) => ((i % size) - half) / 2;
 const zAt = (i) => (Math.floor(i / size) - half) / 2;
 const maps = new WeakMap();
 const prev = new Int16Array(count),
-  queue = new Int16Array(count);
+  cost = new Uint32Array(count);
+let terrain;
 const steps = [1, -1, size, -size, size + 1, size - 1, 1 - size, -size - 1];
 
 function obstacles(world) {
@@ -98,6 +100,9 @@ function nearest(blocked, p) {
 function bends(blocked, from, to) {
   const start = nearest(blocked, from),
     end = nearest(blocked, to);
+  // Prefer the paved lane but allow short cuts across open ground to a
+  // tree, vein or the side of a workbench. Sample the street plan only once.
+  terrain ??= Uint8Array.from({ length: count }, (_, i) => (onStreet(xAt(i), zAt(i), -0.06) ? 1 : 2));
   // Test the exact approaches, since rounding a long diagonal to a nearby
   // cell can otherwise clip a corner of a cottage near the destination.
   function clear(a, b) {
@@ -108,25 +113,39 @@ function bends(blocked, from, to) {
     const dx = (q?.x ?? xAt(b)) - x,
       dz = (q?.z ?? zAt(b)) - z;
     const n = Math.ceil(8 * Math.max(Math.abs(dx), Math.abs(dz)));
-    for (let j = 1; j < n; j++) if (blocked[cell(x + (dx * j) / n, z + (dz * j) / n)]) return false;
-    return true;
+    let weight = 0;
+    for (let j = 1; j < n; j++) {
+      const k = cell(x + (dx * j) / n, z + (dz * j) / n);
+      if (blocked[k]) return false;
+      weight += terrain[k];
+    }
+    return (Math.hypot(dx, dz) * 10 * weight) / Math.max(1, n - 1) <= (cost[a] - cost[b]) * 1.08 + 6;
   }
-  if (clear(end, start)) return [];
+  if (start === end) return [];
   prev.fill(-1);
+  cost.fill(0xffffffff);
   prev[start] = start;
-  queue[0] = start;
-  let tail = 1;
-  for (let head = 0; head < tail && prev[end] < 0; head++) {
-    const p = queue[head];
-    for (const step of steps) {
-      const q = p + step;
-      if (blocked[q] || prev[q] !== -1) continue;
-      if (Math.abs(step) > 1 && Math.abs(step) !== size) {
-        const row = Math.sign(step) * size;
-        if (blocked[p + row] || blocked[q - row]) continue;
+  cost[start] = 0;
+  // Dijkstra with integer distance buckets (5 per half step, 7 diagonal).
+  const queue = [[start]];
+  for (let d = 0; d < queue.length && d < cost[end]; d++) {
+    if (!queue[d]) continue;
+    for (const p of queue[d]) {
+      if (cost[p] !== d) continue;
+      for (const step of steps) {
+        const q = p + step;
+        if (blocked[q]) continue;
+        const diagonal = Math.abs(step) > 1 && Math.abs(step) !== size;
+        if (diagonal) {
+          const row = Math.sign(step) * size;
+          if (blocked[p + row] || blocked[q - row]) continue;
+        }
+        const distance = d + (diagonal ? 7 : 5) * terrain[q];
+        if (distance >= cost[q]) continue;
+        cost[q] = distance;
+        prev[q] = p;
+        (queue[distance] ??= []).push(q);
       }
-      prev[q] = p;
-      queue[tail++] = q;
     }
   }
   if (prev[end] < 0) return [];

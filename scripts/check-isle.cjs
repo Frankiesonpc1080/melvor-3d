@@ -22,6 +22,7 @@ const { chromium } = require('playwright-core');
     const result = await page.evaluate(async () => {
       const { TREES, MINING_ORES, FARMING_CROPS } = await import('./src/data/gameData.js');
       const { impacts } = await import('./src/scene/SkillMotion.js');
+      const { Triangle } = await import('three');
       const { world, hero } = sc;
       const check = (value, message) => {
         if (!value) throw Error(message);
@@ -36,6 +37,42 @@ const { chromium } = require('playwright-core');
       for (const name of ['observatory', 'sloop']) check(sc.scene.getObjectByName(name), name);
       const miss = [],
         outside = [];
+      const tool = hero.handItemGroup,
+        v = hero.targetPos.clone();
+      function checkSwing() {
+        // Both the face and workwear (brim, crown and lamp) are baked in head space.
+        const head = [],
+          nearest = v.clone();
+        for (const mesh of hero.headGroup.children) {
+          if (!mesh.isMesh) continue;
+          const vertices = mesh.geometry.attributes.position;
+          for (let j = 0; j < vertices.count; j += 3)
+            head.push(new Triangle().setFromAttributeAndIndices(vertices, j, j + 1, j + 2));
+        }
+        check(
+          head.some((f) => f.a.z > 0.52 && f.a.y > 0.45),
+          'missing lamp',
+        );
+        for (let i = 0; i <= 100; i++) {
+          hero.skillPhase = i / 100;
+          hero.update(i / 40, 0.025);
+          for (const wrist of [hero.leftWrist, hero.rightWrist]) {
+            tool.worldToLocal(wrist.getWorldPosition(v));
+            const grip = wrist === hero.leftWrist ? v.z > 0.2 && v.z < 0.31 : Math.abs(v.z + 0.08) < 0.01;
+            check(grip && Math.hypot(v.x, v.y) < 0.01, wrist.name + ' lost grip at ' + i);
+          }
+          // Sweep the shaft and tapered steel against the actual helmet.
+          function clear(y, z, radius) {
+            hero.headGroup.worldToLocal(tool.localToWorld(v.set(0, y, z)));
+            for (const face of head)
+              if (face.closestPointToPoint(v, nearest).distanceTo(v) < radius + 0.01)
+                throw Error('mining head clearance at ' + i + '%');
+          }
+          for (let j = -6; j <= 25; j++) clear(0, 0.04 * j, 0.056);
+          for (let j = -10; j <= 10; j++)
+            clear(0.049 * j, 0.92 - 0.0015 * j * j, 0.021 * Math.min(4, 10 - Math.abs(j)));
+        }
+      }
       const { width, height } = sc.canvas.getBoundingClientRect();
       for (const [type, data, map] of [
         ['woodcutting', TREES, world.treeMeshes],
@@ -75,16 +112,26 @@ const { chromium } = require('playwright-core');
           hero.skillPhase = impacts[type][0];
           hero.update(0, 0.1);
           hero.handItemGroup.updateWorldMatrix(true, true);
-          const v = group.position.clone();
           let contact = false;
-          hero.handItemGroup.traverse((mesh) => {
-            if (!mesh.isMesh) return;
-            const vertices = mesh.geometry.attributes.position;
-            for (let i = 0; i < vertices.count && !contact; i++) {
-              v.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).sub(group.position);
-              contact = v.y > 0.3 && v.y < 0.96 && Math.hypot(v.x, v.z) < (mine ? 0.65 : 0.21);
-            }
-          });
+          if (mine) {
+            // Use the lower cone apex rather than any part of the tool.
+            const vertices = tool.children[0].geometry.attributes.position;
+            let tip = 0;
+            for (let j = 1; j < vertices.count; j++) if (vertices.getY(j) < vertices.getY(tip)) tip = j;
+            v.fromBufferAttribute(vertices, tip);
+            check(Math.hypot(v.x, v.y + 0.49, v.z - 0.77) < 0.005, id + ' pick tip');
+            tool.localToWorld(v).sub(group.position);
+            contact = v.y > 0.3 && v.y < 0.96 && Math.hypot(v.x, v.z) < 0.65;
+            if (id === data[0].id) checkSwing();
+          } else
+            tool.traverse((mesh) => {
+              if (!mesh.isMesh) return;
+              const vertices = mesh.geometry.attributes.position;
+              for (let i = 0; i < vertices.count && !contact; i++) {
+                v.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).sub(group.position);
+                contact = v.y > 0.3 && v.y < 0.96 && Math.hypot(v.x, v.z) < 0.21;
+              }
+            });
           check(contact, id + ' tool misses at impact');
           check(sc.hero.lookTarget.distanceTo(group.position) < 0.01, id + ' target');
         }
