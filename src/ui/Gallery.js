@@ -68,10 +68,23 @@ export function openGallery() {
     mount.add(model);
     mount.scale.setScalar(1);
     mount.position.set(0, 0, 0);
+    // Refresh the parent transform before measuring the next preview.
+    mount.updateMatrixWorld(true);
     const box = new T.Box3().setFromObject(model, true);
-    const scale = 1.68 / Math.max(...box.getSize(new T.Vector3()).toArray());
+    const center = box.getCenter(new T.Vector3());
+    const vertex = new T.Vector3();
+    let radius = 0;
+    model.traverse(part => {
+      if (!part.isMesh) return;
+      const pos = part.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        vertex.fromBufferAttribute(pos, i).applyMatrix4(part.matrixWorld);
+        radius = Math.max(radius, vertex.distanceTo(center));
+      }
+    });
+    const scale = .83 / radius;
     mount.scale.setScalar(scale);
-    mount.position.copy(box.getCenter(new T.Vector3())).multiplyScalar(-scale);
+    mount.position.copy(center).multiplyScalar(-scale);
     camera.position.set(-1.04, 0.94, 2.85);
     controls.update();
     $('strong').textContent = entry.name;
