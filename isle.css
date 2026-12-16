@@ -1231,3 +1231,18 @@ body.osrs-chat-collapsed .toast-container {
   #panel-body .btn-sm { font-size:13px; min-height:36px; }
   .osrs-tab { font-size:12px; min-height:34px; }
 }
+
+/* Keep chat channels clear of the mobile drawer and its reopen handle. */
+@media (max-width:699px) {
+  body:not(.panel-collapsed) #osrs-chat { visibility:hidden; }
+}
+@media (max-width:639px) and (min-height:530px) {
+  body.panel-collapsed #osrs-chat { bottom:44px; }
+}
+@media (min-width:700px) and (max-width:920px) {
+  body:not(.panel-collapsed) #osrs-chat { right:calc(var(--panel-w) + 18px); }
+}
+@media (max-height:420px) and (max-width:920px) {
+  .osrs-chat-body { height:90px; }
+  body.panel-collapsed #osrs-chat { right:42px; }
+}

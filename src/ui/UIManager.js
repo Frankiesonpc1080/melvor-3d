@@ -145,7 +145,22 @@ export class UIManager {
     document.getElementById('menu-shade').onclick = () => toggleMenu(false);
     narrow.addEventListener('change', () => toggleMenu(false));
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') toggleMenu(false);
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (this.modalOverlayEl.classList.contains('hidden')) {
+        if (e.key === 'Escape') toggleMenu(false);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (!['trade','trade-invite'].includes(this.activeModalKind)) this.closeModal();
+      } else if (e.key === 'Tab') {
+        const controls = [...this.modalCardEl.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]')]
+          .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if (!controls.includes(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+      }
     });
     if (narrow.matches) {
       document.body.classList.add('panel-collapsed');

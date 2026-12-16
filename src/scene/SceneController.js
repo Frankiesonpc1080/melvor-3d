@@ -182,7 +182,7 @@ export class SceneController {
         e.metaKey ||
         e.target.isContentEditable ||
         e.target.closest?.('input,textarea,select') ||
-        document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')
+        document.querySelector('dialog[open],#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)')
       )
         return;
       e.preventDefault();
@@ -444,7 +444,7 @@ export class SceneController {
 
   walk(dt) {
     const keys = this.keys;
-    if (keys.size && document.querySelector('#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)'))
+    if (keys.size && document.querySelector('dialog[open],#auth-overlay:not(.hidden),#modal-overlay:not(.hidden)'))
       keys.clear();
     const f = keys.has('KeyW') - keys.has('KeyS'),
       r = keys.has('KeyD') - keys.has('KeyA');

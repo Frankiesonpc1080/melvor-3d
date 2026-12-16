@@ -39,6 +39,11 @@ const assert = require('node:assert/strict');
     await p.click('#btn-auth-register');
     await p.waitForSelector('#auth-overlay', { state: 'hidden' });
     assert.equal(await p.evaluate(() => game.state.difficulty), 'easy');
+    await p.click('[data-nav="quests"]');
+    await p.keyboard.press('Tab');
+    assert.ok(await p.evaluate(()=>document.querySelector('#modal-card').contains(document.activeElement)));
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#modal-overlay',{state:'hidden'});
     await p.click('#btn-settings');
     await p.click('.save-tools summary');
     assert.equal(await p.locator('#save-json-area').isVisible(), true);
@@ -94,6 +99,19 @@ const assert = require('node:assert/strict');
         return bad;
       }, views);
       if (failures.length) errors.push([width, failures]);
+    }
+    for (const [width,height] of [[320,568],[390,844],[740,360],[844,390]]) {
+      await p.setViewportSize({width,height});
+      if (await p.evaluate(()=>document.body.classList.contains('panel-collapsed')))
+        await p.click('#panel-collapse-btn');
+      if (width < 700) assert.equal(await p.isVisible('#osrs-chat'),false);
+      else await p.click('[data-osrs-tab="public"]');
+      await p.click('#panel-collapse-btn');
+      for (const channel of ['all','trade','public']) {
+        const tab=p.locator('[data-osrs-tab="'+channel+'"]');
+        await tab.click({timeout:3000});
+        assert.equal(await tab.getAttribute('aria-selected'),'true');
+      }
     }
     assert.deepEqual(errors, []);
     console.log({ boot: true, login: true, views: views.length, layouts: 5, search: true });
