@@ -1,0 +1,1588 @@
+import {
+  AGILITY_OBSTACLES,
+  ASTROLOGY_CONSTELLATIONS,
+  COMBAT_AREAS,
+  COOKING_RECIPES,
+  CRAFTING_RECIPES,
+  DUNGEONS,
+  FARMING_CROPS,
+  FIREMAKING_LOGS,
+  FISH_LIST,
+  FLETCHING_RECIPES,
+  HERBLORE_POTIONS,
+  ITEMS,
+  MINING_ORES,
+  MONSTERS,
+  PRAYERS,
+  RUNECRAFTING_RECIPES,
+  SHOP_UPGRADES,
+  SKILLS_META,
+  SLAYER_AREAS,
+  SMITHING_RECIPES,
+  SPELLS,
+  SUMMONING_FAMILIARS,
+  THIEVING_NPCS,
+  TOWNSHIP_BUILDINGS,
+  TREES,
+} from '../data/gameData.js';
+import { itemIconHtml, svgIcon } from './IconRenderer.js';
+
+export class UIManager {
+  constructor(game, sceneCtrl, sound, mp = null) {
+    this.game = game;
+    this.sceneCtrl = sceneCtrl;
+    this.sound = sound;
+    this.mp = mp;
+
+    this.currentView = 'overview';
+    this.combatTab = 'areas'; // areas | slayer | dungeons | spells | prayers
+    this.selectedAreaId = COMBAT_AREAS[0]?.id || 'farmlands';
+    this.selectedSlayerAreaId = SLAYER_AREAS[0]?.id || 'penumbra';
+    this.shopSubTab = 'tools';
+    this.bankFilter = 'all';
+    this.panelSearch = '';
+    this.agilitySlotIdx = 0;
+
+    this.navEl = document.getElementById('skill-nav');
+    this.panelHeaderEl = document.getElementById('panel-header');
+    this.panelBodyEl = document.getElementById('panel-body');
+    this.gpEl = document.getElementById('sidebar-gp');
+    this.totalLvlEl = document.getElementById('sidebar-total-lvl');
+    this.scEl = document.getElementById('sidebar-sc');
+    this.ppEl = document.getElementById('sidebar-pp');
+
+    this.pillIconEl = document.getElementById('pill-icon');
+    this.pillTitleEl = document.getElementById('pill-title');
+    this.pillSubEl = document.getElementById('pill-subtitle');
+    this.pillBarEl = document.getElementById('pill-bar-fill');
+    this.pillMetaEl = document.getElementById('pill-meta');
+    this.pillStopBtn = document.getElementById('pill-stop-btn');
+
+    this.toastEl = document.getElementById('toast-container');
+    this.modalOverlayEl = document.getElementById('modal-overlay');
+    this.modalCardEl = document.getElementById('modal-card');
+
+    this.injectChromeIcons();
+    this.bindStaticEvents();
+    this.renderAll();
+  }
+
+  injectChromeIcons() {
+    document.getElementById('brand-emblem').innerHTML = svgIcon('sword', '#fffbeb', 18);
+    document.getElementById('ico-gp').innerHTML = svgIcon('coin', '#fbbf24', 14);
+    document.getElementById('ico-ttl').innerHTML = svgIcon('star', '#38bdf8', 14);
+    document.getElementById('ico-sc').innerHTML = svgIcon('slayerCoin', '#22c55e', 14);
+    document.getElementById('ico-pp').innerHTML = svgIcon('prayer', '#fde047', 14);
+    document.getElementById('btn-sound').innerHTML = svgIcon('soundOn', '#f1f5f9', 16);
+    document.getElementById('btn-camera-reset').innerHTML = svgIcon('camera', '#f1f5f9', 16);
+    document.getElementById('btn-save-now').innerHTML = svgIcon('save', '#f1f5f9', 16);
+    document.getElementById('btn-settings').innerHTML = svgIcon('settings', '#f1f5f9', 16);
+  }
+
+  bindStaticEvents() {
+    this.pillStopBtn.addEventListener('click', () => this.game.stopActivity());
+
+    document.getElementById('panel-collapse-btn').addEventListener('click', (e) => {
+      const collapsed = document.body.classList.toggle('panel-collapsed');
+      e.currentTarget.textContent = collapsed ? '‹' : '›';
+      setTimeout(() => this.sceneCtrl.updateViewOffset(), 40);
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      const muted = this.sound.toggleMute();
+      e.currentTarget.innerHTML = svgIcon(muted ? 'soundOff' : 'soundOn', '#f1f5f9', 16);
+    });
+
+    document.getElementById('btn-camera-reset').addEventListener('click', () => {
+      this.sceneCtrl.flyToPreset(this.currentView);
+    });
+
+    document.getElementById('btn-save-now').addEventListener('click', () => {
+      this.game.save();
+      this.showToast('Game saved!', 'info');
+    });
+
+    document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
+    this.modalOverlayEl.addEventListener('click', (e) => {
+      if (e.target === this.modalOverlayEl) this.closeModal();
+    });
+
+    this.navEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-nav]');
+      if (!btn) return;
+      this.panelSearch = '';
+      this.setView(btn.dataset.nav);
+    });
+
+    this.panelBodyEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const d = btn.dataset;
+      switch (d.action) {
+        case 'goto': this.panelSearch = ''; this.setView(d.id); break;
+        case 'wc': this.game.startWoodcutting(d.id); break;
+        case 'mine': this.game.startMining(d.id); break;
+        case 'fish': this.game.startFishing(d.id); break;
+        case 'fm': this.game.startFiremaking(d.id); break;
+        case 'bonfire': this.game.lightBonfire(d.id); break;
+        case 'cook': this.game.startCooking(d.id); break;
+        case 'artisan': this.game.startArtisan(d.skill, d.id); break;
+        case 'thief': this.game.startThieving(d.id); break;
+        case 'astro': this.game.startAstrology(d.id); break;
+        case 'astro-mod': this.game.upgradeAstrologyMod(d.id, d.kind); break;
+        case 'plant': this.game.plantCrop(Number(d.slot), d.id); break;
+        case 'harvest': this.game.harvestPlot(Number(d.slot)); break;
+        case 'agi-slot': this.agilitySlotIdx = Number(d.slot); this.renderPanel(); break;
+        case 'agi-build': this.game.buildAgilityObstacle(this.agilitySlotIdx, d.id); break;
+        case 'agi-run': this.game.startAgilityCourse(); break;
+        case 'town-build': this.game.buildTownBuilding(d.id); break;
+        case 'town-tax': this.game.collectTownTaxes(); break;
+        case 'pool-up': this.game.spendMasteryPool(d.skill, d.id); break;
+        case 'combat-tab': this.combatTab = d.tab; this.panelSearch = ''; this.renderPanel(); break;
+        case 'select-area': this.selectedAreaId = d.id; this.renderPanel(); break;
+        case 'select-slayer': this.selectedSlayerAreaId = d.id; this.renderPanel(); break;
+        case 'fight': this.game.startCombat(d.id); break;
+        case 'dungeon': this.game.startDungeon(d.id); break;
+        case 'roll-slayer': this.game.rollSlayerTask(d.tier); break;
+        case 'toggle-autoslayer': this.game.state.autoSlayer = !this.game.state.autoSlayer; this.renderPanel(); break;
+        case 'toggle-prayer': this.game.togglePrayer(d.id); break;
+        case 'set-spell': this.game.setActiveSpell(d.id); break;
+        case 'stop': this.game.stopActivity(); break;
+        case 'style': this.game.setCombatStyle(d.id); break;
+        case 'eat': this.game.eatFood(d.id || undefined); break;
+        case 'equip': this.game.equipItem(d.id); break;
+        case 'unequip': this.game.unequipSlot(d.slot); break;
+        case 'bury': this.game.buryBones(d.id, Number(d.qty)); break;
+        case 'open-chest': this.game.openChest(d.id, Number(d.qty)); break;
+        case 'drink': this.game.drinkPotion(d.id); break;
+        case 'familiar': this.game.equipFamiliar(d.id); break;
+        case 'sell': this.game.sellItem(d.id, Number(d.qty)); break;
+        case 'bank-filter': this.bankFilter = d.tab; this.renderPanel(); break;
+        case 'shop-tab': this.shopSubTab = d.tab; this.renderPanel(); break;
+        case 'buy-upgrade': this.game.buyUpgrade(d.category, Number(d.tier)); break;
+        case 'buy-mat': this.game.buyMaterialPack(d.id); break;
+        case 'buy-slayer': this.game.buySlayerItem(d.id); break;
+        case 'buy-multitree': this.game.buyMultiTree(); break;
+        case 'buy-bank': this.game.buyBankSlots(); break;
+        case 'mp-set-name': {
+          const inp = document.getElementById('mp-name-input');
+          if (inp && this.mp) {
+            this.mp.setName(inp.value);
+            this.showToast(`Name updated to ${this.mp.name}!`, 'info');
+            this.renderPanel();
+          }
+          break;
+        }
+        case 'mp-join-room': {
+          const inp = document.getElementById('mp-room-input');
+          if (inp && this.mp) {
+            this.sceneCtrl.clearRemotePeers();
+            this.mp.setRoom(inp.value);
+            this.showToast(`Joined island room: ${this.mp.room}`, 'info');
+            this.renderPanel();
+          }
+          break;
+        }
+        case 'mp-copy-invite': {
+          if (!this.mp) break;
+          const url = this.mp.getInviteUrl();
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(url).then(
+              () => this.showToast('Invite link copied!', 'info'),
+              () => this.showToast(url, 'info')
+            );
+          } else {
+            this.showToast(url, 'info');
+          }
+          break;
+        }
+        case 'mp-locate': {
+          this.sceneCtrl.flyToPeer(d.id);
+          break;
+        }
+        case 'mp-send-chat': {
+          const inp = document.getElementById('mp-chat-input');
+          if (inp && this.mp && inp.value.trim()) {
+            this.mp.sendChat(inp.value);
+            inp.value = '';
+            this.updateMultiplayerLists();
+          }
+          break;
+        }
+      }
+    });
+
+    this.panelBodyEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (e.target.id === 'mp-chat-input' && this.mp && e.target.value.trim()) {
+        this.mp.sendChat(e.target.value);
+        e.target.value = '';
+        this.updateMultiplayerLists();
+      } else if (e.target.id === 'mp-name-input' && this.mp) {
+        this.mp.setName(e.target.value);
+        this.showToast(`Name updated to ${this.mp.name}!`, 'info');
+        this.renderPanel();
+      } else if (e.target.id === 'mp-room-input' && this.mp) {
+        this.sceneCtrl.clearRemotePeers();
+        this.mp.setRoom(e.target.value);
+        this.showToast(`Joined island room: ${this.mp.room}`, 'info');
+        this.renderPanel();
+      }
+    });
+
+    this.panelBodyEl.addEventListener('input', (e) => {
+      if (e.target.id === 'panel-search-input') {
+        this.panelSearch = e.target.value;
+        this.renderPanel();
+        const inp = document.getElementById('panel-search-input');
+        if (inp) {
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        }
+      }
+    });
+
+    this.panelBodyEl.addEventListener('change', (e) => {
+      if (e.target.id === 'combat-food-select') {
+        this.game.setSelectedFood(e.target.value);
+      }
+    });
+  }
+
+  setView(viewId, flyCamera = true) {
+    this.currentView = viewId;
+    if (document.body.classList.contains('panel-collapsed')) {
+      document.body.classList.remove('panel-collapsed');
+      document.getElementById('panel-collapse-btn').textContent = '›';
+      setTimeout(() => this.sceneCtrl.updateViewOffset(), 40);
+    }
+    if (flyCamera) this.sceneCtrl.flyToPreset(viewId);
+    this.renderAll();
+  }
+
+  renderAll() {
+    this.gpEl.textContent = this.game.state.gp.toLocaleString();
+    this.totalLvlEl.textContent = this.game.getTotalLevel();
+    this.scEl.textContent = this.game.state.slayerCoins.toLocaleString();
+    this.ppEl.textContent = this.game.state.prayerPoints.toLocaleString();
+    this.renderNav();
+    const typingInMp =
+      this.currentView === 'multiplayer' &&
+      document.activeElement &&
+      this.panelBodyEl.contains(document.activeElement) &&
+      document.activeElement.tagName === 'INPUT';
+    if (typingInMp) {
+      this.updateMultiplayerLists();
+    } else {
+      this.renderPanel();
+    }
+    this.updateLiveBars();
+  }
+
+  renderNav() {
+    const act = this.game.state.activeActivity;
+    const isActive = (id) => act && (id === 'combat' ? act.type === 'combat' : act.type === id);
+
+    const item = (id, iconKey, color, label, skillId = null, rightText = '') => {
+      const sel = this.currentView === id ? 'selected' : '';
+      const dot = isActive(id) ? '<span class="nav-active-dot"></span>' : '';
+      let lvlText = rightText;
+      let pct = 0;
+      if (skillId) {
+        const p = this.game.getSkillProgress(skillId);
+        lvlText = `Lv ${p.level}`;
+        pct = p.pct;
+      }
+      return `
+        <button class="nav-item ${sel}" data-nav="${id}">
+          <div class="nav-item-top">
+            <span class="nav-icon">${svgIcon(iconKey, color, 15)}</span>
+            <span class="nav-label">${label}</span>
+            ${dot}
+            <span class="nav-lvl">${lvlText}</span>
+          </div>
+          ${skillId ? `<div class="nav-xp-bar"><div class="nav-xp-fill" style="width:${pct.toFixed(1)}%"></div></div>` : ''}
+        </button>
+      `;
+    };
+
+    const cbLvl = this.game.getCombatStats().combatLevel;
+    const bankCount = `${this.game.getBankUsedSlots()}/${this.game.state.maxBankSlots}`;
+    const onlineCount = this.mp ? this.mp.getOnlineCount() : 1;
+
+    this.navEl.innerHTML = `
+      ${item('overview', 'island', '#22c55e', 'Island Overview')}
+      ${item('multiplayer', 'users', '#38bdf8', 'Multiplayer', null, `${onlineCount} On`)}
+      <div class="nav-section-label">Combat</div>
+      ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
+      ${item('equipment', 'shield', '#60a5fa', 'Equipment')}
+      ${item('prayer', 'prayer', '#fde047', 'Prayer', 'prayer')}
+      <div class="nav-section-label">Gathering</div>
+      ${item('woodcutting', 'axe', '#22c55e', 'Woodcutting', 'woodcutting')}
+      ${item('fishing', 'fish', '#38bdf8', 'Fishing', 'fishing')}
+      ${item('mining', 'pickaxe', '#f59e0b', 'Mining', 'mining')}
+      ${item('thieving', 'thieving', '#a78bfa', 'Thieving', 'thieving')}
+      ${item('farming', 'farming', '#84cc16', 'Farming', 'farming')}
+      <div class="nav-section-label">Artisan</div>
+      ${item('firemaking', 'fire', '#f97316', 'Firemaking', 'firemaking')}
+      ${item('cooking', 'cooking', '#fb923c', 'Cooking', 'cooking')}
+      ${item('smithing', 'anvil', '#94a3b8', 'Smithing', 'smithing')}
+      ${item('fletching', 'arrow', '#10b981', 'Fletching', 'fletching')}
+      ${item('crafting', 'gem', '#eab308', 'Crafting', 'crafting')}
+      ${item('runecrafting', 'rune', '#818cf8', 'Runecrafting', 'runecrafting')}
+      ${item('herblore', 'potion', '#34d399', 'Herblore', 'herblore')}
+      <div class="nav-section-label">Support & Town</div>
+      ${item('agility', 'agility', '#38bdf8', 'Agility', 'agility')}
+      ${item('summoning', 'summoning', '#fb7185', 'Summoning', 'summoning')}
+      ${item('astrology', 'star', '#c084fc', 'Astrology', 'astrology')}
+      ${item('township', 'town', '#fbbf24', 'Township', 'township')}
+      <div class="nav-section-label">Storage & Trade</div>
+      ${item('bank', 'bank', '#fbbf24', 'Bank', null, bankCount)}
+      ${item('shop', 'shop', '#f59e0b', 'Shop')}
+    `;
+  }
+
+  renderSkillHeader(skillId, subtitle, hasPool = true) {
+    const meta = SKILLS_META[skillId];
+    const p = this.game.getSkillProgress(skillId);
+    const pool = hasPool ? this.game.getMasteryPoolInfo(skillId) : null;
+    this.panelHeaderEl.innerHTML = `
+      <div class="panel-title-row">
+        <h2 class="panel-title">${svgIcon(meta.iconKey, meta.color, 19)}<span>${meta.name}</span></h2>
+        <span class="badge badge-gold">Lv ${p.level} / 120</span>
+      </div>
+      <div class="panel-sub">${subtitle}</div>
+      <div class="skill-xp-wrap">
+        <div class="skill-xp-labels"><span>XP: ${p.xp.toLocaleString()}</span><span>Next: ${p.nextXp.toLocaleString()}</span></div>
+        <div class="xp-track"><div class="xp-fill" style="width:${p.pct.toFixed(1)}%"></div></div>
+      </div>
+      ${pool ? `
+        <div class="skill-xp-wrap">
+          <div class="skill-xp-labels"><span>Mastery Pool (${pool.pct.toFixed(1)}%)</span><span>${pool.pool.toLocaleString()} / ${pool.cap.toLocaleString()}</span></div>
+          <div class="xp-track"><div class="pool-fill" style="width:${pool.pct.toFixed(1)}%"></div></div>
+          <div class="pool-markers">
+            <span class="${pool.c10 ? 'lit' : ''}">10% M.XP</span>
+            <span class="${pool.c25 ? 'lit' : ''}">25% Preserve</span>
+            <span class="${pool.c50 ? 'lit' : ''}">50% Speed</span>
+            <span class="${pool.c95 ? 'lit' : ''}">95% Double</span>
+          </div>
+        </div>
+      ` : ''}
+    `;
+  }
+
+  renderPlainHeader(title, iconKey, color, subtitle, badge = '') {
+    this.panelHeaderEl.innerHTML = `
+      <div class="panel-title-row">
+        <h2 class="panel-title">${svgIcon(iconKey, color, 19)}<span>${title}</span></h2>
+        ${badge ? `<span class="badge badge-gold">${badge}</span>` : ''}
+      </div>
+      <div class="panel-sub">${subtitle}</div>
+    `;
+  }
+
+  searchBoxHtml(placeholder = 'Search...') {
+    return `<input id="panel-search-input" class="search-input" type="text" placeholder="${placeholder}" value="${this.panelSearch}" />`;
+  }
+
+  matchesSearch(text) {
+    if (!this.panelSearch) return true;
+    return text.toLowerCase().includes(this.panelSearch.toLowerCase());
+  }
+
+  renderPanel() {
+    switch (this.currentView) {
+      case 'overview':     this.renderOverview(); break;
+      case 'multiplayer':  this.renderMultiplayer(); break;
+      case 'woodcutting':  this.renderWoodcutting(); break;
+      case 'mining':       this.renderMining(); break;
+      case 'fishing':      this.renderFishing(); break;
+      case 'firemaking':   this.renderFiremaking(); break;
+      case 'cooking':      this.renderCooking(); break;
+      case 'smithing':     this.renderArtisanView('smithing', SMITHING_RECIPES, 'Smelt bars and forge armor & weapons.'); break;
+      case 'fletching':    this.renderArtisanView('fletching', FLETCHING_RECIPES, 'Craft bows, crossbows, arrows & bolts.'); break;
+      case 'crafting':     this.renderArtisanView('crafting', CRAFTING_RECIPES, 'Craft leather, dragonhide & enchanted jewelry.'); break;
+      case 'runecrafting': this.renderArtisanView('runecrafting', RUNECRAFTING_RECIPES, 'Craft magic runes, staves & wizard robes.'); break;
+      case 'herblore':     this.renderArtisanView('herblore', HERBLORE_POTIONS, 'Brew combat & skilling potions from herbs.'); break;
+      case 'summoning':    this.renderSummoning(); break;
+      case 'thieving':     this.renderThieving(); break;
+      case 'farming':      this.renderFarming(); break;
+      case 'agility':      this.renderAgility(); break;
+      case 'astrology':    this.renderAstrology(); break;
+      case 'township':     this.renderTownship(); break;
+      case 'prayer':       this.renderPrayerView(); break;
+      case 'combat':       this.renderCombat(); break;
+      case 'bank':         this.renderBank(); break;
+      case 'shop':         this.renderShop(); break;
+      case 'equipment':    this.renderEquipment(); break;
+    }
+  }
+
+  renderOverview() {
+    const cStats = this.game.getCombatStats();
+    const maxHp = this.game.getPlayerMaxHp();
+    this.renderPlainHeader('Melvor Isle 3D', 'island', '#22c55e', 'Full Melvor Wiki Dataset • 24 Skills • 371 Monsters • 29 Dungeons', `TTL ${this.game.getTotalLevel()}`);
+
+    const quick = [
+      { id: 'woodcutting', name: 'Woodcutting', desc: `${TREES.length} trees` },
+      { id: 'mining',      name: 'Mining',      desc: `${MINING_ORES.length} rocks & gems` },
+      { id: 'fishing',     name: 'Fishing',     desc: `${FISH_LIST.length} fish` },
+      { id: 'farming',     name: 'Farming',     desc: '6 live 3D plots' },
+      { id: 'thieving',    name: 'Thieving',    desc: `${THIEVING_NPCS.length} NPCs` },
+      { id: 'combat',      name: 'Combat',      desc: `${COMBAT_AREAS.length} areas, ${DUNGEONS.length} dungeons` },
+      { id: 'township',    name: 'Township',    desc: 'Live 3D town' },
+      { id: 'astrology',   name: 'Astrology',   desc: `${ASTROLOGY_CONSTELLATIONS.length} constellations` },
+    ];
+
+    this.panelBodyEl.innerHTML = `
+      <div class="stat-summary">
+        <div class="stat-row"><span>Hitpoints</span><strong>${this.game.state.playerHp} / ${maxHp}</strong></div>
+        <div class="stat-row"><span>Combat Lv</span><strong>${cStats.combatLevel}</strong></div>
+        <div class="stat-row"><span>Max Hit</span><strong>${cStats.maxHit}</strong></div>
+        <div class="stat-row"><span>Damage Red.</span><strong>${Math.round(cStats.damageReduction * 100)}%</strong></div>
+        <div class="stat-row"><span>Kills</span><strong>${this.game.state.stats.totalKills}</strong></div>
+        <div class="stat-row"><span>Dungeons</span><strong>${this.game.state.stats.totalDungeons}</strong></div>
+      </div>
+      <div class="card-grid-2">
+        ${quick.map((q) => {
+          const m = SKILLS_META[q.id] || { iconKey: 'sword', color: '#ef4444' };
+          return `
+            <div class="action-card">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon(m.iconKey, m.color, 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${q.name}</div>
+                  <div class="card-meta">${q.desc}</div>
+                </div>
+              </div>
+              <button class="btn btn-primary btn-sm" data-action="goto" data-id="${q.id}">Open</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  buildMpPeersHtml() {
+    if (!this.mp) return '';
+    const cStats = this.game.getCombatStats();
+    const maxHp = this.game.getPlayerMaxHp();
+    const act = this.game.state.activeActivity;
+    const actName = act ? (SKILLS_META[act.type]?.name || act.type) : 'Idle';
+    const peers = this.mp.getPeers();
+
+    return `
+      <div class="action-card active">
+        <div class="card-top">
+          <div class="card-icon">${svgIcon('users', '#f59e0b', 18)}</div>
+          <div class="card-title-col">
+            <div class="card-name">${this.esc(this.mp.name)} (You)</div>
+            <div class="card-meta">CB ${cStats.combatLevel} • HP ${this.game.state.playerHp}/${maxHp} • ${actName}</div>
+          </div>
+          <span class="badge badge-gold">Local</span>
+        </div>
+      </div>
+      ${peers.length === 0
+        ? '<div class="action-card"><div class="card-meta">No friends on this island yet. Share your Invite Link above!</div></div>'
+        : peers.map((p) => `
+          <div class="action-card">
+            <div class="card-top">
+              <div class="card-icon">${svgIcon('users', '#38bdf8', 18)}</div>
+              <div class="card-title-col">
+                <div class="card-name">${this.esc(p.name || 'Friend')}</div>
+                <div class="card-meta">CB ${p.combatLvl || 3} • HP ${p.hp ?? 100}/${p.maxHp ?? 100} • ${this.esc(p.activity || 'Idle')}</div>
+              </div>
+              <button class="btn btn-primary btn-sm" data-action="mp-locate" data-id="${this.esc(p.id)}">Locate</button>
+            </div>
+          </div>
+        `).join('')
+      }
+    `;
+  }
+
+  buildMpChatHtml() {
+    if (!this.mp || this.mp.chatLog.length === 0) {
+      return '<div class="card-meta">No island messages yet. Say hello to your friends!</div>';
+    }
+    return this.mp.chatLog
+      .map((m) => `<div class="chat-line"><span class="chat-author ${m.isSelf ? 'self' : 'peer'}">${this.esc(m.name)}:</span><span>${this.esc(m.text)}</span></div>`)
+      .join('');
+  }
+
+  updateMultiplayerLists() {
+    if (this.currentView !== 'multiplayer' || !this.mp) return;
+    const peersEl = document.getElementById('mp-peers-list');
+    if (peersEl) peersEl.innerHTML = this.buildMpPeersHtml();
+    const chatEl = document.getElementById('mp-chat-log');
+    if (chatEl) {
+      chatEl.innerHTML = this.buildMpChatHtml();
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+  }
+
+  renderMultiplayer() {
+    if (!this.mp) return;
+    const statusLabel = this.mp.status === 'connected' ? 'Live WSS Sync' : (this.mp.status === 'connecting' ? 'Connecting...' : 'Reconnecting...');
+    this.renderPlainHeader(
+      'Multiplayer Island',
+      'users',
+      '#38bdf8',
+      `Room: ${this.esc(this.mp.room)} • ${statusLabel} (+ Local Tab Sync)`,
+      `Online: ${this.mp.getOnlineCount()}`
+    );
+
+    this.panelBodyEl.innerHTML = `
+      <div class="action-card">
+        <div class="card-meta">Your Nametag (visible above your 3D character)</div>
+        <div class="mp-row">
+          <input id="mp-name-input" class="search-input" type="text" maxlength="16" value="${this.esc(this.mp.name)}" placeholder="Display Name" />
+          <button class="btn btn-primary btn-sm" data-action="mp-set-name">Update</button>
+        </div>
+      </div>
+
+      <div class="action-card">
+        <div class="card-meta">Island Room & Invite Link</div>
+        <div class="mp-row">
+          <input id="mp-room-input" class="search-input" type="text" maxlength="24" value="${this.esc(this.mp.room)}" placeholder="room-name" />
+          <button class="btn btn-sm" data-action="mp-join-room">Join</button>
+          <button class="btn btn-emerald btn-sm" data-action="mp-copy-invite">Copy Invite</button>
+        </div>
+      </div>
+
+      <div class="nav-section-label" style="padding-left:0">Players on Island (${this.mp.getOnlineCount()})</div>
+      <div id="mp-peers-list" class="card-grid">${this.buildMpPeersHtml()}</div>
+
+      <div class="nav-section-label" style="padding-left:0">Island Chat</div>
+      <div id="mp-chat-log" class="chat-box">${this.buildMpChatHtml()}</div>
+      <div class="mp-row">
+        <input id="mp-chat-input" class="search-input" type="text" maxlength="140" placeholder="Type a message..." />
+        <button class="btn btn-primary btn-sm" data-action="mp-send-chat">Send</button>
+      </div>
+    `;
+    const chatEl = document.getElementById('mp-chat-log');
+    if (chatEl) chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  renderWoodcutting() {
+    const axeTier = this.game.state.upgrades.axeTier;
+    const axeName = axeTier > 0 ? SHOP_UPGRADES.axes[axeTier - 1].name : 'Bronze Axe';
+    this.renderSkillHeader('woodcutting', `Using ${axeName}${this.game.state.upgrades.multiTree ? ' • Dual-Tree Active' : ''}`);
+    const wcLvl = this.game.getSkillLevel('woodcutting');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml('Filter trees...')}
+      <div class="card-grid">
+        ${TREES.filter((t) => this.matchesSearch(t.name)).map((t) => {
+          const unlocked = wcLvl >= t.level;
+          const activeEntry = act?.type === 'woodcutting' ? act.trees.find((x) => x.id === t.id) : null;
+          const dur = this.game.getActionDuration('woodcutting', t.id);
+          const owned = this.game.state.bank[t.itemId] || 0;
+          const mastery = this.game.getMasteryLevel(`woodcutting:${t.id}`);
+          const pct = activeEntry ? (activeEntry.elapsed / activeEntry.duration) * 100 : 0;
+          return `
+            <div class="action-card ${activeEntry ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('tree', '#22c55e', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${t.name}</div>
+                  <div class="card-meta">Lv ${t.level} • ${dur.toFixed(1)}s • ${t.xp} XP • M.${mastery}</div>
+                </div>
+                <span class="badge">Owned: ${owned}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="wc:${t.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="card-footer">
+                <button class="btn btn-sm" data-action="pool-up" data-skill="woodcutting" data-id="${t.id}">+Mastery</button>
+                <button class="btn ${activeEntry ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="wc" data-id="${t.id}" ${unlocked ? '' : 'disabled'}>${activeEntry ? 'Stop' : 'Chop'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderMining() {
+    const pickTier = this.game.state.upgrades.pickaxeTier;
+    const pickName = pickTier > 0 ? SHOP_UPGRADES.pickaxes[pickTier - 1].name : 'Bronze Pickaxe';
+    this.renderSkillHeader('mining', `Using ${pickName} • Rocks deplete & respawn in 3D`);
+    const minLvl = this.game.getSkillLevel('mining');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml('Filter ores & essences...')}
+      <div class="card-grid">
+        ${MINING_ORES.filter((o) => this.matchesSearch(o.name)).map((o) => {
+          const unlocked = minLvl >= o.level;
+          const isActive = act?.type === 'mining' && act.oreId === o.id;
+          const rock = this.game.state.miningRocks[o.id];
+          const dur = this.game.getActionDuration('mining', o.id);
+          const owned = this.game.state.bank[o.itemId] || 0;
+          const mastery = this.game.getMasteryLevel(`mining:${o.id}`);
+          const pct = isActive && !rock.depleted ? (act.elapsed / act.duration) * 100 : 0;
+          const hpPct = rock.depleted ? 0 : (rock.hp / rock.maxHp) * 100;
+          return `
+            <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''} ${rock.depleted ? 'depleted' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('rock', '#f59e0b', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${o.name}</div>
+                  <div class="card-meta">Lv ${o.level} • ${dur.toFixed(1)}s • ${o.xp} XP • M.${mastery}</div>
+                </div>
+                <span class="badge">Owned: ${owned}</span>
+              </div>
+              <div class="card-stats"><span>Rock HP: <strong data-rock-text="${o.id}">${rock.depleted ? `Respawning ${Math.ceil(rock.respawnRemaining)}s` : `${rock.hp}/${rock.maxHp}`}</strong></span></div>
+              <div class="progress-track" style="height:5px"><div class="progress-fill rock-hp" data-rock-bar="${o.id}" style="width:${hpPct.toFixed(1)}%"></div></div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="mine:${o.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="card-footer">
+                <button class="btn btn-sm" data-action="pool-up" data-skill="mining" data-id="${o.id}">+Mastery</button>
+                <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="mine" data-id="${o.id}" ${unlocked ? '' : 'disabled'}>${isActive ? 'Stop' : 'Mine'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderFishing() {
+    this.renderSkillHeader('fishing', `${FISH_LIST.length} Wiki Fish • Skeleton Fish grants Prayer Points!`);
+    const lvl = this.game.getSkillLevel('fishing');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml('Filter fish...')}
+      <div class="card-grid">
+        ${FISH_LIST.filter((f) => this.matchesSearch(f.name)).map((f) => {
+          const unlocked = lvl >= f.level;
+          const isActive = act?.type === 'fishing' && act.fishId === f.id;
+          const dur = this.game.getActionDuration('fishing', f.id);
+          const owned = this.game.state.bank[f.itemId] || 0;
+          const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
+          return `
+            <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('fish', '#38bdf8', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${f.name}</div>
+                  <div class="card-meta">Lv ${f.level} • ${dur.toFixed(1)}s • ${f.xp} XP</div>
+                </div>
+                <span class="badge">Raw: ${owned}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="fish:${f.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="card-footer">
+                <button class="btn btn-sm" data-action="pool-up" data-skill="fishing" data-id="${f.id}">+Mastery</button>
+                <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="fish" data-id="${f.id}" ${unlocked ? '' : 'disabled'}>${isActive ? 'Stop' : 'Fish'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderFiremaking() {
+    const bon = this.game.state.bonfire;
+    this.renderSkillHeader('firemaking', bon ? `Bonfire Active: +${Math.round(bon.bonus * 100)}% XP (${Math.ceil(bon.remaining)}s)` : 'Burn logs for Firemaking XP & Coal Ore, or light a Bonfire!');
+    const lvl = this.game.getSkillLevel('firemaking');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml('Filter logs...')}
+      <div class="card-grid">
+        ${FIREMAKING_LOGS.filter((l) => this.matchesSearch(l.name)).map((l) => {
+          const unlocked = lvl >= l.level;
+          const owned = this.game.state.bank[l.itemId] || 0;
+          const isActive = act?.type === 'firemaking' && act.logId === l.id;
+          const dur = this.game.getActionDuration('firemaking', l.id);
+          const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
+          return `
+            <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('fire', '#f97316', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${l.name}</div>
+                  <div class="card-meta">Lv ${l.level} • ${dur.toFixed(1)}s • ${l.xp} XP • Bonfire +${Math.round(l.bonfireBonus * 100)}%</div>
+                </div>
+                <span class="badge">Logs: ${owned}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="fm:${l.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="card-footer">
+                <button class="btn btn-sm" data-action="bonfire" data-id="${l.id}" ${unlocked && owned >= 10 ? '' : 'disabled'}>Bonfire (10)</button>
+                <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="fm" data-id="${l.id}" ${unlocked && owned >= 1 ? '' : 'disabled'}>${isActive ? 'Stop' : 'Burn'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderCooking() {
+    this.renderSkillHeader('cooking', `${COOKING_RECIPES.length} Wiki Recipes • High-healing Combat Food`);
+    const lvl = this.game.getSkillLevel('cooking');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml('Filter food recipes...')}
+      <div class="card-grid">
+        ${COOKING_RECIPES.filter((r) => this.matchesSearch(r.name)).map((r) => {
+          const unlocked = lvl >= r.level;
+          const canCook = this.game.hasIngredients(r.ingredients);
+          const isActive = act?.type === 'cooking' && act.recipeId === r.id;
+          const dur = this.game.getActionDuration('cooking', r.id);
+          const owned = this.game.state.bank[r.itemId] || 0;
+          const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
+          const ingText = Object.entries(r.ingredients).map(([id, q]) => `${this.game.state.bank[id] || 0}/${q} ${ITEMS[id]?.name || id}`).join(', ');
+          return `
+            <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('cooking', '#fb923c', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${r.name}</div>
+                  <div class="card-meta">Lv ${r.level} • ${dur.toFixed(1)}s • ${r.xp} XP • Heals ${r.heal} HP</div>
+                </div>
+                <span class="badge">Owned: ${owned}</span>
+              </div>
+              <div class="card-meta">Ingredients: ${ingText}</div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="cook:${r.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="card-footer">
+                <button class="btn btn-sm" data-action="pool-up" data-skill="cooking" data-id="${r.id}">+Mastery</button>
+                <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="cook" data-id="${r.id}" ${unlocked && canCook ? '' : 'disabled'}>${isActive ? 'Stop' : 'Cook'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderArtisanView(skillId, recipes, subtitle) {
+    this.renderSkillHeader(skillId, `${subtitle} (${recipes.length} Wiki Recipes)`);
+    const lvl = this.game.getSkillLevel(skillId);
+    const act = this.game.state.activeActivity;
+    const filtered = recipes.filter((r) => this.matchesSearch(r.name)).slice(0, 60);
+
+    const ingHtml = (ing) =>
+      Object.entries(ing || {})
+        .map(([id, need]) => {
+          const have = this.game.state.bank[id] || 0;
+          return `<span style="color:${have >= need ? '#86efac' : '#fca5a5'}">${have}/${need} ${ITEMS[id]?.name || id}</span>`;
+        })
+        .join(' • ');
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml(`Search ${SKILLS_META[skillId].name} recipes...`)}
+      <div class="card-grid">
+        ${filtered.map((r) => {
+          const unlocked = lvl >= r.level;
+          const canCraft = this.game.hasIngredients(r.ingredients);
+          const isActive = act?.type === skillId && act.recipeId === r.id;
+          const dur = this.game.getActionDuration(skillId, r.id);
+          const owned = this.game.state.bank[r.itemId] || 0;
+          const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
+          return `
+            <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${itemIconHtml(ITEMS[r.itemId], 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${r.name}${r.qty > 1 ? ` (×${r.qty})` : ''}</div>
+                  <div class="card-meta">Lv ${r.level} • ${dur.toFixed(1)}s • ${r.xp} XP</div>
+                </div>
+                <span class="badge">Owned: ${owned}</span>
+              </div>
+              <div class="card-stats">${ingHtml(r.ingredients) || 'No materials'}</div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="${skillId}:${r.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="card-footer">
+                <button class="btn btn-sm" data-action="pool-up" data-skill="${skillId}" data-id="${r.id}">+Mastery</button>
+                <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="artisan" data-skill="${skillId}" data-id="${r.id}" ${unlocked && canCraft ? '' : 'disabled'}>${isActive ? 'Stop' : 'Craft'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderSummoning() {
+    this.renderSkillHeader('summoning', 'Discover Marks while training skills, then craft Summoning Tablets!');
+    const lvl = this.game.getSkillLevel('summoning');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `<div class="card-grid">
+      ${SUMMONING_FAMILIARS.map((f) => {
+        const unlocked = lvl >= f.level;
+        const marks = this.game.state.summoningMarks[f.id] || (f.id === 'ent' ? 1 : 0);
+        const canCraft = unlocked && marks >= 1 && this.game.hasIngredients(f.ingredients);
+        const isActive = act?.type === 'summoning' && act.recipeId === f.id;
+        const owned = this.game.state.bank[f.itemId] || 0;
+        const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
+        const ing = Object.entries(f.ingredients).map(([id, q]) => `${this.game.state.bank[id] || 0}/${q} ${ITEMS[id]?.name || id}`).join(', ');
+        return `
+          <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+            <div class="card-top">
+              <div class="card-icon">${svgIcon('summoning', '#fb7185', 18)}</div>
+              <div class="card-title-col">
+                <div class="card-name">${f.name} (Tier ${f.tier})</div>
+                <div class="card-meta">Lv ${f.level} • Marks: ${marks} • Found in: ${f.discoveredIn}</div>
+              </div>
+              <span class="badge">Tablets: ${owned}</span>
+            </div>
+            <div class="card-meta">${ing}</div>
+            <div class="progress-track"><div class="progress-fill" data-bar-id="summoning:${f.id}" style="width:${pct.toFixed(1)}%"></div></div>
+            <div class="card-footer">
+              ${owned > 0 ? `<button class="btn btn-emerald btn-sm" data-action="familiar" data-id="${f.itemId}">Equip Familiar</button>` : '<span></span>'}
+              <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="artisan" data-skill="summoning" data-id="${f.id}" ${canCraft ? '' : 'disabled'}>${isActive ? 'Stop' : 'Create'}</button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>`;
+  }
+
+  renderThieving() {
+    this.renderSkillHeader('thieving', `${THIEVING_NPCS.length} NPCs across Melvor • Pickpocket for GP & unique loot!`);
+    const lvl = this.game.getSkillLevel('thieving');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml('Filter NPCs or areas...')}
+      <div class="card-grid">
+        ${THIEVING_NPCS.filter((n) => this.matchesSearch(`${n.name} ${n.area}`)).map((n) => {
+          const unlocked = lvl >= n.level;
+          const isActive = act?.type === 'thieving' && act.npcId === n.id;
+          const dur = this.game.getActionDuration('thieving', n.id);
+          const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
+          return `
+            <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('thieving', '#a78bfa', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${n.name} (${n.area})</div>
+                  <div class="card-meta">Lv ${n.level} • ${dur.toFixed(1)}s • ${n.xp} XP • ${n.gpMin}-${n.gpMax} GP</div>
+                </div>
+              </div>
+              <div class="progress-track"><div class="progress-fill" data-bar-id="thieving:${n.id}" style="width:${pct.toFixed(1)}%"></div></div>
+              <div class="card-footer">
+                <button class="btn btn-sm" data-action="pool-up" data-skill="thieving" data-id="${n.id}">+Mastery</button>
+                <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="thief" data-id="${n.id}" ${unlocked ? '' : 'disabled'}>${isActive ? 'Stop' : 'Pickpocket'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderFarming() {
+    this.renderSkillHeader('farming', '6 Live 3D Plots grow passively while you train any skill!');
+    const lvl = this.game.getSkillLevel('farming');
+
+    this.panelBodyEl.innerHTML = `<div class="card-grid">
+      ${this.game.state.farmingPlots.map((plot, idx) => {
+        const crop = plot.cropId ? FARMING_CROPS.find((c) => c.id === plot.cropId) : null;
+        const matchingCrops = FARMING_CROPS.filter((c) => c.plotType === plot.type && lvl >= c.level && (this.game.state.bank[c.seedId] || 0) > 0);
+        const pct = crop ? (plot.ready ? 100 : (plot.elapsed / plot.duration) * 100) : 0;
+        return `
+          <div class="action-card ${plot.ready ? 'active' : ''}">
+            <div class="card-top">
+              <div class="card-icon">${svgIcon('farming', '#84cc16', 18)}</div>
+              <div class="card-title-col">
+                <div class="card-name">Plot #${idx + 1} (${plot.type.toUpperCase()})</div>
+                <div class="card-meta">${crop ? (plot.ready ? `${crop.name} READY!` : `Growing ${crop.name}...`) : 'Empty Soil'}</div>
+              </div>
+              ${plot.ready ? `<button class="btn btn-emerald btn-sm" data-action="harvest" data-slot="${idx}">Harvest</button>` : ''}
+            </div>
+            ${crop ? `<div class="progress-track"><div class="progress-fill" data-farm-bar="${idx}" style="width:${pct.toFixed(1)}%"></div></div>` : ''}
+            ${!crop ? `
+              <div class="bank-actions">
+                ${matchingCrops.length === 0
+                  ? '<span class="card-meta">Buy seeds in Shop -> Materials & Seeds!</span>'
+                  : matchingCrops.slice(0, 4).map((c) => `<button class="btn btn-primary btn-sm" data-action="plant" data-slot="${idx}" data-id="${c.id}">Plant ${c.name} (×${this.game.state.bank[c.seedId]})</button>`).join('')
+                }
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('')}
+    </div>`;
+  }
+
+  renderAgility() {
+    const agi = this.game.getAgilityBonuses();
+    this.renderSkillHeader('agility', `Course Bonuses: +${Math.round(agi.gpMult * 100)}% GP, -${Math.round(agi.speedMult * 100)}% Interval`);
+    const lvl = this.game.getSkillLevel('agility');
+    const act = this.game.state.activeActivity;
+    const isRunning = act?.type === 'agility';
+
+    const slotBtns = this.game.state.agilityCourse.map((obsId, i) => {
+      const obs = obsId ? AGILITY_OBSTACLES.find((o) => o.id === obsId) : null;
+      return `<button class="subtab ${this.agilitySlotIdx === i ? 'active' : ''}" data-action="agi-slot" data-slot="${i}">S${i + 1}: ${obs ? obs.name.split(' ')[0] : 'Empty'}</button>`;
+    }).join('');
+
+    const slotObs = AGILITY_OBSTACLES.filter((o) => o.slot === this.agilitySlotIdx + 1);
+
+    this.panelBodyEl.innerHTML = `
+      <div class="action-card ${isRunning ? 'active' : ''}">
+        <div class="card-top">
+          <div class="card-icon">${svgIcon('agility', '#38bdf8', 18)}</div>
+          <div class="card-title-col">
+            <div class="card-name">Agility Course</div>
+            <div class="card-meta">${isRunning ? `Running obstacle #${act.stepIdx + 1}...` : 'Build obstacles in slots 1–10 and run the course!'}</div>
+          </div>
+          <button class="btn ${isRunning ? 'btn-danger' : 'btn-emerald'} btn-sm" data-action="agi-run">${isRunning ? 'Stop' : 'Run Course'}</button>
+        </div>
+        ${isRunning ? `<div class="progress-track"><div class="progress-fill" data-bar-id="agility:run" style="width:${((act.elapsed / act.duration) * 100).toFixed(1)}%"></div></div>` : ''}
+      </div>
+      <div class="subtabs">${slotBtns}</div>
+      <div class="card-grid">
+        ${slotObs.map((o) => {
+          const built = this.game.state.agilityCourse[this.agilitySlotIdx] === o.id;
+          return `
+            <div class="action-card ${built ? 'active' : ''}">
+              <div class="card-top">
+                <div class="card-title-col">
+                  <div class="card-name">${o.name}</div>
+                  <div class="card-meta">Lv ${o.level} • ${o.interval}s • ${o.xp} XP • ${o.gp} GP</div>
+                </div>
+                ${built
+                  ? '<span class="badge badge-green">Built</span>'
+                  : `<button class="btn btn-primary btn-sm" data-action="agi-build" data-id="${o.id}" ${lvl >= o.level && this.game.state.gp >= o.cost ? '' : 'disabled'}>${o.cost.toLocaleString()} GP</button>`
+                }
+              </div>
+              <div class="card-meta">${o.bonuses}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderAstrology() {
+    this.renderSkillHeader('astrology', `Stardust: ${this.game.state.stardust} • Golden Stardust: ${this.game.state.goldenStardust}`);
+    const lvl = this.game.getSkillLevel('astrology');
+    const act = this.game.state.activeActivity;
+
+    this.panelBodyEl.innerHTML = `<div class="card-grid">
+      ${ASTROLOGY_CONSTELLATIONS.map((c) => {
+        const unlocked = lvl >= c.level;
+        const isActive = act?.type === 'astrology' && act.constId === c.id;
+        const mod = this.game.state.astrologyMods[c.id] || { stdLevel: 0, uniLevel: 0 };
+        const pct = isActive ? (act.elapsed / act.duration) * 100 : 0;
+        return `
+          <div class="action-card ${isActive ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+            <div class="card-top">
+              <div class="card-icon">${svgIcon('star', '#c084fc', 18)}</div>
+              <div class="card-title-col">
+                <div class="card-name">${c.name} (${c.skills})</div>
+                <div class="card-meta">Lv ${c.level} • ${c.xp} XP • Std Lv ${mod.stdLevel}/5 • Uni Lv ${mod.uniLevel}/5</div>
+              </div>
+              <button class="btn ${isActive ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="astro" data-id="${c.id}" ${unlocked ? '' : 'disabled'}>${isActive ? 'Stop' : 'Study'}</button>
+            </div>
+            <div class="card-meta">${c.standardMod}</div>
+            <div class="progress-track"><div class="progress-fill" data-bar-id="astro:${c.id}" style="width:${pct.toFixed(1)}%"></div></div>
+            <div class="card-footer">
+              <button class="btn btn-sm" data-action="astro-mod" data-id="${c.id}" data-kind="std" ${mod.stdLevel >= 5 ? 'disabled' : ''}>+Std (${(mod.stdLevel + 1) * 15} SD)</button>
+              <button class="btn btn-sm" data-action="astro-mod" data-id="${c.id}" data-kind="uni" ${mod.uniLevel >= 5 ? 'disabled' : ''}>+Uni (${(mod.uniLevel + 1) * 10} GSD)</button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>`;
+  }
+
+  renderTownship() {
+    const t = this.game.state.township;
+    const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
+    this.renderSkillHeader('township', `${seasons[t.seasonIdx]} • Pop ${t.population} • Happiness ${t.happiness}%`, false);
+    const lvl = this.game.getSkillLevel('township');
+
+    this.panelBodyEl.innerHTML = `
+      <div class="action-card active">
+        <div class="card-top">
+          <div class="card-icon">${svgIcon('town', '#fbbf24', 18)}</div>
+          <div class="card-title-col">
+            <div class="card-name">Township Treasury</div>
+            <div class="card-meta">Pending Taxes: <strong>${Math.floor(t.pendingGp).toLocaleString()} GP</strong> (Buildings appear in 3D!)</div>
+          </div>
+          <button class="btn btn-emerald btn-sm" data-action="town-tax" ${t.pendingGp >= 1 ? '' : 'disabled'}>Collect GP</button>
+        </div>
+      </div>
+      ${this.searchBoxHtml('Filter buildings...')}
+      <div class="card-grid">
+        ${TOWNSHIP_BUILDINGS.filter((b) => this.matchesSearch(b.name)).slice(0, 35).map((b) => {
+          const built = t.buildings[b.id] || 0;
+          const canBuild = lvl >= b.level && built < b.maxBuilt && this.game.state.gp >= b.costGp;
+          return `
+            <div class="action-card ${lvl < b.level ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-title-col">
+                  <div class="card-name">${b.name} (${built}/${b.maxBuilt})</div>
+                  <div class="card-meta">Lv ${b.level} • ${b.biome} • ${b.provides || 'Town Growth'}</div>
+                </div>
+                <button class="btn btn-primary btn-sm" data-action="town-build" data-id="${b.id}" ${canBuild ? '' : 'disabled'}>${b.costGp.toLocaleString()} GP</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderPrayerView() {
+    this.renderSkillHeader('prayer', `Prayer Points: ${this.game.state.prayerPoints} • Active Prayers: ${this.game.state.activePrayers.length}/2`, false);
+    const lvl = this.game.getSkillLevel('prayer');
+
+    this.panelBodyEl.innerHTML = `
+      <div class="card-grid">
+        ${PRAYERS.map((p) => {
+          const active = this.game.state.activePrayers.includes(p.id);
+          const unlocked = lvl >= p.level;
+          return `
+            <div class="action-card ${active ? 'active' : ''} ${!unlocked ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('prayer', '#fde047', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${p.name}</div>
+                  <div class="card-meta">Lv ${p.level} • ${p.pointCost} PP/atk • ${p.effects}</div>
+                </div>
+                <button class="btn ${active ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="toggle-prayer" data-id="${p.id}" ${unlocked ? '' : 'disabled'}>${active ? 'Off' : 'Activate'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  renderCombat() {
+    const pStats = this.game.getCombatStats();
+    const maxHp = this.game.getPlayerMaxHp();
+    const hp = this.game.state.playerHp;
+    this.renderPlainHeader(
+      'Combat Arena',
+      'sword',
+      '#ef4444',
+      `${pStats.combatType.toUpperCase()} • Max Hit ${pStats.maxHit} • DR ${Math.round(pStats.damageReduction * 100)}%`,
+      `CB Lv ${pStats.combatLevel}`
+    );
+
+    const foods = Object.keys(this.game.state.bank).filter((id) => ITEMS[id]?.heal && this.game.state.bank[id] > 0);
+    if (foods.length && !this.game.state.bank[this.game.state.selectedFoodId]) this.game.state.selectedFoodId = foods[0];
+    const selFood = this.game.state.selectedFoodId;
+    const selQty = this.game.state.bank[selFood] || 0;
+
+    const c = this.game.state.combat;
+    const activeMon = c ? MONSTERS.find((m) => m.id === c.monsterId) : null;
+    const dgInfo = c?.dungeonId ? DUNGEONS.find((d) => d.id === c.dungeonId) : null;
+
+    let duelHtml = '';
+    if (c && activeMon) {
+      const tri = this.game.getCombatTriangleMod(pStats.combatType, activeMon.attackStyle);
+      duelHtml = `
+        <div class="combat-duel-box">
+          ${dgInfo ? `<div class="badge badge-gold">${dgInfo.name} — Wave ${c.waveIdx + 1}/${c.waveTotal}</div>` : ''}
+          <div class="combatant-row">
+            <div class="combatant-card">
+              <div class="combatant-head"><span>Hero</span><span>${pStats.combatType}</span></div>
+              <div class="hp-text"><span>HP</span><span data-combat-text="player-hp">${hp} / ${maxHp}</span></div>
+              <div class="progress-track"><div class="progress-fill hp-player" data-combat-bar="player-hp" style="width:${(hp / maxHp) * 100}%"></div></div>
+              <div class="progress-track" style="height:5px"><div class="progress-fill atk-bar" data-combat-bar="player-atk" style="width:${(c.playerTimer / pStats.attackSpeed) * 100}%"></div></div>
+            </div>
+            <div class="combatant-card">
+              <div class="combatant-head"><span>${activeMon.name}</span><span>${activeMon.attackStyle}</span></div>
+              <div class="hp-text"><span>HP</span><span data-combat-text="enemy-hp">${c.respawning ? 'Respawning...' : `${c.enemyHp} / ${c.enemyMaxHp}`}</span></div>
+              <div class="progress-track"><div class="progress-fill hp-enemy" data-combat-bar="enemy-hp" style="width:${(c.enemyHp / c.enemyMaxHp) * 100}%"></div></div>
+              <div class="progress-track" style="height:5px"><div class="progress-fill atk-bar" data-combat-bar="enemy-atk" style="width:${(c.enemyTimer / activeMon.attackSpeed) * 100}%"></div></div>
+            </div>
+          </div>
+          <div class="card-footer">
+            <span class="card-meta">Triangle: <strong>${tri.label}</strong></span>
+            <button class="btn btn-danger btn-sm" data-action="stop">Flee</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Slayer Task Banner
+    const st = this.game.state.slayerTask;
+    const stMon = st ? MONSTERS.find((m) => m.id === st.monsterId) : null;
+    const slayerBanner = `
+      <div class="action-card">
+        <div class="card-top">
+          <div class="card-icon">${svgIcon('skull', '#cbd5e1', 17)}</div>
+          <div class="card-title-col">
+            <div class="card-name">${stMon ? `Slayer Task: ${st.remaining}/${st.total} ${stMon.name}` : 'No Active Slayer Task'}</div>
+            <div class="card-meta">Slayer Lv ${this.game.getSkillLevel('slayer')} • ${this.game.state.slayerCoins} SC</div>
+          </div>
+          ${stMon
+            ? `<button class="btn btn-primary btn-sm" data-action="fight" data-id="${stMon.id}">Fight</button>`
+            : `<button class="btn btn-primary btn-sm" data-action="roll-slayer" data-tier="easy">New Task</button>`
+          }
+        </div>
+      </div>
+    `;
+
+    let bodyContent = '';
+    if (this.combatTab === 'areas') {
+      const area = COMBAT_AREAS.find((a) => a.id === this.selectedAreaId) || COMBAT_AREAS[0];
+      const mons = area.monsterIds.map((id) => MONSTERS.find((m) => m.id === id)).filter(Boolean);
+      bodyContent = `
+        <div class="subtabs">
+          ${COMBAT_AREAS.map((a) => `<button class="subtab ${a.id === area.id ? 'active' : ''}" data-action="select-area" data-id="${a.id}">${a.name}</button>`).join('')}
+        </div>
+        <div class="card-grid">
+          ${mons.map((m) => `
+            <div class="action-card ${c?.monsterId === m.id ? 'active' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('skull', '#ef4444', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${m.name}</div>
+                  <div class="card-meta">Lv ${m.level} • ${m.attackStyle} • ${m.maxHp} HP • Max Hit ${m.maxHit} • ${m.gpMin}-${m.gpMax} GP</div>
+                </div>
+                <button class="btn ${c?.monsterId === m.id ? 'btn-danger' : 'btn-primary'} btn-sm" data-action="fight" data-id="${m.id}">${c?.monsterId === m.id ? 'Stop' : 'Fight'}</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (this.combatTab === 'slayer') {
+      const area = SLAYER_AREAS.find((a) => a.id === this.selectedSlayerAreaId) || SLAYER_AREAS[0];
+      const mons = area.monsterIds.map((id) => MONSTERS.find((m) => m.id === id)).filter(Boolean);
+      bodyContent = `
+        <div class="subtabs">
+          ${SLAYER_AREAS.slice(0, 12).map((a) => `<button class="subtab ${a.id === area.id ? 'active' : ''}" data-action="select-slayer" data-id="${a.id}">${a.name}</button>`).join('')}
+        </div>
+        <div class="card-meta">Req: ${area.requirements} • Effect: ${area.areaEffect}</div>
+        <div class="card-grid">
+          ${mons.map((m) => `
+            <div class="action-card ${c?.monsterId === m.id ? 'active' : ''}">
+              <div class="card-top">
+                <div class="card-title-col">
+                  <div class="card-name">${m.name} (Lv ${m.level})</div>
+                  <div class="card-meta">${m.attackStyle} • ${m.maxHp} HP • Max Hit ${m.maxHit}</div>
+                </div>
+                <button class="btn btn-primary btn-sm" data-action="fight" data-id="${m.id}">Fight</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (this.combatTab === 'dungeons') {
+      bodyContent = `<div class="card-grid">
+        ${DUNGEONS.map((d) => `
+          <div class="action-card ${c?.dungeonId === d.id ? 'active' : ''}">
+            <div class="card-top">
+              <div class="card-icon">${svgIcon('chest', '#a855f7', 18)}</div>
+              <div class="card-title-col">
+                <div class="card-name">${d.name} (${d.difficulty})</div>
+                <div class="card-meta">${d.monsterIds.length} Waves • Boss Lv ${d.bossLevel} • Clears: ${this.game.state.dungeonCounts[d.id] || 0}</div>
+              </div>
+              <button class="btn btn-primary btn-sm" data-action="dungeon" data-id="${d.id}">Enter</button>
+            </div>
+            <div class="card-meta">Reward: ${d.rewardsText}</div>
+          </div>
+        `).join('')}
+      </div>`;
+    } else if (this.combatTab === 'spells') {
+      const magLvl = this.game.getSkillLevel('magic');
+      bodyContent = `<div class="card-grid">
+        ${SPELLS.map((s) => {
+          const active = this.game.state.activeSpell === s.id;
+          const runesTxt = Object.entries(s.runes).map(([id, q]) => `${this.game.state.bank[id] || 0}/${q} ${ITEMS[id]?.name || id}`).join(', ');
+          return `
+            <div class="action-card ${active ? 'active' : ''} ${magLvl < s.level ? 'locked' : ''}">
+              <div class="card-top">
+                <div class="card-icon">${svgIcon('magic', '#a855f7', 18)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${s.name} (${s.book})</div>
+                  <div class="card-meta">Lv ${s.level} • Max Hit ${s.maxHit} • ${runesTxt || 'No Runes'}</div>
+                </div>
+                <button class="btn btn-primary btn-sm" data-action="set-spell" data-id="${s.id}" ${magLvl >= s.level ? '' : 'disabled'}>${active ? 'Selected' : 'Cast'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>`;
+    }
+
+    this.panelBodyEl.innerHTML = `
+      ${duelHtml}
+      ${slayerBanner}
+      <div class="combat-controls-row">
+        <button class="style-pill ${this.game.state.combatStyle === 'attack' ? 'active' : ''}" data-action="style" data-id="attack">Stab (Atk)</button>
+        <button class="style-pill ${this.game.state.combatStyle === 'strength' ? 'active' : ''}" data-action="style" data-id="strength">Slash (Str)</button>
+        <button class="style-pill ${this.game.state.combatStyle === 'defence' ? 'active' : ''}" data-action="style" data-id="defence">Block (Def)</button>
+        <button class="style-pill ${this.game.state.combatStyle === 'ranged' ? 'active' : ''}" data-action="style" data-id="ranged">Ranged</button>
+        <button class="style-pill ${this.game.state.combatStyle === 'magic' ? 'active' : ''}" data-action="style" data-id="magic">Magic</button>
+      </div>
+      <div class="food-bar">
+        ${svgIcon('cooking', '#fb923c', 16)}
+        <select id="combat-food-select">
+          ${foods.length === 0 ? '<option value="">No food in bank</option>' : foods.map((id) => `<option value="${id}" ${id === selFood ? 'selected' : ''}>${ITEMS[id].name} (+${ITEMS[id].heal} HP) ×${this.game.state.bank[id]}</option>`).join('')}
+        </select>
+        <button class="btn btn-emerald btn-sm" data-action="eat" ${selQty > 0 ? '' : 'disabled'}>Eat</button>
+      </div>
+      <div class="subtabs">
+        <button class="subtab ${this.combatTab === 'areas' ? 'active' : ''}" data-action="combat-tab" data-tab="areas">Areas (${COMBAT_AREAS.length})</button>
+        <button class="subtab ${this.combatTab === 'slayer' ? 'active' : ''}" data-action="combat-tab" data-tab="slayer">Slayer (${SLAYER_AREAS.length})</button>
+        <button class="subtab ${this.combatTab === 'dungeons' ? 'active' : ''}" data-action="combat-tab" data-tab="dungeons">Dungeons (${DUNGEONS.length})</button>
+        <button class="subtab ${this.combatTab === 'spells' ? 'active' : ''}" data-action="combat-tab" data-tab="spells">Spells</button>
+      </div>
+      ${bodyContent}
+    `;
+  }
+
+  renderBank() {
+    const used = this.game.getBankUsedSlots();
+    const max = this.game.state.maxBankSlots;
+    const entries = Object.entries(this.game.state.bank).filter(([, q]) => q > 0);
+    const totalVal = entries.reduce((sum, [id, q]) => sum + (ITEMS[id]?.value || 0) * q, 0);
+    this.renderPlainHeader('Island Bank', 'bank', '#fbbf24', `Total Value: ${totalVal.toLocaleString()} GP`, `${used}/${max} Slots`);
+
+    const filters = [
+      { id: 'all', label: 'All' },
+      { id: 'logs', label: 'Logs' },
+      { id: 'ore', label: 'Ore/Bar' },
+      { id: 'food', label: 'Food' },
+      { id: 'equipment', label: 'Gear' },
+      { id: 'misc', label: 'Loot/Misc' },
+    ];
+
+    const filtered = entries.filter(([id]) => {
+      const it = ITEMS[id];
+      if (!it || !this.matchesSearch(it.name)) return false;
+      if (this.bankFilter === 'all') return true;
+      if (this.bankFilter === 'ore') return it.category === 'ore' || it.category === 'bar';
+      if (this.bankFilter === 'food') return it.category === 'food' || it.category === 'raw_fish';
+      if (this.bankFilter === 'misc') return !['logs', 'ore', 'bar', 'food', 'raw_fish', 'equipment'].includes(it.category);
+      return it.category === this.bankFilter;
+    });
+
+    this.panelBodyEl.innerHTML = `
+      ${this.searchBoxHtml('Search bank items...')}
+      <div class="subtabs">
+        ${filters.map((f) => `<button class="subtab ${this.bankFilter === f.id ? 'active' : ''}" data-action="bank-filter" data-tab="${f.id}">${f.label}</button>`).join('')}
+      </div>
+      ${filtered.length === 0
+        ? '<div class="action-card"><div class="card-meta">No items match this filter.</div></div>'
+        : `<div class="bank-grid">
+            ${filtered.map(([id, qty]) => {
+              const it = ITEMS[id];
+              return `
+                <div class="bank-item">
+                  <div class="bank-item-head">
+                    <div class="card-icon" style="width:28px;height:28px">${itemIconHtml(it, 16)}</div>
+                    <div class="card-title-col">
+                      <div class="card-name" style="font-size:12px">${it.name}</div>
+                      <div class="bank-qty">×${qty.toLocaleString()} • ${it.value} GP</div>
+                    </div>
+                  </div>
+                  <div class="bank-actions">
+                    ${it.category === 'equipment' ? `<button class="btn btn-emerald btn-sm" data-action="equip" data-id="${id}">Equip</button>` : ''}
+                    ${it.heal ? `<button class="btn btn-emerald btn-sm" data-action="eat" data-id="${id}">Eat</button>` : ''}
+                    ${it.prayerPoints ? `<button class="btn btn-primary btn-sm" data-action="bury" data-id="${id}" data-qty="${qty}">Bury</button>` : ''}
+                    ${it.category === 'chest' ? `<button class="btn btn-primary btn-sm" data-action="open-chest" data-id="${id}" data-qty="${qty}">Open</button>` : ''}
+                    ${it.category === 'potion' ? `<button class="btn btn-emerald btn-sm" data-action="drink" data-id="${id}">Drink</button>` : ''}
+                    <button class="btn btn-sm" data-action="sell" data-id="${id}" data-qty="1">Sell 1</button>
+                    <button class="btn btn-sm" data-action="sell" data-id="${id}" data-qty="${qty}">All</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>`
+      }
+    `;
+  }
+
+  renderShop() {
+    this.renderPlainHeader('Market Shop', 'shop', '#f59e0b', `${this.game.state.gp.toLocaleString()} GP • ${this.game.state.slayerCoins.toLocaleString()} Slayer Coins`);
+    const u = this.game.state.upgrades;
+
+    const tierList = (title, category, ownedTier) => `
+      <div class="nav-section-label" style="padding-left:0">${title}</div>
+      <div class="card-grid">
+        ${SHOP_UPGRADES[category].map((up) => {
+          const owned = ownedTier >= up.tier;
+          const isNext = up.tier === ownedTier + 1;
+          return `
+            <div class="action-card ${owned ? 'active' : ''}">
+              <div class="card-top">
+                <div class="card-title-col">
+                  <div class="card-name">${up.name}</div>
+                  <div class="card-meta">${up.desc}</div>
+                </div>
+                ${owned ? '<span class="badge badge-green">Owned</span>' : `<button class="btn ${isNext && this.game.state.gp >= up.cost ? 'btn-primary' : ''} btn-sm" data-action="buy-upgrade" data-category="${category}" data-tier="${up.tier}" ${isNext && this.game.state.gp >= up.cost ? '' : 'disabled'}>${up.cost.toLocaleString()} GP</button>`}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    let content = '';
+    if (this.shopSubTab === 'tools') {
+      content = tierList('Woodcutting Axes', 'axes', u.axeTier) + tierList('Mining Pickaxes', 'pickaxes', u.pickaxeTier) + tierList('Fishing Rods', 'rods', u.rodTier);
+    } else if (this.shopSubTab === 'utility') {
+      content = `
+        <div class="card-grid">
+          <div class="action-card ${u.multiTree ? 'active' : ''}">
+            <div class="card-top">
+              <div class="card-title-col"><div class="card-name">Multi-Tree Cutting</div><div class="card-meta">Chop 2 trees simultaneously</div></div>
+              ${u.multiTree ? '<span class="badge badge-green">Owned</span>' : `<button class="btn btn-primary btn-sm" data-action="buy-multitree" ${this.game.state.gp >= SHOP_UPGRADES.multiTreeCost ? '' : 'disabled'}>${SHOP_UPGRADES.multiTreeCost} GP</button>`}
+            </div>
+          </div>
+          <div class="action-card">
+            <div class="card-top">
+              <div class="card-title-col"><div class="card-name">+12 Bank Slots</div><div class="card-meta">Capacity: ${this.game.state.maxBankSlots}</div></div>
+              <button class="btn btn-primary btn-sm" data-action="buy-bank" ${this.game.state.gp >= SHOP_UPGRADES.bankSlotCost ? '' : 'disabled'}>${SHOP_UPGRADES.bankSlotCost} GP</button>
+            </div>
+          </div>
+        </div>
+        ${tierList('Cooking Fires', 'fires', u.fireTier)}
+        ${tierList('Auto-Eat Upgrades', 'autoEat', u.autoEatTier)}
+      `;
+    } else if (this.shopSubTab === 'materials') {
+      content = `<div class="card-grid">
+        ${SHOP_UPGRADES.materials.map((m) => `
+          <div class="action-card">
+            <div class="card-top">
+              <div class="card-title-col"><div class="card-name">${m.qty}× ${ITEMS[m.itemId]?.name || m.itemId}</div><div class="card-meta">${m.desc}</div></div>
+              <button class="btn btn-primary btn-sm" data-action="buy-mat" data-id="${m.itemId}" ${this.game.state.gp >= m.cost ? '' : 'disabled'}>${m.cost} GP</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>`;
+    } else {
+      content = `<div class="card-grid">
+        ${SHOP_UPGRADES.slayerItems.map((s) => `
+          <div class="action-card">
+            <div class="card-top">
+              <div class="card-title-col"><div class="card-name">${s.name}</div><div class="card-meta">${s.desc}</div></div>
+              <button class="btn btn-primary btn-sm" data-action="buy-slayer" data-id="${s.id}" ${this.game.state.slayerCoins >= s.costSC ? '' : 'disabled'}>${s.costSC} SC</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>`;
+    }
+
+    this.panelBodyEl.innerHTML = `
+      <div class="subtabs">
+        <button class="subtab ${this.shopSubTab === 'tools' ? 'active' : ''}" data-action="shop-tab" data-tab="tools">Tools</button>
+        <button class="subtab ${this.shopSubTab === 'utility' ? 'active' : ''}" data-action="shop-tab" data-tab="utility">Utility</button>
+        <button class="subtab ${this.shopSubTab === 'materials' ? 'active' : ''}" data-action="shop-tab" data-tab="materials">Materials/Seeds</button>
+        <button class="subtab ${this.shopSubTab === 'slayer' ? 'active' : ''}" data-action="shop-tab" data-tab="slayer">Slayer</button>
+      </div>
+      ${content}
+    `;
+  }
+
+  renderEquipment() {
+    const pStats = this.game.getCombatStats();
+    this.renderPlainHeader('Equipment', 'shield', '#60a5fa', '11 Gear Slots + Potion & Familiar', `CB Lv ${pStats.combatLevel}`);
+    const slots = [
+      { key: 'helmet', label: 'Helmet' }, { key: 'cape', label: 'Cape' },
+      { key: 'amulet', label: 'Amulet' }, { key: 'body', label: 'Platebody' },
+      { key: 'legs', label: 'Platelegs' }, { key: 'gloves', label: 'Gloves' },
+      { key: 'boots', label: 'Boots' }, { key: 'ring', label: 'Ring' },
+      { key: 'weapon', label: 'Weapon' }, { key: 'shield', label: 'Shield' },
+      { key: 'quiver', label: 'Quiver' },
+    ];
+    const bankGear = Object.entries(this.game.state.bank).filter(([id, q]) => q > 0 && ITEMS[id]?.category === 'equipment');
+
+    this.panelBodyEl.innerHTML = `
+      <div class="stat-summary">
+        <div class="stat-row"><span>Melee Atk/Str</span><strong>+${pStats.atkBonus} / +${pStats.strBonus}</strong></div>
+        <div class="stat-row"><span>Ranged / Magic</span><strong>+${pStats.rngBonus} / +${pStats.magBonus}</strong></div>
+        <div class="stat-row"><span>Defence Bonus</span><strong>+${pStats.defBonus}</strong></div>
+        <div class="stat-row"><span>Damage Red.</span><strong>${Math.round(pStats.damageReduction * 100)}%</strong></div>
+      </div>
+      <div class="equip-grid">
+        ${slots.map((s) => {
+          const it = this.game.state.equipment[s.key] ? ITEMS[this.game.state.equipment[s.key]] : null;
+          return `
+            <div class="equip-slot">
+              <div class="card-meta">${s.label}</div>
+              <div class="card-top">
+                <div class="card-icon">${itemIconHtml(it, 16)}</div>
+                <div class="card-title-col">
+                  <div class="card-name" style="font-size:11px">${it ? it.name : 'Empty'}</div>
+                </div>
+              </div>
+              ${it ? `<button class="btn btn-sm" data-action="unequip" data-slot="${s.key}">Unequip</button>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="nav-section-label" style="padding-left:0">Gear in Bank (${bankGear.length})</div>
+      <div class="card-grid">
+        ${bankGear.slice(0, 30).map(([id, q]) => {
+          const it = ITEMS[id];
+          return `
+            <div class="action-card">
+              <div class="card-top">
+                <div class="card-icon">${itemIconHtml(it, 16)}</div>
+                <div class="card-title-col">
+                  <div class="card-name">${it.name} (×${q})</div>
+                  <div class="card-meta">Slot: ${it.slot} • Req Lv ${it.reqLevel || 1}</div>
+                </div>
+                <button class="btn btn-emerald btn-sm" data-action="equip" data-id="${id}">Equip</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  updateLiveBars() {
+    const act = this.game.state.activeActivity;
+    if (!act) {
+      this.pillIconEl.innerHTML = svgIcon('island', '#22c55e', 18);
+      this.pillTitleEl.textContent = 'Idle on Melvor Isle';
+      this.pillSubEl.textContent = 'Click a skill or 3D zone to begin';
+      this.pillBarEl.style.width = '0%';
+      this.pillMetaEl.textContent = 'Ready';
+      this.pillStopBtn.classList.add('hidden');
+    } else {
+      this.pillStopBtn.classList.remove('hidden');
+      const meta = SKILLS_META[act.type] || { iconKey: 'sword', color: '#ef4444', name: act.type };
+      this.pillIconEl.innerHTML = svgIcon(meta.iconKey, meta.color, 18);
+
+      if (act.type === 'combat' && this.game.state.combat) {
+        const c = this.game.state.combat;
+        const m = MONSTERS.find((x) => x.id === c.monsterId);
+        this.pillTitleEl.textContent = `Fighting ${m?.name || 'Monster'}`;
+        this.pillSubEl.textContent = `Hero ${this.game.state.playerHp}/${this.game.getPlayerMaxHp()} HP`;
+        this.pillBarEl.style.width = `${c.respawning ? 0 : (c.enemyHp / c.enemyMaxHp) * 100}%`;
+        this.pillMetaEl.textContent = c.respawning ? `Respawn ${c.respawnTimer.toFixed(1)}s` : `${c.enemyHp}/${c.enemyMaxHp} HP`;
+      } else {
+        const elapsed = act.type === 'woodcutting' ? act.trees[0].elapsed : act.elapsed;
+        const dur = act.type === 'woodcutting' ? act.trees[0].duration : act.duration;
+        this.pillTitleEl.textContent = `Training ${meta.name}`;
+        this.pillSubEl.textContent = `Lv ${this.game.getSkillLevel(act.type)}`;
+        this.pillBarEl.style.width = `${Math.min(100, (elapsed / dur) * 100).toFixed(1)}%`;
+        this.pillMetaEl.textContent = `${Math.max(0, dur - elapsed).toFixed(1)}s`;
+      }
+    }
+
+    // Live bars inside current panel
+    if (this.currentView === 'woodcutting' && act?.type === 'woodcutting') {
+      for (const t of act.trees) {
+        const bar = this.panelBodyEl.querySelector(`[data-bar-id="wc:${t.id}"]`);
+        if (bar) bar.style.width = `${((t.elapsed / t.duration) * 100).toFixed(1)}%`;
+      }
+    } else if (this.currentView === 'mining') {
+      for (const o of MINING_ORES) {
+        const rock = this.game.state.miningRocks[o.id];
+        const rBar = this.panelBodyEl.querySelector(`[data-rock-bar="${o.id}"]`);
+        const rTxt = this.panelBodyEl.querySelector(`[data-rock-text="${o.id}"]`);
+        if (rBar) rBar.style.width = rock.depleted ? '0%' : `${((rock.hp / rock.maxHp) * 100).toFixed(1)}%`;
+        if (rTxt) rTxt.textContent = rock.depleted ? `Respawning ${Math.ceil(rock.respawnRemaining)}s` : `${rock.hp}/${rock.maxHp}`;
+      }
+      if (act?.type === 'mining') {
+        const rock = this.game.state.miningRocks[act.oreId];
+        const bar = this.panelBodyEl.querySelector(`[data-bar-id="mine:${act.oreId}"]`);
+        if (bar) bar.style.width = rock.depleted ? '0%' : `${((act.elapsed / act.duration) * 100).toFixed(1)}%`;
+      }
+    } else if (this.currentView === 'farming') {
+      this.game.state.farmingPlots.forEach((plot, idx) => {
+        if (!plot.cropId) return;
+        const bar = this.panelBodyEl.querySelector(`[data-farm-bar="${idx}"]`);
+        if (bar) bar.style.width = `${plot.ready ? 100 : ((plot.elapsed / plot.duration) * 100).toFixed(1)}%`;
+      });
+    } else if (this.currentView === 'combat' && act?.type === 'combat' && this.game.state.combat) {
+      const c = this.game.state.combat;
+      const mon = MONSTERS.find((m) => m.id === c.monsterId);
+      const pStats = this.game.getCombatStats();
+      const maxHp = this.game.getPlayerMaxHp();
+      const setW = (sel, pct) => {
+        const el = this.panelBodyEl.querySelector(sel);
+        if (el) el.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`;
+      };
+      setW('[data-combat-bar="player-hp"]', (this.game.state.playerHp / maxHp) * 100);
+      setW('[data-combat-bar="enemy-hp"]', c.respawning ? 0 : (c.enemyHp / c.enemyMaxHp) * 100);
+      setW('[data-combat-bar="player-atk"]', (c.playerTimer / pStats.attackSpeed) * 100);
+      setW('[data-combat-bar="enemy-atk"]', mon ? (c.enemyTimer / mon.attackSpeed) * 100 : 0);
+      const pTxt = this.panelBodyEl.querySelector('[data-combat-text="player-hp"]');
+      if (pTxt) pTxt.textContent = `${this.game.state.playerHp} / ${maxHp}`;
+      const eTxt = this.panelBodyEl.querySelector('[data-combat-text="enemy-hp"]');
+      if (eTxt) eTxt.textContent = c.respawning ? `Respawn ${c.respawnTimer.toFixed(1)}s` : `${c.enemyHp} / ${c.enemyMaxHp}`;
+    } else if (act) {
+      const key = act.recipeId || act.fishId || act.logId || act.npcId || act.constId || (act.type === 'agility' ? 'run' : '');
+      const bar = this.panelBodyEl.querySelector(`[data-bar-id="${act.type}:${key}"]`);
+      if (bar) bar.style.width = `${Math.min(100, (act.elapsed / act.duration) * 100).toFixed(1)}%`;
+    }
+  }
+
+  showToast(text, kind = 'info') {
+    const div = document.createElement('div');
+    div.className = `toast ${kind === 'levelup' ? 'levelup' : ''}`;
+    div.textContent = text;
+    this.toastEl.appendChild(div);
+    setTimeout(() => div.remove(), 3400);
+  }
+
+  openOfflineModal(summary) {
+    const mins = Math.floor(summary.elapsedSec / 60);
+    const secs = summary.elapsedSec % 60;
+    const itemsList = Object.entries(summary.items)
+      .map(([id, qty]) => `<li>${ITEMS[id]?.name || id}: <strong>+${qty.toLocaleString()}</strong></li>`)
+      .join('');
+    this.modalCardEl.innerHTML = `
+      <h2>Welcome Back!</h2>
+      <div class="card-meta">Offline progress (${mins}m ${secs}s):</div>
+      <div class="stat-summary">
+        <div class="stat-row"><span>XP Gained</span><strong>+${summary.xp.toLocaleString()}</strong></div>
+        <div class="stat-row"><span>GP Earned</span><strong>+${summary.gp.toLocaleString()}</strong></div>
+        <div class="stat-row"><span>Kills</span><strong>${summary.kills}</strong></div>
+      </div>
+      ${itemsList ? `<ul style="margin:0;padding-left:18px;font-size:13px;max-height:150px;overflow:auto">${itemsList}</ul>` : ''}
+      <div class="modal-actions"><button id="modal-close-btn" class="btn btn-primary">Continue</button></div>
+    `;
+    this.modalOverlayEl.classList.remove('hidden');
+    document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
+  }
+
+  openSettingsModal() {
+    const saveJson = this.game.exportSave();
+    this.modalCardEl.innerHTML = `
+      <h2>Save & Settings</h2>
+      <div class="card-meta">Auto-saves every 15s to browser storage.</div>
+      <textarea id="save-json-area" class="modal-textarea">${saveJson}</textarea>
+      <div class="modal-actions">
+        <button id="btn-reset-save" class="btn btn-danger">Reset Progress</button>
+        <button id="btn-import-save" class="btn btn-emerald">Import JSON</button>
+        <button id="modal-close-btn" class="btn btn-primary">Close</button>
+      </div>
+    `;
+    this.modalOverlayEl.classList.remove('hidden');
+    document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
+    document.getElementById('btn-import-save').addEventListener('click', () => {
+      try {
+        this.game.importSave(document.getElementById('save-json-area').value.trim());
+        this.closeModal();
+        this.showToast('Save imported!', 'info');
+      } catch {
+        this.showToast('Invalid save JSON.', 'warn');
+      }
+    });
+    document.getElementById('btn-reset-save').addEventListener('click', () => {
+      this.game.resetSave();
+      this.closeModal();
+      this.showToast('Save reset.', 'info');
+    });
+  }
+
+  closeModal() {
+    this.modalOverlayEl.classList.add('hidden');
+  }
+}

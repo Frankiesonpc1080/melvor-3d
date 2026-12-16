@@ -1,0 +1,1784 @@
+import {
+  AGILITY_OBSTACLES,
+  ASTROLOGY_CONSTELLATIONS,
+  BONES,
+  COMBAT_AREAS,
+  COOKING_RECIPES,
+  CRAFTING_RECIPES,
+  DUNGEONS,
+  FARMING_CROPS,
+  FIREMAKING_LOGS,
+  FISH_LIST,
+  FISHING_AREAS,
+  FLETCHING_RECIPES,
+  HERBLORE_POTIONS,
+  ITEMS,
+  MAX_LEVEL,
+  MINING_GEMS,
+  MINING_ORES,
+  MONSTERS,
+  PRAYERS,
+  RUNECRAFTING_RECIPES,
+  SHOP_UPGRADES,
+  SKILLS_META,
+  SLAYER_AREAS,
+  SMITHING_RECIPES,
+  SPELLS,
+  SUMMONING_FAMILIARS,
+  THIEVING_NPCS,
+  TOWNSHIP_BUILDINGS,
+  TREES,
+  XP_TABLE,
+  levelForXp,
+  xpForLevel,
+} from '../data/gameData.js';
+
+const SAVE_KEY = 'melvor3d_save_v2';
+const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+
+function createInitialState() {
+  const skills = {};
+  for (const id of Object.keys(SKILLS_META)) {
+    skills[id] = id === 'hitpoints' ? xpForLevel(10) : 0;
+  }
+
+  const miningRocks = {};
+  for (const ore of MINING_ORES) {
+    miningRocks[ore.id] = {
+      hp: ore.rockHp,
+      maxHp: ore.rockHp,
+      depleted: false,
+      respawnRemaining: 0,
+    };
+  }
+
+  const farmingPlots = [
+    { type: 'allotment', cropId: null, elapsed: 0, duration: 30, ready: false },
+    { type: 'allotment', cropId: null, elapsed: 0, duration: 30, ready: false },
+    { type: 'herb',      cropId: null, elapsed: 0, duration: 40, ready: false },
+    { type: 'herb',      cropId: null, elapsed: 0, duration: 40, ready: false },
+    { type: 'tree',      cropId: null, elapsed: 0, duration: 60, ready: false },
+    { type: 'tree',      cropId: null, elapsed: 0, duration: 60, ready: false },
+  ];
+
+  return {
+    version: 2,
+    gp: 75,
+    slayerCoins: 0,
+    prayerPoints: 15,
+    stardust: 0,
+    goldenStardust: 0,
+    maxBankSlots: 60,
+    skills,
+    mastery: {},
+    masteryPool: {},
+    bank: {
+      shrimp: 5,
+      potato_seeds: 3,
+      air_rune: 30,
+      mind_rune: 20,
+    },
+    equipment: {
+      helmet: null,
+      body: null,
+      legs: null,
+      boots: null,
+      gloves: null,
+      cape: null,
+      amulet: null,
+      ring: null,
+      weapon: null,
+      shield: null,
+      quiver: null,
+    },
+    upgrades: {
+      axeTier: 0,
+      pickaxeTier: 0,
+      rodTier: 0,
+      fireTier: 0,
+      autoEatTier: 0,
+      multiTree: false,
+    },
+    combatStyle: 'attack', // attack | strength | defence | ranged | magic
+    selectedFoodId: 'shrimp',
+    activeSpell: 'wind_strike',
+    activePrayers: [],
+    activePotion: null, // { itemId, charges }
+    activeFamiliar: null,
+    playerHp: 100,
+    regenTimer: 0,
+    activeActivity: null,
+    combat: null,
+    bonfire: null, // { logId, remaining, bonus }
+    farmingPlots,
+    agilityCourse: new Array(10).fill(null),
+    summoningMarks: {},
+    astrologyMods: {}, // { constId: { stdLevel, uniLevel } }
+    slayerTask: null,  // { monsterId, remaining, total, tier }
+    autoSlayer: false,
+    township: {
+      population: 18,
+      happiness: 85,
+      education: 12,
+      seasonIdx: 0,
+      seasonTimer: 0,
+      taxTimer: 0,
+      pendingGp: 0,
+      buildings: {
+        basic_shelter: 2,
+      },
+    },
+    dungeonCounts: {},
+    miningRocks,
+    stats: {
+      totalKills: 0,
+      totalActions: 0,
+      totalDungeons: 0,
+    },
+    lastSavedAt: Date.now(),
+  };
+}
+
+export class GameState {
+  constructor() {
+    this.listeners = new Map();
+    this.state = createInitialState();
+    this.saveAccumulator = 0;
+  }
+
+  on(event, fn) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event).add(fn);
+    return () => this.listeners.get(event)?.delete(fn);
+  }
+
+  emit(event, payload) {
+    const set = this.listeners.get(event);
+    if (!set) return;
+    for (const fn of set) fn(payload);
+  }
+
+  getSkillLevel(skillId) {
+    return levelForXp(this.state.skills[skillId] || 0);
+  }
+
+  getTotalLevel() {
+    let total = 0;
+    for (const id of Object.keys(SKILLS_META)) {
+      total += this.getSkillLevel(id);
+    }
+    return total;
+  }
+
+  getSkillProgress(skillId) {
+    const xp = this.state.skills[skillId] || 0;
+    const level = levelForXp(xp);
+    if (level >= MAX_LEVEL) {
+      return { level, xp, nextXp: XP_TABLE[MAX_LEVEL], pct: 100 };
+    }
+    const curFloor = xpForLevel(level);
+    const nextXp = xpForLevel(level + 1);
+    const pct = Math.max(0, Math.min(100, ((xp - curFloor) / (nextXp - curFloor)) * 100));
+    return { level, xp, nextXp, pct };
+  }
+
+  getMasteryLevel(key) {
+    return Math.min(99, levelForXp(this.state.mastery[key] || 0));
+  }
+
+  getMasteryPoolCap(skillId) {
+    const counts = {
+      woodcutting: TREES.length,
+      mining: MINING_ORES.length,
+      fishing: FISH_LIST.length,
+      firemaking: FIREMAKING_LOGS.length,
+      cooking: COOKING_RECIPES.length,
+      smithing: SMITHING_RECIPES.length,
+      fletching: FLETCHING_RECIPES.length,
+      crafting: CRAFTING_RECIPES.length,
+      runecrafting: RUNECRAFTING_RECIPES.length,
+      herblore: HERBLORE_POTIONS.length,
+      thieving: THIEVING_NPCS.length,
+      farming: FARMING_CROPS.length,
+      agility: AGILITY_OBSTACLES.length,
+      summoning: SUMMONING_FAMILIARS.length,
+      astrology: ASTROLOGY_CONSTELLATIONS.length,
+    };
+    return Math.max(40000, (counts[skillId] || 10) * 8000);
+  }
+
+  getMasteryPoolInfo(skillId) {
+    const cap = this.getMasteryPoolCap(skillId);
+    const pool = Math.min(cap, this.state.masteryPool[skillId] || 0);
+    const pct = (pool / cap) * 100;
+    return {
+      pool: Math.floor(pool),
+      cap,
+      pct,
+      c10: pct >= 10,
+      c25: pct >= 25,
+      c50: pct >= 50,
+      c95: pct >= 95,
+    };
+  }
+
+  spendMasteryPool(skillId, actionId) {
+    const key = `${skillId}:${actionId}`;
+    const curLvl = this.getMasteryLevel(key);
+    if (curLvl >= 99) return;
+    const needed = xpForLevel(curLvl + 1) - (this.state.mastery[key] || 0);
+    const pool = this.state.masteryPool[skillId] || 0;
+    if (pool < needed) {
+      this.emit('toast', { text: `Need ${needed.toLocaleString()} Pool XP for next Mastery level.`, kind: 'warn' });
+      return;
+    }
+    this.state.masteryPool[skillId] = pool - needed;
+    this.state.mastery[key] = (this.state.mastery[key] || 0) + needed;
+    this.emit('toast', { text: `Upgraded Mastery to Lv ${curLvl + 1}!`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  getAgilityBonuses() {
+    let gpMult = 0;
+    let speedMult = 0;
+    for (const obsId of this.state.agilityCourse) {
+      if (!obsId) continue;
+      const obs = AGILITY_OBSTACLES.find((o) => o.id === obsId);
+      if (!obs) continue;
+      if (/GP/i.test(obs.bonuses)) gpMult += 0.03;
+      if (/Interval/i.test(obs.bonuses)) speedMult += 0.02;
+    }
+    return { gpMult, speedMult };
+  }
+
+  getAstrologyBonusCount() {
+    let std = 0;
+    let uni = 0;
+    for (const mod of Object.values(this.state.astrologyMods)) {
+      std += mod.stdLevel || 0;
+      uni += mod.uniLevel || 0;
+    }
+    return { std, uni };
+  }
+
+  getPlayerMaxHp() {
+    return this.getSkillLevel('hitpoints') * 10;
+  }
+
+  getBankUsedSlots() {
+    return Object.keys(this.state.bank).filter((k) => this.state.bank[k] > 0).length;
+  }
+
+  getToolColor(kind) {
+    const tier = kind === 'axe' ? this.state.upgrades.axeTier : this.state.upgrades.pickaxeTier;
+    const keys = ['bronze', 'iron', 'steel', 'mithril', 'adamant', 'rune', 'dragon'];
+    const map = {
+      bronze: '#cd7f32', iron: '#9ca3af', steel: '#cbd5e1',
+      mithril: '#3b82f6', adamant: '#10b981', rune: '#06b6d4', dragon: '#dc2626',
+    };
+    return map[keys[Math.min(keys.length - 1, tier)]] || '#cd7f32';
+  }
+
+  getMaxRockHp(ore) {
+    const pick = SHOP_UPGRADES.pickaxes[this.state.upgrades.pickaxeTier - 1];
+    return ore.rockHp + (pick ? pick.bonusHp : 0);
+  }
+
+  getCombatType() {
+    if (this.state.combatStyle === 'ranged') return 'ranged';
+    if (this.state.combatStyle === 'magic') return 'magic';
+    return 'melee';
+  }
+
+  getCombatTriangleMod(playerType, enemyType) {
+    if (playerType === enemyType) return { dmgMult: 1.0, drOffset: 0, label: 'Neutral' };
+    const wins =
+      (playerType === 'melee' && enemyType === 'ranged') ||
+      (playerType === 'ranged' && enemyType === 'magic') ||
+      (playerType === 'magic' && enemyType === 'melee');
+    if (wins) return { dmgMult: 1.15, drOffset: 0.12, label: 'Advantage (+15%)' };
+    return { dmgMult: 0.85, drOffset: -0.10, label: 'Disadvantage (-15%)' };
+  }
+
+  getCombatStats() {
+    const atkLvl = this.getSkillLevel('attack');
+    const strLvl = this.getSkillLevel('strength');
+    const defLvl = this.getSkillLevel('defence');
+    const rngLvl = this.getSkillLevel('ranged');
+    const magLvl = this.getSkillLevel('magic');
+    const prayLvl = this.getSkillLevel('prayer');
+
+    let atkBonus = 0;
+    let strBonus = 0;
+    let defBonus = 0;
+    let rngBonus = 0;
+    let magBonus = 0;
+    let damageReduction = 0;
+    let attackSpeed = 2.4;
+
+    for (const slot of Object.keys(this.state.equipment)) {
+      const itemId = this.state.equipment[slot];
+      const item = itemId ? ITEMS[itemId] : null;
+      if (!item) continue;
+      atkBonus += item.attackBonus || 0;
+      strBonus += item.strengthBonus || 0;
+      defBonus += item.defenceBonus || 0;
+      rngBonus += item.rangedBonus || 0;
+      magBonus += item.magicBonus || 0;
+      damageReduction += item.damageReduction || 0;
+      if (slot === 'weapon' && item.attackSpeed) {
+        attackSpeed = item.attackSpeed;
+      }
+    }
+
+    // Active Prayers
+    let prayAccMult = 1;
+    let prayStrMult = 1;
+    let prayDefMult = 1;
+    for (const pid of this.state.activePrayers) {
+      const p = PRAYERS.find((x) => x.id === pid);
+      if (!p) continue;
+      if (/Accuracy/i.test(p.effects)) prayAccMult += 0.12;
+      if (/Maximum Hit|Strength/i.test(p.effects)) prayStrMult += 0.10;
+      if (/Evasion|Protect/i.test(p.effects)) prayDefMult += 0.15;
+    }
+
+    const cType = this.getCombatType();
+    let accuracyRating = 640;
+    let maxHit = 5;
+
+    if (cType === 'ranged') {
+      const effRng = rngLvl + 3;
+      accuracyRating = (effRng + 8) * (rngBonus + 64) * prayAccMult;
+      maxHit = Math.max(4, Math.floor((2.5 + (effRng * (rngBonus + strBonus + 44)) / 40) * prayStrMult));
+    } else if (cType === 'magic') {
+      const spell = SPELLS.find((s) => s.id === this.state.activeSpell) || SPELLS[0];
+      const effMag = magLvl + 3;
+      accuracyRating = (effMag + 8) * (magBonus + 64) * prayAccMult;
+      const spellBase = spell ? spell.maxHit : 20;
+      maxHit = Math.max(5, Math.floor(spellBase * (1 + magBonus * 0.008) * prayStrMult));
+    } else {
+      const effAtk = atkLvl + (this.state.combatStyle === 'attack' ? 3 : 0);
+      const effStr = strLvl + (this.state.combatStyle === 'strength' ? 3 : 0);
+      accuracyRating = (effAtk + 8) * (atkBonus + 64) * prayAccMult;
+      maxHit = Math.max(3, Math.floor((2.4 + (effStr * (strBonus + 44)) / 40) * prayStrMult));
+    }
+
+    const effDef = defLvl + (this.state.combatStyle === 'defence' ? 3 : 0);
+    const defenceRating = (effDef + 8) * (defBonus + 64) * prayDefMult;
+    const highestOff = Math.max(atkLvl + strLvl, rngLvl * 1.5, magLvl * 1.5);
+    const combatLevel = Math.floor(
+      0.25 * (defLvl + this.getSkillLevel('hitpoints') + Math.floor(prayLvl / 2)) + 0.325 * highestOff
+    );
+
+    return {
+      atkLvl, strLvl, defLvl, rngLvl, magLvl,
+      atkBonus, strBonus, defBonus, rngBonus, magBonus,
+      damageReduction: Math.min(0.75, damageReduction),
+      attackSpeed,
+      accuracyRating,
+      defenceRating,
+      maxHit,
+      combatLevel,
+      combatType: cType,
+    };
+  }
+
+  getPreservationChance(skillId) {
+    const pool = this.getMasteryPoolInfo(skillId);
+    const astro = this.getAstrologyBonusCount();
+    let chance = (pool.c25 ? 0.05 : 0) + Math.min(0.10, astro.std * 0.005);
+    if (this.state.activePotion?.itemId?.includes('preservation')) chance += 0.10;
+    return Math.min(0.80, chance);
+  }
+
+  getDoubleChance(skillId, targetId) {
+    const pool = this.getMasteryPoolInfo(skillId);
+    const mLvl = this.getMasteryLevel(`${skillId}:${targetId}`);
+    let chance = Math.min(0.25, (mLvl - 1) * 0.0025) + (pool.c95 ? 0.05 : 0);
+    if (skillId === 'fishing') {
+      const rod = SHOP_UPGRADES.rods[this.state.upgrades.rodTier - 1];
+      if (rod) chance += rod.doubleChance;
+    }
+    return Math.min(0.80, chance);
+  }
+
+  getActionDuration(skillId, targetId) {
+    const masteryBonus = Math.min(0.18, (this.getMasteryLevel(`${skillId}:${targetId}`) - 1) * 0.0018);
+    const pool = this.getMasteryPoolInfo(skillId);
+    const agi = this.getAgilityBonuses();
+    let speedMult = 1 - masteryBonus - (pool.c50 ? 0.05 : 0) - agi.speedMult;
+
+    let base = 3.0;
+    if (skillId === 'woodcutting') {
+      base = TREES.find((t) => t.id === targetId)?.interval || 3.0;
+      const axe = SHOP_UPGRADES.axes[this.state.upgrades.axeTier - 1];
+      if (axe) speedMult -= axe.speedBonus;
+    } else if (skillId === 'mining') {
+      base = MINING_ORES.find((o) => o.id === targetId)?.interval || 3.0;
+      const pick = SHOP_UPGRADES.pickaxes[this.state.upgrades.pickaxeTier - 1];
+      if (pick) speedMult -= pick.speedBonus;
+    } else if (skillId === 'fishing') {
+      base = FISH_LIST.find((f) => f.id === targetId)?.interval || 5.0;
+      const rod = SHOP_UPGRADES.rods[this.state.upgrades.rodTier - 1];
+      if (rod) speedMult -= rod.speedBonus;
+    } else if (skillId === 'firemaking') {
+      base = FIREMAKING_LOGS.find((l) => l.id === targetId)?.interval || 2.0;
+    } else if (skillId === 'cooking') {
+      base = COOKING_RECIPES.find((c) => c.id === targetId)?.interval || 2.5;
+      const fire = SHOP_UPGRADES.fires[this.state.upgrades.fireTier - 1];
+      if (fire) speedMult -= fire.speedBonus;
+    } else if (skillId === 'smithing') {
+      base = SMITHING_RECIPES.find((r) => r.id === targetId)?.interval || 2.2;
+    } else if (skillId === 'fletching') {
+      base = FLETCHING_RECIPES.find((r) => r.id === targetId)?.interval || 2.2;
+    } else if (skillId === 'crafting') {
+      base = CRAFTING_RECIPES.find((r) => r.id === targetId)?.interval || 2.4;
+    } else if (skillId === 'runecrafting') {
+      base = RUNECRAFTING_RECIPES.find((r) => r.id === targetId)?.interval || 2.2;
+    } else if (skillId === 'herblore') {
+      base = HERBLORE_POTIONS.find((r) => r.id === targetId)?.interval || 2.4;
+    } else if (skillId === 'thieving') {
+      base = THIEVING_NPCS.find((n) => n.id === targetId)?.interval || 3.0;
+    } else if (skillId === 'summoning') {
+      base = SUMMONING_FAMILIARS.find((f) => f.id === targetId)?.interval || 4.0;
+    } else if (skillId === 'astrology') {
+      base = ASTROLOGY_CONSTELLATIONS.find((c) => c.id === targetId)?.interval || 3.0;
+    }
+    return Math.max(0.7, base * Math.max(0.30, speedMult));
+  }
+
+  getCookingBurnChance(recipe) {
+    const cookLvl = this.getSkillLevel('cooking');
+    const mastery = this.getMasteryLevel(`cooking:${recipe.id}`);
+    const fire = SHOP_UPGRADES.fires[this.state.upgrades.fireTier - 1];
+    const fireReduce = fire ? fire.burnReduce : 0;
+    const levelDelta = Math.max(0, cookLvl - recipe.level) * 0.004;
+    const masteryReduce = mastery * 0.006;
+    return Math.max(0, recipe.baseBurn - fireReduce - levelDelta - masteryReduce);
+  }
+
+  hasIngredients(ingredients) {
+    if (!ingredients) return true;
+    for (const [itemId, qty] of Object.entries(ingredients)) {
+      if ((this.state.bank[itemId] || 0) < qty) return false;
+    }
+    return true;
+  }
+
+  consumeIngredients(ingredients, skillId = null) {
+    if (!ingredients) return;
+    if (skillId && Math.random() < this.getPreservationChance(skillId)) {
+      return; // Preserved!
+    }
+    for (const [itemId, qty] of Object.entries(ingredients)) {
+      this.removeItem(itemId, qty);
+    }
+  }
+
+  addItem(itemId, qty = 1, silent = false) {
+    if (qty <= 0 || !ITEMS[itemId]) return true;
+    const existing = this.state.bank[itemId] || 0;
+    if (existing === 0 && this.getBankUsedSlots() >= this.state.maxBankSlots) {
+      if (!silent) this.emit('toast', { text: 'Bank is full! Sell items or buy more slots.', kind: 'warn' });
+      return false;
+    }
+    this.state.bank[itemId] = existing + qty;
+    return true;
+  }
+
+  removeItem(itemId, qty = 1) {
+    const cur = this.state.bank[itemId] || 0;
+    if (cur < qty) return false;
+    const next = cur - qty;
+    if (next <= 0) delete this.state.bank[itemId];
+    else this.state.bank[itemId] = next;
+    return true;
+  }
+
+  addXp(skillId, amount, silent = false) {
+    if (amount <= 0) return;
+    const oldLevel = this.getSkillLevel(skillId);
+    this.state.skills[skillId] = (this.state.skills[skillId] || 0) + amount;
+    const newLevel = this.getSkillLevel(skillId);
+    if (newLevel > oldLevel) {
+      if (skillId === 'hitpoints') {
+        this.state.playerHp = Math.min(this.getPlayerMaxHp(), this.state.playerHp + (newLevel - oldLevel) * 10);
+      }
+      if (!silent) {
+        this.emit('level_up', { skillId, level: newLevel });
+        this.emit('toast', {
+          text: `${SKILLS_META[skillId]?.name || skillId} reached Level ${newLevel}!`,
+          kind: 'levelup',
+        });
+      }
+    }
+  }
+
+  addMasteryXp(skillId, targetId, amount) {
+    const key = `${skillId}:${targetId}`;
+    this.state.mastery[key] = (this.state.mastery[key] || 0) + amount;
+    const poolInfo = this.getMasteryPoolInfo(skillId);
+    const poolGain = amount * (poolInfo.c10 ? 0.30 : 0.25);
+    this.state.masteryPool[skillId] = Math.min(
+      this.getMasteryPoolCap(skillId),
+      (this.state.masteryPool[skillId] || 0) + poolGain
+    );
+  }
+
+  maybeDiscoverMark(skillName, silent = false) {
+    const matching = SUMMONING_FAMILIARS.filter(
+      (f) =>
+        this.getSkillLevel('summoning') >= f.level &&
+        (f.discoveredIn.toLowerCase().includes(skillName.toLowerCase()) || f.discoveredIn === 'All Skills')
+    );
+    if (matching.length === 0) return;
+    if (Math.random() < 0.08) {
+      const fam = matching[Math.floor(Math.random() * matching.length)];
+      this.state.summoningMarks[fam.id] = (this.state.summoningMarks[fam.id] || 0) + 1;
+      if (!silent) {
+        this.emit('toast', { text: `Discovered Mark of the ${fam.name}!`, kind: 'info' });
+      }
+    }
+  }
+
+  // --- Skill Starters ---
+
+  startWoodcutting(treeId) {
+    const tree = TREES.find((t) => t.id === treeId);
+    if (!tree) return;
+    if (this.getSkillLevel('woodcutting') < tree.level) {
+      this.emit('toast', { text: `Requires Woodcutting Level ${tree.level}.`, kind: 'warn' });
+      return;
+    }
+    const act = this.state.activeActivity;
+    if (act && act.type === 'woodcutting' && this.state.upgrades.multiTree) {
+      const idx = act.trees.findIndex((t) => t.id === treeId);
+      if (idx >= 0) {
+        if (act.trees.length === 1) {
+          this.stopActivity();
+          return;
+        }
+        act.trees.splice(idx, 1);
+      } else {
+        if (act.trees.length >= 2) act.trees.shift();
+        act.trees.push({ id: treeId, elapsed: 0, duration: this.getActionDuration('woodcutting', treeId) });
+      }
+      this.state.combat = null;
+      this.emit('state_changed');
+      return;
+    }
+    if (act && act.type === 'woodcutting' && act.trees[0]?.id === treeId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'woodcutting',
+      trees: [{ id: treeId, elapsed: 0, duration: this.getActionDuration('woodcutting', treeId) }],
+    };
+    this.emit('state_changed');
+  }
+
+  startMining(oreId) {
+    const ore = MINING_ORES.find((o) => o.id === oreId);
+    if (!ore) return;
+    if (this.getSkillLevel('mining') < ore.level) {
+      this.emit('toast', { text: `Requires Mining Level ${ore.level}.`, kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === 'mining' && this.state.activeActivity.oreId === oreId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'mining',
+      oreId,
+      elapsed: 0,
+      duration: this.getActionDuration('mining', oreId),
+    };
+    this.emit('state_changed');
+  }
+
+  startFishing(fishId) {
+    const fish = FISH_LIST.find((f) => f.id === fishId);
+    if (!fish) return;
+    if (this.getSkillLevel('fishing') < fish.level) {
+      this.emit('toast', { text: `Requires Fishing Level ${fish.level}.`, kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === 'fishing' && this.state.activeActivity.fishId === fishId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'fishing',
+      fishId,
+      elapsed: 0,
+      duration: this.getActionDuration('fishing', fishId),
+    };
+    this.emit('state_changed');
+  }
+
+  startFiremaking(logId) {
+    const log = FIREMAKING_LOGS.find((l) => l.id === logId);
+    if (!log) return;
+    if (this.getSkillLevel('firemaking') < log.level) {
+      this.emit('toast', { text: `Requires Firemaking Level ${log.level}.`, kind: 'warn' });
+      return;
+    }
+    if ((this.state.bank[log.itemId] || 0) < 1) {
+      this.emit('toast', { text: `Need ${log.name} in Bank.`, kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === 'firemaking' && this.state.activeActivity.logId === logId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'firemaking',
+      logId,
+      elapsed: 0,
+      duration: this.getActionDuration('firemaking', logId),
+    };
+    this.emit('state_changed');
+  }
+
+  lightBonfire(logId) {
+    const log = FIREMAKING_LOGS.find((l) => l.id === logId);
+    if (!log) return;
+    if (this.getSkillLevel('firemaking') < log.level) {
+      this.emit('toast', { text: `Requires Firemaking Level ${log.level}.`, kind: 'warn' });
+      return;
+    }
+    if ((this.state.bank[log.itemId] || 0) < 10) {
+      this.emit('toast', { text: `Lighting a Bonfire requires 10× ${log.name}.`, kind: 'warn' });
+      return;
+    }
+    this.removeItem(log.itemId, 10);
+    this.state.bonfire = {
+      logId,
+      remaining: log.bonfireDuration * 4,
+      duration: log.bonfireDuration * 4,
+      bonus: log.bonfireBonus,
+    };
+    this.emit('toast', { text: `Lit ${log.name} Bonfire (+${Math.round(log.bonfireBonus * 100)}% FM XP)!`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  startCooking(recipeId) {
+    const rec = COOKING_RECIPES.find((c) => c.id === recipeId);
+    if (!rec) return;
+    if (this.getSkillLevel('cooking') < rec.level) {
+      this.emit('toast', { text: `Requires Cooking Level ${rec.level}.`, kind: 'warn' });
+      return;
+    }
+    if (!this.hasIngredients(rec.ingredients)) {
+      this.emit('toast', { text: 'Missing raw ingredients.', kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === 'cooking' && this.state.activeActivity.recipeId === recipeId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'cooking',
+      recipeId,
+      elapsed: 0,
+      duration: this.getActionDuration('cooking', recipeId),
+    };
+    this.emit('state_changed');
+  }
+
+  startArtisan(skillId, recipeId) {
+    const table = {
+      smithing: SMITHING_RECIPES,
+      fletching: FLETCHING_RECIPES,
+      crafting: CRAFTING_RECIPES,
+      runecrafting: RUNECRAFTING_RECIPES,
+      herblore: HERBLORE_POTIONS,
+      summoning: SUMMONING_FAMILIARS,
+    }[skillId];
+    if (!table) return;
+    const rec = table.find((r) => r.id === recipeId);
+    if (!rec) return;
+    if (this.getSkillLevel(skillId) < rec.level) {
+      this.emit('toast', { text: `Requires ${SKILLS_META[skillId].name} Level ${rec.level}.`, kind: 'warn' });
+      return;
+    }
+    if (skillId === 'summoning' && (this.state.summoningMarks[rec.id] || 0) < 1) {
+      // Allow crafting once discovered or grant 1 starter mark on Lv1 Ent
+      if (rec.id !== 'ent') {
+        this.emit('toast', { text: `Discover a Mark of ${rec.name} by training ${rec.discoveredIn} first!`, kind: 'warn' });
+        return;
+      }
+    }
+    if (!this.hasIngredients(rec.ingredients)) {
+      this.emit('toast', { text: 'Missing required materials.', kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === skillId && this.state.activeActivity.recipeId === recipeId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: skillId,
+      recipeId,
+      elapsed: 0,
+      duration: this.getActionDuration(skillId, recipeId),
+    };
+    this.emit('state_changed');
+  }
+
+  startThieving(npcId) {
+    const npc = THIEVING_NPCS.find((n) => n.id === npcId);
+    if (!npc) return;
+    if (this.getSkillLevel('thieving') < npc.level) {
+      this.emit('toast', { text: `Requires Thieving Level ${npc.level}.`, kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === 'thieving' && this.state.activeActivity.npcId === npcId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'thieving',
+      npcId,
+      elapsed: 0,
+      duration: this.getActionDuration('thieving', npcId),
+    };
+    this.emit('state_changed');
+  }
+
+  startAstrology(constId) {
+    const c = ASTROLOGY_CONSTELLATIONS.find((x) => x.id === constId);
+    if (!c) return;
+    if (this.getSkillLevel('astrology') < c.level) {
+      this.emit('toast', { text: `Requires Astrology Level ${c.level}.`, kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === 'astrology' && this.state.activeActivity.constId === constId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'astrology',
+      constId,
+      elapsed: 0,
+      duration: this.getActionDuration('astrology', constId),
+    };
+    this.emit('state_changed');
+  }
+
+  upgradeAstrologyMod(constId, kind) {
+    const mod = this.state.astrologyMods[constId] || { stdLevel: 0, uniLevel: 0 };
+    if (kind === 'std') {
+      if (mod.stdLevel >= 5) return;
+      const cost = (mod.stdLevel + 1) * 15;
+      if (this.state.stardust < cost) {
+        this.emit('toast', { text: `Need ${cost} Stardust.`, kind: 'warn' });
+        return;
+      }
+      this.state.stardust -= cost;
+      mod.stdLevel += 1;
+    } else {
+      if (mod.uniLevel >= 5) return;
+      const cost = (mod.uniLevel + 1) * 10;
+      if (this.state.goldenStardust < cost) {
+        this.emit('toast', { text: `Need ${cost} Golden Stardust.`, kind: 'warn' });
+        return;
+      }
+      this.state.goldenStardust -= cost;
+      mod.uniLevel += 1;
+    }
+    this.state.astrologyMods[constId] = mod;
+    this.emit('toast', { text: 'Astrology Star Modifier upgraded!', kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  buildAgilityObstacle(slotIdx, obsId) {
+    const obs = AGILITY_OBSTACLES.find((o) => o.id === obsId);
+    if (!obs || slotIdx < 0 || slotIdx >= 10) return;
+    if (this.getSkillLevel('agility') < obs.level) {
+      this.emit('toast', { text: `Requires Agility Level ${obs.level}.`, kind: 'warn' });
+      return;
+    }
+    if (this.state.gp < obs.cost) {
+      this.emit('toast', { text: `Need ${obs.cost.toLocaleString()} GP to build ${obs.name}.`, kind: 'warn' });
+      return;
+    }
+    this.state.gp -= obs.cost;
+    this.state.agilityCourse[slotIdx] = obsId;
+    this.emit('toast', { text: `Built ${obs.name} in Course Slot ${slotIdx + 1}!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  startAgilityCourse() {
+    const built = this.state.agilityCourse.filter(Boolean);
+    if (built.length === 0) {
+      this.emit('toast', { text: 'Build at least 1 obstacle in Slot 1 first!', kind: 'warn' });
+      return;
+    }
+    if (this.state.activeActivity?.type === 'agility') {
+      this.stopActivity();
+      return;
+    }
+    const firstId = built[0];
+    const obs = AGILITY_OBSTACLES.find((o) => o.id === firstId);
+    this.state.combat = null;
+    this.state.activeActivity = {
+      type: 'agility',
+      stepIdx: 0,
+      obsId: firstId,
+      elapsed: 0,
+      duration: obs ? obs.interval : 4.0,
+    };
+    this.emit('state_changed');
+  }
+
+  // --- Farming (Passive Background Plots) ---
+
+  plantCrop(plotIdx, cropId) {
+    const plot = this.state.farmingPlots[plotIdx];
+    const crop = FARMING_CROPS.find((c) => c.id === cropId);
+    if (!plot || !crop || plot.cropId) return;
+    if (crop.plotType !== plot.type) return;
+    if (this.getSkillLevel('farming') < crop.level) {
+      this.emit('toast', { text: `Requires Farming Level ${crop.level}.`, kind: 'warn' });
+      return;
+    }
+    if ((this.state.bank[crop.seedId] || 0) < 1) {
+      this.emit('toast', { text: `Need 1× ${crop.seedName}. Buy seeds in Shop!`, kind: 'warn' });
+      return;
+    }
+    this.removeItem(crop.seedId, 1);
+    plot.cropId = crop.id;
+    plot.elapsed = 0;
+    plot.duration = crop.growSec;
+    plot.ready = false;
+    this.emit('state_changed');
+  }
+
+  harvestPlot(plotIdx) {
+    const plot = this.state.farmingPlots[plotIdx];
+    if (!plot || !plot.cropId || !plot.ready) return;
+    const crop = FARMING_CROPS.find((c) => c.id === plot.cropId);
+    if (crop) {
+      const qty = 3 + Math.floor(this.getSkillLevel('farming') / 15);
+      this.addItem(crop.produceId, qty);
+      this.addXp('farming', crop.xp);
+      this.addMasteryXp('farming', crop.id, 15 + crop.level);
+      this.emit('toast', { text: `Harvested ${qty}× ${crop.name}!`, kind: 'info' });
+    }
+    plot.cropId = null;
+    plot.elapsed = 0;
+    plot.ready = false;
+    this.emit('state_changed');
+  }
+
+  // --- Township ---
+
+  buildTownBuilding(buildingId) {
+    const b = TOWNSHIP_BUILDINGS.find((x) => x.id === buildingId);
+    if (!b) return;
+    if (this.getSkillLevel('township') < b.level) {
+      this.emit('toast', { text: `Requires Township Level ${b.level}.`, kind: 'warn' });
+      return;
+    }
+    const cur = this.state.township.buildings[b.id] || 0;
+    if (cur >= b.maxBuilt) return;
+    if (this.state.gp < b.costGp) {
+      this.emit('toast', { text: `Need ${b.costGp.toLocaleString()} GP.`, kind: 'warn' });
+      return;
+    }
+    this.state.gp -= b.costGp;
+    this.state.township.buildings[b.id] = cur + 1;
+    this.state.township.population += 6;
+    this.state.township.happiness = Math.min(100, this.state.township.happiness + 1);
+    this.addXp('township', 40 + b.level * 12);
+    this.emit('toast', { text: `Constructed ${b.name} in Melvor Town!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  collectTownTaxes() {
+    const gp = Math.floor(this.state.township.pendingGp);
+    if (gp <= 0) return;
+    this.state.gp += gp;
+    this.state.township.pendingGp = 0;
+    this.addXp('township', Math.max(10, Math.floor(gp * 0.25)));
+    this.emit('toast', { text: `Collected ${gp.toLocaleString()} GP in Township Taxes!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  // --- Combat / Slayer / Dungeons / Prayer / Magic ---
+
+  startCombat(monsterId) {
+    const monster = MONSTERS.find((m) => m.id === monsterId);
+    if (!monster) return;
+    if (this.state.activeActivity?.type === 'combat' && this.state.combat?.monsterId === monsterId && !this.state.combat.dungeonId) {
+      this.stopActivity();
+      return;
+    }
+    this.state.activeActivity = { type: 'combat', monsterId };
+    this.state.combat = {
+      monsterId,
+      dungeonId: null,
+      waveIdx: 0,
+      waveTotal: 1,
+      enemyHp: monster.maxHp,
+      enemyMaxHp: monster.maxHp,
+      playerTimer: 0,
+      enemyTimer: 0,
+      respawning: false,
+      respawnTimer: 0,
+    };
+    this.emit('state_changed');
+  }
+
+  startDungeon(dungeonId) {
+    const dg = DUNGEONS.find((d) => d.id === dungeonId);
+    if (!dg || !dg.monsterIds.length) return;
+    const firstId = dg.monsterIds[0];
+    const monster = MONSTERS.find((m) => m.id === firstId);
+    if (!monster) return;
+    this.state.activeActivity = { type: 'combat', monsterId: firstId, dungeonId };
+    this.state.combat = {
+      monsterId: firstId,
+      dungeonId,
+      waveIdx: 0,
+      waveTotal: dg.monsterIds.length,
+      enemyHp: monster.maxHp,
+      enemyMaxHp: monster.maxHp,
+      playerTimer: 0,
+      enemyTimer: 0,
+      respawning: false,
+      respawnTimer: 0,
+    };
+    this.emit('state_changed');
+  }
+
+  rollSlayerTask(tier = 'easy') {
+    const ranges = { easy: [1, 25], normal: [20, 65], hard: [55, 130], elite: [100, 350] };
+    const [minL, maxL] = ranges[tier] || ranges.easy;
+    const pool = MONSTERS.filter((m) => m.level >= minL && m.level <= maxL);
+    const chosen = (pool.length ? pool : MONSTERS)[Math.floor(Math.random() * (pool.length || MONSTERS.length))];
+    const count = 10 + Math.floor(Math.random() * 15);
+    this.state.slayerTask = { monsterId: chosen.id, remaining: count, total: count, tier };
+    this.emit('toast', { text: `New Slayer Task: Defeat ${count}× ${chosen.name}!`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  togglePrayer(prayerId) {
+    const p = PRAYERS.find((x) => x.id === prayerId);
+    if (!p) return;
+    if (this.getSkillLevel('prayer') < p.level) {
+      this.emit('toast', { text: `Requires Prayer Level ${p.level}.`, kind: 'warn' });
+      return;
+    }
+    const idx = this.state.activePrayers.indexOf(prayerId);
+    if (idx >= 0) {
+      this.state.activePrayers.splice(idx, 1);
+    } else {
+      if (this.state.activePrayers.length >= 2) this.state.activePrayers.shift();
+      this.state.activePrayers.push(prayerId);
+    }
+    this.emit('state_changed');
+  }
+
+  buryBones(itemId, qty = 1) {
+    const item = ITEMS[itemId];
+    const have = this.state.bank[itemId] || 0;
+    const count = Math.min(have, qty);
+    if (!item || !item.prayerPoints || count <= 0) return;
+    this.removeItem(itemId, count);
+    const pts = item.prayerPoints * count;
+    this.state.prayerPoints += pts;
+    this.addXp('prayer', pts * 3);
+    this.emit('toast', { text: `Buried ${count}× ${item.name} (+${pts} Prayer Points)!`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  openChest(itemId, qty = 1) {
+    const item = ITEMS[itemId];
+    const have = this.state.bank[itemId] || 0;
+    const count = Math.min(have, qty);
+    if (!item || item.category !== 'chest' || count <= 0) return;
+    this.removeItem(itemId, count);
+    let totalGp = 0;
+    const gearPool = Object.values(ITEMS).filter((x) => x.category === 'equipment');
+    for (let i = 0; i < count; i++) {
+      totalGp += Math.round(item.value * (0.6 + Math.random() * 0.9));
+      if (Math.random() < 0.45 && gearPool.length) {
+        const reward = gearPool[Math.floor(Math.random() * gearPool.length)];
+        this.addItem(reward.id, 1);
+      }
+    }
+    this.state.gp += totalGp;
+    this.emit('toast', { text: `Opened ${count}× ${item.name} (+${totalGp.toLocaleString()} GP)!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  drinkPotion(itemId) {
+    const item = ITEMS[itemId];
+    if (!item || item.category !== 'potion' || (this.state.bank[itemId] || 0) < 1) return;
+    this.removeItem(itemId, 1);
+    this.state.activePotion = { itemId, charges: item.charges || 20 };
+    this.emit('toast', { text: `Active Potion: ${item.name} (${this.state.activePotion.charges} charges)`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  equipFamiliar(itemId) {
+    const item = ITEMS[itemId];
+    if (!item || item.category !== 'familiar' || (this.state.bank[itemId] || 0) < 1) return;
+    this.state.activeFamiliar = itemId;
+    this.emit('toast', { text: `Summoned ${item.name}!`, kind: 'info' });
+    this.emit('state_changed');
+  }
+
+  setActiveSpell(spellId) {
+    const s = SPELLS.find((x) => x.id === spellId);
+    if (!s) return;
+    if (this.getSkillLevel('magic') < s.level) {
+      this.emit('toast', { text: `Requires Magic Level ${s.level}.`, kind: 'warn' });
+      return;
+    }
+    this.state.activeSpell = spellId;
+    this.state.combatStyle = 'magic';
+    this.emit('state_changed');
+  }
+
+  stopActivity() {
+    this.state.activeActivity = null;
+    this.state.combat = null;
+    this.emit('state_changed');
+  }
+
+  setCombatStyle(style) {
+    if (!['attack', 'strength', 'defence', 'ranged', 'magic'].includes(style)) return;
+    this.state.combatStyle = style;
+    this.emit('state_changed');
+  }
+
+  setSelectedFood(itemId) {
+    this.state.selectedFoodId = itemId;
+    this.emit('state_changed');
+  }
+
+  eatFood(itemId = this.state.selectedFoodId, isAuto = false, silent = false) {
+    if (!itemId) return false;
+    const item = ITEMS[itemId];
+    if (!item || !item.heal || (this.state.bank[itemId] || 0) < 1) return false;
+    const maxHp = this.getPlayerMaxHp();
+    if (this.state.playerHp >= maxHp) {
+      if (!isAuto && !silent) this.emit('toast', { text: 'Already at full Hitpoints.', kind: 'info' });
+      return false;
+    }
+    this.removeItem(itemId, 1);
+    const healed = Math.min(item.heal, maxHp - this.state.playerHp);
+    this.state.playerHp += healed;
+    if (!silent) {
+      this.emit('player_healed', { amount: healed, isAuto });
+      this.emit('state_changed');
+    }
+    return true;
+  }
+
+  equipItem(itemId) {
+    const item = ITEMS[itemId];
+    if (!item || item.category !== 'equipment' || !item.slot) return;
+    if ((this.state.bank[itemId] || 0) < 1) return;
+    const req = item.reqLevel || 1;
+    if (item.slot === 'weapon') {
+      const checkSkill = item.combatType === 'ranged' ? 'ranged' : (item.combatType === 'magic' ? 'magic' : 'attack');
+      if (this.getSkillLevel(checkSkill) < req) {
+        this.emit('toast', { text: `Requires ${SKILLS_META[checkSkill].name} Level ${req}.`, kind: 'warn' });
+        return;
+      }
+    } else if (item.slot !== 'quiver' && this.getSkillLevel('defence') < req) {
+      this.emit('toast', { text: `Requires Defence Level ${req}.`, kind: 'warn' });
+      return;
+    }
+
+    const prev = this.state.equipment[item.slot];
+    if (item.slot === 'quiver') {
+      const qty = this.state.bank[itemId] || 1;
+      this.removeItem(itemId, qty);
+      if (prev && prev !== itemId) this.addItem(prev, 1);
+      this.state.equipment.quiver = itemId;
+    } else {
+      this.removeItem(itemId, 1);
+      if (prev) this.addItem(prev, 1);
+      this.state.equipment[item.slot] = itemId;
+    }
+    if (item.slot === 'weapon') {
+      if (item.combatType === 'ranged') this.state.combatStyle = 'ranged';
+      else if (item.combatType === 'magic') this.state.combatStyle = 'magic';
+      else if (this.state.combatStyle === 'ranged' || this.state.combatStyle === 'magic') this.state.combatStyle = 'attack';
+    }
+    this.emit('equipment_changed');
+    this.emit('state_changed');
+  }
+
+  unequipSlot(slot) {
+    const itemId = this.state.equipment[slot];
+    if (!itemId) return;
+    if (!this.addItem(itemId, 1)) return;
+    this.state.equipment[slot] = null;
+    this.emit('equipment_changed');
+    this.emit('state_changed');
+  }
+
+  sellItem(itemId, qty = 1) {
+    const item = ITEMS[itemId];
+    const have = this.state.bank[itemId] || 0;
+    const count = Math.min(have, qty);
+    if (!item || count <= 0) return;
+    this.removeItem(itemId, count);
+    const earned = count * item.value;
+    this.state.gp += earned;
+    this.emit('toast', { text: `Sold ${count}× ${item.name} for ${earned.toLocaleString()} GP.`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  buyUpgrade(category, tier) {
+    const list = SHOP_UPGRADES[category];
+    if (!list) return;
+    const item = list.find((u) => u.tier === tier);
+    if (!item) return;
+    const keyMap = { axes: 'axeTier', pickaxes: 'pickaxeTier', rods: 'rodTier', fires: 'fireTier', autoEat: 'autoEatTier' };
+    const stateKey = keyMap[category];
+    if (this.state.upgrades[stateKey] >= tier) return;
+    if (tier !== this.state.upgrades[stateKey] + 1) {
+      this.emit('toast', { text: 'Purchase the previous tier first.', kind: 'warn' });
+      return;
+    }
+    if (this.state.gp < item.cost) {
+      this.emit('toast', { text: 'Not enough GP.', kind: 'warn' });
+      return;
+    }
+    this.state.gp -= item.cost;
+    this.state.upgrades[stateKey] = tier;
+    this.emit('equipment_changed');
+    this.emit('toast', { text: `Purchased ${item.name}!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  buyMaterialPack(itemId) {
+    const pack = SHOP_UPGRADES.materials.find((m) => m.itemId === itemId);
+    if (!pack) return;
+    if (this.state.gp < pack.cost) {
+      this.emit('toast', { text: 'Not enough GP.', kind: 'warn' });
+      return;
+    }
+    if (!this.addItem(pack.itemId, pack.qty)) return;
+    this.state.gp -= pack.cost;
+    this.emit('toast', { text: `Bought ${pack.qty}× ${ITEMS[pack.itemId]?.name || pack.itemId}!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  buySlayerItem(id) {
+    const item = SHOP_UPGRADES.slayerItems.find((s) => s.id === id);
+    if (!item) return;
+    if (this.state.slayerCoins < item.costSC) {
+      this.emit('toast', { text: `Need ${item.costSC} Slayer Coins.`, kind: 'warn' });
+      return;
+    }
+    this.state.slayerCoins -= item.costSC;
+    if (item.kind === 'bundle') {
+      this.addItem('lobster', 15);
+      this.state.prayerPoints += 30;
+    } else {
+      this.addItem(item.itemId, 1);
+    }
+    this.emit('toast', { text: `Purchased ${item.name}!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  buyMultiTree() {
+    if (this.state.upgrades.multiTree) return;
+    if (this.state.gp < SHOP_UPGRADES.multiTreeCost) {
+      this.emit('toast', { text: 'Not enough GP.', kind: 'warn' });
+      return;
+    }
+    this.state.gp -= SHOP_UPGRADES.multiTreeCost;
+    this.state.upgrades.multiTree = true;
+    this.emit('toast', { text: 'Multi-Tree Cutting unlocked!', kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  buyBankSlots() {
+    if (this.state.gp < SHOP_UPGRADES.bankSlotCost) {
+      this.emit('toast', { text: 'Not enough GP.', kind: 'warn' });
+      return;
+    }
+    this.state.gp -= SHOP_UPGRADES.bankSlotCost;
+    this.state.maxBankSlots += 12;
+    this.emit('toast', { text: `Bank expanded to ${this.state.maxBankSlots} slots!`, kind: 'gp' });
+    this.emit('state_changed');
+  }
+
+  // --- Simulation Tick ---
+
+  tick(rawDt, silent = false, offlineSummary = null) {
+    const dt = silent ? rawDt : Math.min(0.1, Math.max(0, rawDt));
+    if (dt <= 0) return;
+
+    let dirty = false;
+
+    // 1. Mining rock respawns
+    for (const ore of MINING_ORES) {
+      const rock = this.state.miningRocks[ore.id];
+      if (!rock) continue;
+      if (rock.depleted) {
+        rock.respawnRemaining -= dt;
+        if (rock.respawnRemaining <= 0) {
+          rock.depleted = false;
+          rock.respawnRemaining = 0;
+          rock.hp = this.getMaxRockHp(ore);
+          rock.maxHp = rock.hp;
+          dirty = true;
+          if (!silent) this.emit('rock_respawned', { oreId: ore.id });
+        }
+      }
+    }
+
+    // 2. Bonfire timer
+    if (this.state.bonfire) {
+      this.state.bonfire.remaining -= dt;
+      if (this.state.bonfire.remaining <= 0) {
+        this.state.bonfire = null;
+        dirty = true;
+      }
+    }
+
+    // 3. Farming background plots
+    for (const plot of this.state.farmingPlots) {
+      if (plot.cropId && !plot.ready) {
+        plot.elapsed += dt;
+        if (plot.elapsed >= plot.duration) {
+          plot.elapsed = plot.duration;
+          plot.ready = true;
+          dirty = true;
+          if (!silent) this.emit('toast', { text: 'A Farming plot is ready to harvest!', kind: 'info' });
+        }
+      }
+    }
+
+    // 4. Township passive taxes & season cycle
+    const town = this.state.township;
+    town.taxTimer += dt;
+    if (town.taxTimer >= 10) {
+      town.taxTimer -= 10;
+      const gpTick = Math.max(2, Math.round(town.population * (town.happiness / 100) * 0.4));
+      town.pendingGp += gpTick;
+      dirty = true;
+    }
+    town.seasonTimer += dt;
+    if (town.seasonTimer >= 180) {
+      town.seasonTimer -= 180;
+      town.seasonIdx = (town.seasonIdx + 1) % SEASONS.length;
+      dirty = true;
+    }
+
+    // 5. Out-of-combat Hitpoints regen
+    const maxHp = this.getPlayerMaxHp();
+    if (this.state.activeActivity?.type !== 'combat' && this.state.playerHp < maxHp) {
+      this.state.regenTimer += dt;
+      if (this.state.regenTimer >= 2.0) {
+        this.state.regenTimer -= 2.0;
+        const regen = Math.max(1, Math.round(maxHp * 0.02));
+        this.state.playerHp = Math.min(maxHp, this.state.playerHp + regen);
+        dirty = true;
+      }
+    }
+
+    // 6. Active Skill Loop
+    const act = this.state.activeActivity;
+    if (act) {
+      if (act.type === 'woodcutting') {
+        for (const tState of act.trees) {
+          tState.duration = this.getActionDuration('woodcutting', tState.id);
+          tState.elapsed += dt;
+          if (tState.elapsed >= tState.duration) {
+            tState.elapsed -= tState.duration;
+            const tree = TREES.find((t) => t.id === tState.id);
+            const qty = Math.random() < this.getDoubleChance('woodcutting', tree.id) ? 2 : 1;
+            this.addItem(tree.itemId, qty, silent);
+            this.addXp('woodcutting', tree.xp, silent);
+            this.addMasteryXp('woodcutting', tree.id, 12 + tree.level);
+            this.maybeDiscoverMark('Woodcutting', silent);
+            this.state.stats.totalActions += 1;
+            dirty = true;
+            if (offlineSummary) {
+              offlineSummary.items[tree.itemId] = (offlineSummary.items[tree.itemId] || 0) + qty;
+              offlineSummary.xp += tree.xp;
+            }
+            if (!silent) this.emit('action_complete', { skill: 'woodcutting', targetId: tree.id, qty, xp: tree.xp });
+          }
+        }
+      } else if (act.type === 'mining') {
+        const ore = MINING_ORES.find((o) => o.id === act.oreId);
+        const rock = this.state.miningRocks[ore.id];
+        if (!rock.depleted) {
+          act.duration = this.getActionDuration('mining', ore.id);
+          act.elapsed += dt;
+          if (act.elapsed >= act.duration) {
+            act.elapsed -= act.duration;
+            const mult = Math.random() < this.getDoubleChance('mining', ore.id) ? 2 : 1;
+            const qty = (ore.qty || 1) * mult;
+            this.addItem(ore.itemId, qty, silent);
+            this.addXp('mining', ore.xp, silent);
+            this.addMasteryXp('mining', ore.id, 12 + ore.level);
+            this.maybeDiscoverMark('Mining', silent);
+            this.state.stats.totalActions += 1;
+
+            if (Math.random() < 0.04 && MINING_GEMS.length) {
+              const g = MINING_GEMS[Math.floor(Math.random() * MINING_GEMS.length)];
+              this.addItem(g.itemId, 1, silent);
+            }
+
+            rock.hp -= 1;
+            if (rock.hp <= 0) {
+              rock.hp = 0;
+              rock.depleted = true;
+              rock.respawnRemaining = ore.respawnSec;
+              if (!silent) this.emit('rock_depleted', { oreId: ore.id });
+            }
+            dirty = true;
+            if (offlineSummary) {
+              offlineSummary.items[ore.itemId] = (offlineSummary.items[ore.itemId] || 0) + qty;
+              offlineSummary.xp += ore.xp;
+            }
+            if (!silent) this.emit('action_complete', { skill: 'mining', targetId: ore.id, qty, xp: ore.xp });
+          }
+        }
+      } else if (act.type === 'fishing') {
+        const fish = FISH_LIST.find((f) => f.id === act.fishId);
+        act.duration = this.getActionDuration('fishing', fish.id);
+        act.elapsed += dt;
+        if (act.elapsed >= act.duration) {
+          act.elapsed -= act.duration;
+          const qty = Math.random() < this.getDoubleChance('fishing', fish.id) ? 2 : 1;
+          this.addItem(fish.itemId, qty, silent);
+          if (fish.id.includes('skeleton')) {
+            this.state.prayerPoints += 3 * qty;
+          }
+          this.addXp('fishing', fish.xp, silent);
+          this.addMasteryXp('fishing', fish.id, 14 + fish.level);
+          this.maybeDiscoverMark('Fishing', silent);
+          this.state.stats.totalActions += 1;
+          dirty = true;
+          if (offlineSummary) {
+            offlineSummary.items[fish.itemId] = (offlineSummary.items[fish.itemId] || 0) + qty;
+            offlineSummary.xp += fish.xp;
+          }
+          if (!silent) this.emit('action_complete', { skill: 'fishing', targetId: fish.id, qty, xp: fish.xp });
+        }
+      } else if (act.type === 'firemaking') {
+        const log = FIREMAKING_LOGS.find((l) => l.id === act.logId);
+        if ((this.state.bank[log.itemId] || 0) < 1) {
+          this.state.activeActivity = null;
+          dirty = true;
+        } else {
+          act.duration = this.getActionDuration('firemaking', log.id);
+          act.elapsed += dt;
+          if (act.elapsed >= act.duration) {
+            act.elapsed -= act.duration;
+            this.consumeIngredients({ [log.itemId]: 1 }, 'firemaking');
+            if (Math.random() < 0.40) this.addItem('coal_ore', 1, silent);
+            const bonBonus = this.state.bonfire ? this.state.bonfire.bonus : 0;
+            const xp = Math.round(log.xp * (1 + bonBonus));
+            this.addXp('firemaking', xp, silent);
+            this.addMasteryXp('firemaking', log.id, 12 + log.level);
+            this.maybeDiscoverMark('Firemaking', silent);
+            this.state.stats.totalActions += 1;
+            dirty = true;
+            if (!silent) this.emit('action_complete', { skill: 'firemaking', targetId: log.id, qty: 1, xp });
+          }
+        }
+      } else if (act.type === 'cooking') {
+        const rec = COOKING_RECIPES.find((c) => c.id === act.recipeId);
+        if (!this.hasIngredients(rec.ingredients)) {
+          this.state.activeActivity = null;
+          dirty = true;
+        } else {
+          act.duration = this.getActionDuration('cooking', rec.id);
+          act.elapsed += dt;
+          if (act.elapsed >= act.duration) {
+            act.elapsed -= act.duration;
+            this.consumeIngredients(rec.ingredients, 'cooking');
+            const burnt = Math.random() < this.getCookingBurnChance(rec);
+            const outId = burnt ? 'burnt_fish' : rec.itemId;
+            const qty = !burnt && Math.random() < this.getDoubleChance('cooking', rec.id) ? 2 : 1;
+            this.addItem(outId, qty, silent);
+            const xp = burnt ? Math.round(rec.xp * 0.25) : rec.xp;
+            this.addXp('cooking', xp, silent);
+            this.addMasteryXp('cooking', rec.id, 12 + rec.level);
+            this.maybeDiscoverMark('Cooking', silent);
+            this.state.stats.totalActions += 1;
+            dirty = true;
+            if (!silent) this.emit('action_complete', { skill: 'cooking', targetId: rec.id, qty, xp, burnt });
+          }
+        }
+      } else if (['smithing', 'fletching', 'crafting', 'runecrafting', 'herblore', 'summoning'].includes(act.type)) {
+        const table = {
+          smithing: SMITHING_RECIPES,
+          fletching: FLETCHING_RECIPES,
+          crafting: CRAFTING_RECIPES,
+          runecrafting: RUNECRAFTING_RECIPES,
+          herblore: HERBLORE_POTIONS,
+          summoning: SUMMONING_FAMILIARS,
+        }[act.type];
+        const rec = table.find((r) => r.id === act.recipeId);
+        if (!rec || !this.hasIngredients(rec.ingredients)) {
+          this.state.activeActivity = null;
+          dirty = true;
+        } else {
+          act.duration = this.getActionDuration(act.type, rec.id);
+          act.elapsed += dt;
+          if (act.elapsed >= act.duration) {
+            act.elapsed -= act.duration;
+            this.consumeIngredients(rec.ingredients, act.type);
+            const mult = Math.random() < this.getDoubleChance(act.type, rec.id) ? 2 : 1;
+            const qty = (rec.qty || 1) * mult;
+            this.addItem(rec.itemId, qty, silent);
+            this.addXp(act.type, rec.xp, silent);
+            this.addMasteryXp(act.type, rec.id, 14 + rec.level);
+            this.maybeDiscoverMark(SKILLS_META[act.type].name, silent);
+            this.state.stats.totalActions += 1;
+            dirty = true;
+            if (offlineSummary) {
+              offlineSummary.items[rec.itemId] = (offlineSummary.items[rec.itemId] || 0) + qty;
+              offlineSummary.xp += rec.xp;
+            }
+            if (!silent) this.emit('action_complete', { skill: act.type, targetId: rec.id, qty, xp: rec.xp });
+          }
+        }
+      } else if (act.type === 'thieving') {
+        const npc = THIEVING_NPCS.find((n) => n.id === act.npcId);
+        act.duration = this.getActionDuration('thieving', npc.id);
+        act.elapsed += dt;
+        if (act.elapsed >= act.duration) {
+          act.elapsed -= act.duration;
+          const stealth = this.getSkillLevel('thieving') * 4 + this.getMasteryLevel(`thieving:${npc.id}`) * 2 + 100;
+          const successRate = Math.max(0.35, Math.min(0.98, stealth / (stealth + npc.perception * 0.45)));
+          if (Math.random() < successRate) {
+            const gp = npc.gpMin + Math.floor(Math.random() * (npc.gpMax - npc.gpMin + 1));
+            this.state.gp += gp;
+            if (npc.uniqueDrop && Math.random() < 0.08) this.addItem(npc.uniqueDrop, 1, silent);
+            this.addXp('thieving', npc.xp, silent);
+            this.addMasteryXp('thieving', npc.id, 14 + npc.level);
+            this.maybeDiscoverMark('Thieving', silent);
+            if (!silent) this.emit('action_complete', { skill: 'thieving', targetId: npc.id, qty: gp, xp: npc.xp });
+          } else {
+            const dmg = Math.max(1, Math.round(npc.maxHit * 0.15));
+            this.state.playerHp = Math.max(1, this.state.playerHp - dmg);
+            if (!silent) this.emit('toast', { text: `Caught by ${npc.name}! (-${dmg} HP)`, kind: 'warn' });
+          }
+          dirty = true;
+        }
+      } else if (act.type === 'astrology') {
+        const c = ASTROLOGY_CONSTELLATIONS.find((x) => x.id === act.constId);
+        act.duration = this.getActionDuration('astrology', c.id);
+        act.elapsed += dt;
+        if (act.elapsed >= act.duration) {
+          act.elapsed -= act.duration;
+          this.addXp('astrology', c.xp, silent);
+          this.addMasteryXp('astrology', c.id, 12 + c.level);
+          if (Math.random() < 0.35) this.state.stardust += 2;
+          if (Math.random() < 0.12) this.state.goldenStardust += 1;
+          this.maybeDiscoverMark('Astrology', silent);
+          dirty = true;
+          if (!silent) this.emit('action_complete', { skill: 'astrology', targetId: c.id, qty: 1, xp: c.xp });
+        }
+      } else if (act.type === 'agility') {
+        const obs = AGILITY_OBSTACLES.find((o) => o.id === act.obsId);
+        act.elapsed += dt;
+        if (act.elapsed >= act.duration) {
+          act.elapsed -= act.duration;
+          if (obs) {
+            this.state.gp += obs.gp;
+            this.addXp('agility', obs.xp, silent);
+            this.addMasteryXp('agility', obs.id, 12 + obs.level);
+            if (!silent) this.emit('action_complete', { skill: 'agility', targetId: obs.id, qty: obs.gp, xp: obs.xp });
+          }
+          const built = this.state.agilityCourse.filter(Boolean);
+          if (built.length > 0) {
+            act.stepIdx = (act.stepIdx + 1) % built.length;
+            act.obsId = built[act.stepIdx];
+            const nextObs = AGILITY_OBSTACLES.find((o) => o.id === act.obsId);
+            act.duration = nextObs ? nextObs.interval : 4.0;
+          }
+          dirty = true;
+        }
+      } else if (act.type === 'combat' && this.state.combat) {
+        if (this.tickCombat(dt, silent, offlineSummary)) dirty = true;
+      }
+    }
+
+    if (!silent) {
+      this.saveAccumulator += dt;
+      if (this.saveAccumulator >= 15) {
+        this.saveAccumulator = 0;
+        this.save();
+      }
+      if (dirty) this.emit('state_changed');
+      else this.emit('bars_tick');
+    }
+  }
+
+  tickCombat(dt, silent, offlineSummary) {
+    const c = this.state.combat;
+    const monster = MONSTERS.find((m) => m.id === c.monsterId);
+    if (!monster) return false;
+    let dirty = false;
+
+    if (c.respawning) {
+      c.respawnTimer -= dt;
+      if (c.respawnTimer <= 0) {
+        c.respawning = false;
+        c.respawnTimer = 0;
+        c.enemyHp = monster.maxHp;
+        c.enemyMaxHp = monster.maxHp;
+        c.playerTimer = 0;
+        c.enemyTimer = 0;
+        dirty = true;
+      }
+      return dirty;
+    }
+
+    const pStats = this.getCombatStats();
+    const tri = this.getCombatTriangleMod(pStats.combatType, monster.attackStyle);
+
+    c.playerTimer += dt;
+    c.enemyTimer += dt;
+
+    if (c.playerTimer >= pStats.attackSpeed) {
+      c.playerTimer -= pStats.attackSpeed;
+
+      // Consume runes if magic
+      let magicOk = true;
+      if (pStats.combatType === 'magic') {
+        const spell = SPELLS.find((s) => s.id === this.state.activeSpell);
+        if (spell && this.hasIngredients(spell.runes)) {
+          this.consumeIngredients(spell.runes);
+        } else {
+          magicOk = false;
+        }
+      }
+
+      const enemyDefRating = (monster.level + 8) * 64;
+      const hitChance = Math.max(0.28, Math.min(0.96, pStats.accuracyRating / (pStats.accuracyRating + enemyDefRating * 0.65)));
+      const hit = Math.random() < hitChance;
+      const effMaxHit = Math.max(2, Math.round((magicOk ? pStats.maxHit : 6) * tri.dmgMult));
+      const dmg = hit ? Math.max(1, Math.floor(Math.random() * effMaxHit) + 1) : 0;
+
+      // Prayer drain & XP
+      if (this.state.activePrayers.length > 0) {
+        if (this.state.prayerPoints > 0) {
+          this.state.prayerPoints = Math.max(0, this.state.prayerPoints - this.state.activePrayers.length);
+          this.addXp('prayer', Math.max(1, Math.round(dmg * 0.25)), silent);
+        } else {
+          this.state.activePrayers = [];
+        }
+      }
+
+      c.enemyHp = Math.max(0, c.enemyHp - dmg);
+      if (dmg > 0) {
+        const mainSkill = pStats.combatType === 'ranged' ? 'ranged' : (pStats.combatType === 'magic' ? 'magic' : this.state.combatStyle);
+        this.addXp(mainSkill, Math.round(dmg * 4), silent);
+        this.addXp('hitpoints', Math.round(dmg * 1.33), silent);
+        if (offlineSummary) offlineSummary.xp += Math.round(dmg * 5.33);
+      }
+
+      if (!silent) this.emit('combat_hit', { attacker: 'player', damage: dmg, combatType: pStats.combatType });
+      dirty = true;
+
+      if (c.enemyHp <= 0) {
+        this.handleMonsterDefeated(monster, silent, offlineSummary);
+        return true;
+      }
+    }
+
+    if (c.enemyTimer >= monster.attackSpeed && c.enemyHp > 0) {
+      c.enemyTimer -= monster.attackSpeed;
+      const enemyAtkRating = (monster.level + 8) * 64;
+      const hitChance = Math.max(0.12, Math.min(0.9, enemyAtkRating / (enemyAtkRating + pStats.defenceRating * 0.85)));
+      const hit = Math.random() < hitChance;
+      let dmg = hit ? Math.max(1, Math.floor(Math.random() * monster.maxHit) + 1) : 0;
+      const effDr = Math.max(0, Math.min(0.85, pStats.damageReduction + tri.drOffset));
+      if (dmg > 0) dmg = Math.max(1, Math.round(dmg * (1 - effDr)));
+
+      this.state.playerHp = Math.max(0, this.state.playerHp - dmg);
+      if (!silent) this.emit('combat_hit', { attacker: 'enemy', damage: dmg });
+      dirty = true;
+
+      if (this.state.playerHp > 0 && this.state.upgrades.autoEatTier > 0) {
+        const tierObj = SHOP_UPGRADES.autoEat[this.state.upgrades.autoEatTier - 1];
+        if (tierObj && this.state.playerHp < this.getPlayerMaxHp() * tierObj.threshold) {
+          this.eatFood(this.state.selectedFoodId, true, silent);
+        }
+      }
+
+      if (this.state.playerHp <= 0) {
+        this.state.playerHp = this.getPlayerMaxHp();
+        this.state.activeActivity = null;
+        this.state.combat = null;
+        if (!silent) this.emit('toast', { text: 'Defeated! You retreated safely to camp.', kind: 'warn' });
+        return true;
+      }
+    }
+    return dirty;
+  }
+
+  handleMonsterDefeated(monster, silent, offlineSummary) {
+    const c = this.state.combat;
+    this.state.stats.totalKills += 1;
+
+    const agi = this.getAgilityBonuses();
+    const rawGp = monster.gpMin + Math.floor(Math.random() * (Math.max(0, monster.gpMax - monster.gpMin) + 1));
+    const gpEarned = Math.round(rawGp * (1 + agi.gpMult));
+    this.state.gp += gpEarned;
+
+    if (monster.boneId && ITEMS[monster.boneId]) {
+      this.addItem(monster.boneId, 1, silent);
+    }
+
+    // Slayer Task check
+    if (this.state.slayerTask && this.state.slayerTask.monsterId === monster.id) {
+      this.state.slayerTask.remaining -= 1;
+      const sc = Math.max(2, Math.round(monster.level * 0.8));
+      this.state.slayerCoins += sc;
+      this.addXp('slayer', Math.max(10, monster.maxHp * 0.4), silent);
+      if (this.state.slayerTask.remaining <= 0) {
+        const bonusSc = 15 + monster.level;
+        this.state.slayerCoins += bonusSc;
+        if (!silent) this.emit('toast', { text: `Slayer Task Complete! +${bonusSc} Slayer Coins!`, kind: 'gp' });
+        this.state.slayerTask = null;
+        if (this.state.autoSlayer) this.rollSlayerTask('easy');
+      }
+    }
+
+    if (offlineSummary) {
+      offlineSummary.kills += 1;
+      offlineSummary.gp += gpEarned;
+    }
+
+    // Dungeon wave progression
+    if (c.dungeonId) {
+      const dg = DUNGEONS.find((d) => d.id === c.dungeonId);
+      if (dg && c.waveIdx + 1 < dg.monsterIds.length) {
+        c.waveIdx += 1;
+        c.monsterId = dg.monsterIds[c.waveIdx];
+        const nextMon = MONSTERS.find((m) => m.id === c.monsterId);
+        this.state.activeActivity.monsterId = c.monsterId;
+        c.enemyHp = nextMon ? nextMon.maxHp : 50;
+        c.enemyMaxHp = c.enemyHp;
+        c.playerTimer = 0;
+        c.enemyTimer = 0;
+        if (!silent) this.emit('enemy_defeated', { monster, gpEarned });
+        return;
+      } else if (dg) {
+        // Dungeon cleared!
+        this.state.dungeonCounts[dg.id] = (this.state.dungeonCounts[dg.id] || 0) + 1;
+        this.state.stats.totalDungeons += 1;
+        if (dg.rewardItemId) this.addItem(dg.rewardItemId, 1, silent);
+        if (!silent) this.emit('toast', { text: `${dg.name} Cleared! Received ${ITEMS[dg.rewardItemId]?.name || 'Loot'}!`, kind: 'levelup' });
+        // Restart dungeon loop automatically
+        c.waveIdx = 0;
+        c.monsterId = dg.monsterIds[0];
+        const firstMon = MONSTERS.find((m) => m.id === c.monsterId);
+        this.state.activeActivity.monsterId = c.monsterId;
+        c.enemyHp = firstMon ? firstMon.maxHp : 50;
+        c.enemyMaxHp = c.enemyHp;
+        c.respawning = true;
+        c.respawnTimer = 2.0;
+        if (!silent) this.emit('enemy_defeated', { monster, gpEarned });
+        return;
+      }
+    }
+
+    c.respawning = true;
+    c.respawnTimer = 2.0;
+    if (!silent) this.emit('enemy_defeated', { monster, gpEarned });
+  }
+
+  save() {
+    this.state.lastSavedAt = Date.now();
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('melvor3d_save_v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return this.applyLoadedData(parsed);
+    } catch {
+      return null;
+    }
+  }
+
+  applyLoadedData(parsed) {
+    const fresh = createInitialState();
+    this.state = {
+      ...fresh,
+      ...parsed,
+      skills: { ...fresh.skills, ...(parsed.skills || {}) },
+      mastery: { ...(parsed.mastery || {}) },
+      masteryPool: { ...(parsed.masteryPool || {}) },
+      bank: { ...(parsed.bank || {}) },
+      equipment: { ...fresh.equipment, ...(parsed.equipment || {}) },
+      upgrades: { ...fresh.upgrades, ...(parsed.upgrades || {}) },
+      miningRocks: { ...fresh.miningRocks, ...(parsed.miningRocks || {}) },
+      township: { ...fresh.township, ...(parsed.township || {}) },
+      stats: { ...fresh.stats, ...(parsed.stats || {}) },
+    };
+
+    const now = Date.now();
+    const elapsedSec = Math.min(8 * 3600, Math.max(0, (now - (parsed.lastSavedAt || now)) / 1000));
+    if (elapsedSec >= 15 && this.state.activeActivity) {
+      const summary = { elapsedSec: Math.floor(elapsedSec), gp: 0, xp: 0, kills: 0, items: {} };
+      const step = 0.5;
+      const steps = Math.floor(elapsedSec / step);
+      for (let i = 0; i < steps; i++) this.tick(step, true, summary);
+      this.state.lastSavedAt = now;
+      this.save();
+      return summary;
+    }
+    return null;
+  }
+
+  exportSave() {
+    this.save();
+    return JSON.stringify(this.state);
+  }
+
+  importSave(jsonStr) {
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== 'object' || !parsed.skills) throw new Error('Invalid save');
+    this.applyLoadedData(parsed);
+    this.save();
+    this.emit('equipment_changed');
+    this.emit('state_changed');
+  }
+
+  resetSave() {
+    this.state = createInitialState();
+    this.save();
+    this.emit('equipment_changed');
+    this.emit('state_changed');
+  }
+}

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Melvor 3D — Full Wiki Idle RPG</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="viewport-wrap">
+      <canvas id="scene-canvas"></canvas>
+      <div id="world-tooltip" class="world-tooltip hidden"></div>
+
+      <div id="status-pill" class="status-pill">
+        <div class="status-pill-left">
+          <span id="pill-icon" class="pill-icon"></span>
+          <div class="pill-info">
+            <div id="pill-title" class="pill-title">Idle on Melvor Isle</div>
+            <div id="pill-subtitle" class="pill-subtitle">Click a skill or 3D zone to begin</div>
+          </div>
+        </div>
+        <div class="pill-center">
+          <div class="pill-bar-track">
+            <div id="pill-bar-fill" class="pill-bar-fill" style="width: 0%"></div>
+          </div>
+          <div id="pill-meta" class="pill-meta">Ready</div>
+        </div>
+        <button id="pill-stop-btn" class="btn btn-danger btn-sm hidden" title="Stop current activity">Stop</button>
+      </div>
+
+      <div class="camera-hint">
+        <span>Drag: Orbit</span>
+        <span>•</span>
+        <span>Scroll: Zoom</span>
+        <span>•</span>
+        <span>Click 3D zones to interact</span>
+      </div>
+    </div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="brand-header">
+        <div class="brand-title-row">
+          <span class="brand-emblem" id="brand-emblem"></span>
+          <div>
+            <h1 class="brand-title">MELVOR 3D</h1>
+            <div class="brand-sub">Wiki Complete Edition</div>
+          </div>
+        </div>
+        <div class="resource-strip">
+          <div class="res-badge" title="Gold Pieces">
+            <span id="ico-gp"></span>
+            <span id="sidebar-gp">0</span>
+            <small>GP</small>
+          </div>
+          <div class="res-badge" title="Total Skill Level">
+            <span id="ico-ttl"></span>
+            <span id="sidebar-total-lvl">33</span>
+            <small>TTL</small>
+          </div>
+          <div class="res-badge" title="Slayer Coins">
+            <span id="ico-sc"></span>
+            <span id="sidebar-sc">0</span>
+            <small>SC</small>
+          </div>
+          <div class="res-badge" title="Prayer Points">
+            <span id="ico-pp"></span>
+            <span id="sidebar-pp">0</span>
+            <small>PP</small>
+          </div>
+        </div>
+      </div>
+
+      <nav id="skill-nav" class="skill-nav"></nav>
+
+      <div class="sidebar-footer">
+        <button id="btn-sound" class="icon-btn" title="Toggle Sound"></button>
+        <button id="btn-camera-reset" class="icon-btn" title="Island Overview Camera"></button>
+        <button id="btn-save-now" class="icon-btn" title="Save Game"></button>
+        <button id="btn-settings" class="icon-btn" title="Save / Export / Reset"></button>
+      </div>
+    </aside>
+
+    <section id="action-panel" class="action-panel">
+      <button id="panel-collapse-btn" class="panel-collapse-btn" title="Collapse / Expand Panel">›</button>
+      <div id="panel-header" class="panel-header"></div>
+      <div id="panel-body" class="panel-body"></div>
+    </section>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div id="modal-card" class="modal-card"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
