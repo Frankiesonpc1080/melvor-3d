@@ -28,6 +28,10 @@
   user-select: none;
 }
 
+input, textarea {
+  user-select: text;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -626,3 +630,171 @@ body.panel-collapsed .action-panel { transform: translateX(calc(100% + 14px)); }
 .chat-author { font-weight: 700; margin-right: 5px; }
 .chat-author.self { color: #fcd34d; }
 .chat-author.peer { color: #7dd3fc; }
+
+/* Red Reset Account Button */
+.sidebar-reset-wrap {
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--border);
+}
+
+.btn-reset-account {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(254, 202, 202, 0.35);
+  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28);
+  transition: filter 0.14s ease, transform 0.1s ease;
+}
+
+.btn-reset-account:hover {
+  filter: brightness(1.12);
+}
+
+.btn-reset-account:active {
+  transform: scale(0.98);
+}
+
+/* Welcome / Account Creation Overlay */
+.welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: radial-gradient(circle at center, rgba(14, 19, 27, 0.55), rgba(8, 12, 18, 0.84));
+  backdrop-filter: blur(5px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.welcome-card {
+  width: 100%;
+  max-width: 530px;
+  background: rgba(18, 25, 37, 0.96);
+  border: 1px solid var(--border-bright);
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.welcome-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #fef3c7;
+}
+
+.welcome-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.welcome-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.welcome-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.welcome-input {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+.welcome-error {
+  font-size: 12px;
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.diff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+
+.diff-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 10px;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
+}
+
+.diff-card:hover {
+  background: var(--bg-card-hover);
+  transform: translateY(-1px);
+}
+
+.diff-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.diff-name {
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.diff-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.diff-easy.selected {
+  border-color: #22c55e;
+  background: rgba(20, 56, 36, 0.85);
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
+}
+.diff-easy .diff-badge { color: #86efac; background: rgba(34, 197, 94, 0.2); }
+
+.diff-medium.selected {
+  border-color: #f59e0b;
+  background: rgba(66, 42, 12, 0.85);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+.diff-medium .diff-badge { color: #fde68a; background: rgba(245, 158, 11, 0.2); }
+
+.diff-hard.selected {
+  border-color: #ef4444;
+  background: rgba(68, 20, 24, 0.85);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.35);
+}
+.diff-hard .diff-badge { color: #fca5a5; background: rgba(239, 68, 68, 0.2); }
+
+.welcome-start-btn {
+  padding: 11px 16px;
+  font-size: 14px;
+}

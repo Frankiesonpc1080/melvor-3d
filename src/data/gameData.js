@@ -2,6 +2,36 @@ import { WIKI_DATA } from './wikiData.js';
 
 export const MAX_LEVEL = 120;
 
+export const DIFFICULTY_MODES = {
+  easy: {
+    id: 'easy',
+    name: 'Easy',
+    short: 'Easy 3×',
+    xpMult: 3.0,
+    masteryMult: 2.0,
+    color: '#22c55e',
+    desc: 'Fast progression — 3× Skill XP & 2× Mastery XP',
+  },
+  medium: {
+    id: 'medium',
+    name: 'Medium',
+    short: 'Med 1×',
+    xpMult: 1.0,
+    masteryMult: 1.0,
+    color: '#f59e0b',
+    desc: 'Balanced Melvor rates — 1× Skill XP & 1× Mastery XP',
+  },
+  hard: {
+    id: 'hard',
+    name: 'Hard',
+    short: 'Hard 0.5×',
+    xpMult: 0.5,
+    masteryMult: 0.75,
+    color: '#ef4444',
+    desc: 'Hardcore grind — 0.5× Skill XP & 0.75× Mastery XP',
+  },
+};
+
 export const XP_TABLE = (() => {
   const table = [0, 0];
   let points = 0;

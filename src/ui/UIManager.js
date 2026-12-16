@@ -4,6 +4,7 @@ import {
   COMBAT_AREAS,
   COOKING_RECIPES,
   CRAFTING_RECIPES,
+  DIFFICULTY_MODES,
   DUNGEONS,
   FARMING_CROPS,
   FIREMAKING_LOGS,
@@ -42,6 +43,7 @@ export class UIManager {
     this.bankFilter = 'all';
     this.panelSearch = '';
     this.agilitySlotIdx = 0;
+    this.welcomeDiff = 'medium';
 
     this.navEl = document.getElementById('skill-nav');
     this.panelHeaderEl = document.getElementById('panel-header');
@@ -61,6 +63,10 @@ export class UIManager {
     this.toastEl = document.getElementById('toast-container');
     this.modalOverlayEl = document.getElementById('modal-overlay');
     this.modalCardEl = document.getElementById('modal-card');
+    this.brandSubEl = document.getElementById('brand-sub');
+    this.welcomeOverlayEl = document.getElementById('welcome-overlay');
+    this.welcomeNameEl = document.getElementById('welcome-name-input');
+    this.welcomeErrorEl = document.getElementById('welcome-error');
 
     this.injectChromeIcons();
     this.bindStaticEvents();
@@ -69,6 +75,8 @@ export class UIManager {
 
   injectChromeIcons() {
     document.getElementById('brand-emblem').innerHTML = svgIcon('sword', '#fffbeb', 18);
+    const wEmblem = document.getElementById('welcome-emblem');
+    if (wEmblem) wEmblem.innerHTML = svgIcon('sword', '#fffbeb', 22);
     document.getElementById('ico-gp').innerHTML = svgIcon('coin', '#fbbf24', 14);
     document.getElementById('ico-ttl').innerHTML = svgIcon('star', '#38bdf8', 14);
     document.getElementById('ico-sc').innerHTML = svgIcon('slayerCoin', '#22c55e', 14);
@@ -103,6 +111,25 @@ export class UIManager {
     });
 
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
+    document.getElementById('btn-reset-account').addEventListener('click', () => this.openResetConfirmModal());
+
+    document.getElementById('welcome-diff-grid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-diff]');
+      if (!card) return;
+      this.welcomeDiff = card.dataset.diff;
+      document.querySelectorAll('#welcome-diff-grid .diff-card').forEach((el) => {
+        el.classList.toggle('selected', el.dataset.diff === this.welcomeDiff);
+      });
+    });
+
+    document.getElementById('welcome-start-btn').addEventListener('click', () => this.submitWelcome());
+    this.welcomeNameEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.submitWelcome();
+    });
+    this.welcomeNameEl.addEventListener('input', () => {
+      this.welcomeErrorEl.classList.add('hidden');
+    });
+
     this.modalOverlayEl.addEventListener('click', (e) => {
       if (e.target === this.modalOverlayEl) this.closeModal();
     });
@@ -168,6 +195,8 @@ export class UIManager {
           const inp = document.getElementById('mp-name-input');
           if (inp && this.mp) {
             this.mp.setName(inp.value);
+            this.game.state.playerName = this.mp.name;
+            this.game.save();
             this.showToast(`Name updated to ${this.mp.name}!`, 'info');
             this.renderPanel();
           }
@@ -220,6 +249,8 @@ export class UIManager {
         this.updateMultiplayerLists();
       } else if (e.target.id === 'mp-name-input' && this.mp) {
         this.mp.setName(e.target.value);
+        this.game.state.playerName = this.mp.name;
+        this.game.save();
         this.showToast(`Name updated to ${this.mp.name}!`, 'info');
         this.renderPanel();
       } else if (e.target.id === 'mp-room-input' && this.mp) {
@@ -265,6 +296,11 @@ export class UIManager {
     this.totalLvlEl.textContent = this.game.getTotalLevel();
     this.scEl.textContent = this.game.state.slayerCoins.toLocaleString();
     this.ppEl.textContent = this.game.state.prayerPoints.toLocaleString();
+    if (this.brandSubEl) {
+      const diff = this.game.getDifficultyConfig();
+      this.brandSubEl.textContent = `${diff.short} XP`;
+      this.brandSubEl.style.color = diff.color;
+    }
     this.renderNav();
     const typingInMp =
       this.currentView === 'multiplayer' &&
@@ -1552,19 +1588,75 @@ export class UIManager {
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
   }
 
+  showWelcomePage() {
+    this.welcomeDiff = this.game.state.difficulty || 'medium';
+    this.welcomeNameEl.value = this.game.state.playerName || '';
+    this.welcomeErrorEl.classList.add('hidden');
+    document.querySelectorAll('#welcome-diff-grid .diff-card').forEach((el) => {
+      el.classList.toggle('selected', el.dataset.diff === this.welcomeDiff);
+    });
+    this.welcomeOverlayEl.classList.remove('hidden');
+    setTimeout(() => this.welcomeNameEl.focus(), 50);
+  }
+
+  hideWelcomePage() {
+    this.welcomeOverlayEl.classList.add('hidden');
+  }
+
+  submitWelcome() {
+    const raw = this.welcomeNameEl.value.trim();
+    if (!raw) {
+      this.welcomeErrorEl.classList.remove('hidden');
+      this.welcomeNameEl.focus();
+      return;
+    }
+    this.game.completeAccountSetup(raw, this.welcomeDiff);
+  }
+
+  openResetConfirmModal() {
+    this.modalCardEl.innerHTML = `
+      <h2>Reset Account?</h2>
+      <div class="card-meta">This will erase all skill levels, bank items, GP, and return you to the Welcome Page to create a new character and choose your XP rate.</div>
+      <div class="modal-actions">
+        <button id="modal-close-btn" class="btn">Cancel</button>
+        <button id="btn-confirm-reset" class="btn btn-reset-account" style="width:auto;padding:7px 14px">Yes, Reset Account</button>
+      </div>
+    `;
+    this.modalOverlayEl.classList.remove('hidden');
+    document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
+    document.getElementById('btn-confirm-reset').addEventListener('click', () => {
+      this.game.resetSave();
+      this.closeModal();
+      this.showToast('Account reset! Create your new hero.', 'info');
+    });
+  }
+
   openSettingsModal() {
     const saveJson = this.game.exportSave();
+    const curDiff = this.game.state.difficulty;
     this.modalCardEl.innerHTML = `
-      <h2>Save & Settings</h2>
+      <h2>Save &amp; Settings</h2>
+      <div class="card-meta">Change XP Rate anytime:</div>
+      <div class="combat-controls-row" id="settings-diff-row">
+        ${Object.values(DIFFICULTY_MODES).map((d) => `
+          <button type="button" class="style-pill ${curDiff === d.id ? 'active' : ''}" data-set-diff="${d.id}">${d.name} (${d.xpMult}×)</button>
+        `).join('')}
+      </div>
       <div class="card-meta">Auto-saves every 15s to browser storage.</div>
       <textarea id="save-json-area" class="modal-textarea">${saveJson}</textarea>
       <div class="modal-actions">
-        <button id="btn-reset-save" class="btn btn-danger">Reset Progress</button>
+        <button id="btn-reset-save" class="btn btn-reset-account" style="width:auto;padding:7px 14px">Reset Account</button>
         <button id="btn-import-save" class="btn btn-emerald">Import JSON</button>
         <button id="modal-close-btn" class="btn btn-primary">Close</button>
       </div>
     `;
     this.modalOverlayEl.classList.remove('hidden');
+    document.getElementById('settings-diff-row').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-set-diff]');
+      if (!btn) return;
+      this.game.setDifficulty(btn.dataset.setDiff);
+      this.openSettingsModal();
+    });
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
     document.getElementById('btn-import-save').addEventListener('click', () => {
       try {
@@ -1576,9 +1668,7 @@ export class UIManager {
       }
     });
     document.getElementById('btn-reset-save').addEventListener('click', () => {
-      this.game.resetSave();
-      this.closeModal();
-      this.showToast('Save reset.', 'info');
+      this.openResetConfirmModal();
     });
   }
 

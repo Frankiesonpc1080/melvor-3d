@@ -63,15 +63,34 @@ function syncNameplateAndBroadcast(pushNetwork = false) {
 }
 
 const offlineSummary = game.load();
+if (game.state.playerName) {
+  mp.setName(game.state.playerName);
+}
 sceneCtrl.syncState(game);
 syncNameplateAndBroadcast(true);
 ui.renderAll();
 
-if (offlineSummary) {
+if (!game.state.accountCreated) {
+  ui.showWelcomePage();
+} else if (offlineSummary) {
   ui.openOfflineModal(offlineSummary);
 }
 
 // Game events
+game.on('account_created', ({ name, difficulty }) => {
+  mp.setName(name);
+  syncNameplateAndBroadcast(true);
+  ui.hideWelcomePage();
+  ui.renderAll();
+  ui.showToast(`Welcome to Melvor Isle, ${name}! (${game.getDifficultyConfig().short})`, 'levelup');
+});
+
+game.on('account_reset', () => {
+  mp.setName('Hero-' + Math.random().toString(36).slice(2, 6).toUpperCase());
+  syncNameplateAndBroadcast(true);
+  ui.showWelcomePage();
+});
+
 game.on('state_changed', () => {
   sceneCtrl.syncState(game);
   syncNameplateAndBroadcast(true);

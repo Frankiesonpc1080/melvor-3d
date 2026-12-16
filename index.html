@@ -52,7 +52,7 @@
           <span class="brand-emblem" id="brand-emblem"></span>
           <div>
             <h1 class="brand-title">MELVOR 3D</h1>
-            <div class="brand-sub">Wiki Complete Edition</div>
+            <div id="brand-sub" class="brand-sub">Med 1× XP</div>
           </div>
         </div>
         <div class="resource-strip">
@@ -81,6 +81,10 @@
 
       <nav id="skill-nav" class="skill-nav"></nav>
 
+      <div class="sidebar-reset-wrap">
+        <button id="btn-reset-account" class="btn-reset-account" title="Reset progress and create a new character">Reset Account</button>
+      </div>
+
       <div class="sidebar-footer">
         <button id="btn-sound" class="icon-btn" title="Toggle Sound"></button>
         <button id="btn-camera-reset" class="icon-btn" title="Island Overview Camera"></button>
@@ -99,6 +103,47 @@
 
     <div id="modal-overlay" class="modal-overlay hidden">
       <div id="modal-card" class="modal-card"></div>
+    </div>
+
+    <div id="welcome-overlay" class="welcome-overlay hidden">
+      <div class="welcome-card">
+        <div class="welcome-head">
+          <div id="welcome-emblem" class="brand-emblem" style="width:44px;height:44px"></div>
+          <div>
+            <h2 class="welcome-title">Welcome to Melvor 3D</h2>
+            <div class="welcome-sub">Create your hero and choose your XP rate on Melvor Isle.</div>
+          </div>
+        </div>
+
+        <div class="welcome-field">
+          <label for="welcome-name-input" class="welcome-label">Character Name</label>
+          <input id="welcome-name-input" class="search-input welcome-input" type="text" maxlength="16" placeholder="Enter your hero name..." autocomplete="off" />
+          <div id="welcome-error" class="welcome-error hidden">Please enter a character name.</div>
+        </div>
+
+        <div class="welcome-field">
+          <div class="welcome-label">Select XP Rate</div>
+          <div id="welcome-diff-grid" class="diff-grid">
+            <button type="button" class="diff-card diff-easy" data-diff="easy">
+              <div class="diff-badge">3× XP</div>
+              <div class="diff-name">Easy</div>
+              <div class="diff-desc">3× Skill XP &amp; 2× Mastery XP</div>
+            </button>
+            <button type="button" class="diff-card diff-medium selected" data-diff="medium">
+              <div class="diff-badge">1× XP</div>
+              <div class="diff-name">Medium</div>
+              <div class="diff-desc">Balanced classic Melvor rates</div>
+            </button>
+            <button type="button" class="diff-card diff-hard" data-diff="hard">
+              <div class="diff-badge">0.5× XP</div>
+              <div class="diff-name">Hard</div>
+              <div class="diff-desc">0.5× Skill XP &amp; 0.75× Mastery</div>
+            </button>
+          </div>
+        </div>
+
+        <button id="welcome-start-btn" class="btn btn-primary welcome-start-btn">Start Adventure</button>
+      </div>
     </div>
   </div>
 
