@@ -116,9 +116,28 @@ export function openVillage(ui, skill = null) {
     }
     page = topic;
     const person = villagers[skill];
+    const whereabouts = (key) => {
+      const rig = ui.sceneCtrl?.world?.residents?.get(key);
+      if (!rig?.home) return location(key);
+      const { home, daily } = rig;
+      switch (daily.place) {
+        case 'home':
+          return 'Indoors · ' + home.street;
+        case 'porch':
+          return 'On the porch · ' + home.street;
+        case 'visit':
+          return (
+            (daily.guest ? 'Visiting ' : 'Hosting ') + villagers[home.partner].name + ' · ' + home.street
+          );
+        case 'commute':
+          return 'Out walking · ' + home.street;
+        default:
+          return location(key);
+      }
+    };
     journal.innerHTML = `<div class="vj-head">
    ${person ? emblem(skill) : ''}
-   <div><h2>${person ? person.name : 'Village journal'}</h2><small>${person ? location(skill) : 'Meet your neighbours, hear their stories and help around the island.'}</small></div>
+   <div><h2>${person ? person.name : 'Village journal'}</h2><small>${person ? whereabouts(skill) : 'Meet your neighbours, hear their stories and help around the island.'}</small></div>
    <button class="btn vj-close" data-village="close" aria-label="Close">×</button>
  </div>`;
     if (!person) {
@@ -129,7 +148,7 @@ export function openVillage(ui, skill = null) {
         .map(([key, npc]) => {
           const f = game.friend(key);
           return `<button class="vj-person" data-visit="${key}">${emblem(key)}
-    <span><strong>${npc.name}</strong><small>${location(key)}</small></span>
+    <span><strong>${npc.name}</strong><small>${whereabouts(key)}</small></span>
     ${friendship(f.points)}
     <small class="vj-objective">${done(f)}/3 quests · ${f.gifts} gifts</small>
     <span class="vj-tag ${f.status}">${status(f)}${f.status === 'active' ? ' · ' + f.progress + '/' + game.quest(key).count : ''}</span>
@@ -161,6 +180,7 @@ export function openVillage(ui, skill = null) {
       'beforeend',
       `
  <div class="vj-actions"><button class="btn" data-village="journal">‹ Journal</button>
+ <button class="btn" data-village="home">See cottage</button>
  <button class="btn btn-primary" data-village="station">Open ${location(skill)} ›</button></div>
  ${friendship(f.points)}
  <div class="vj-folds">${gifts(game, skill, f, selected)}${perksPanel(skill, f)}</div>
@@ -219,6 +239,10 @@ export function openVillage(ui, skill = null) {
       return;
     }
     switch (village) {
+      case 'home':
+        ui.closeModal();
+        ui.sceneCtrl.visitHome(skill);
+        break;
       case 'close':
         ui.closeModal();
         break;

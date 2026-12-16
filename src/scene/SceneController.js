@@ -184,7 +184,9 @@ export class SceneController {
 
     const hits = this.raycaster.intersectObjects(this.world.interactables, true);
     for (const h of hits) {
-      if (h.object.visible && h.object.userData.interact) return h.object.userData.interact;
+      let parent = h.object;
+      while(parent && parent.visible)parent=parent.parent;
+      if (!parent && h.object.userData.interact) return h.object.userData.interact;
     }
     return null;
   }
@@ -215,6 +217,15 @@ export class SceneController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
     this.updateViewOffset();
+  }
+
+  visitHome(skill) {
+    const cottage = this.world.residents.get(skill).home.root;
+    this.atGate = false;
+    this.camFlight = {
+      pos: cottage.localToWorld(new THREE.Vector3(1, 7.8, 7.6)),
+      target: cottage.localToWorld(new THREE.Vector3(0, 1.2, 1))
+    };
   }
 
   flyToPreset(presetKey) {

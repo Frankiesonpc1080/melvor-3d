@@ -1,3 +1,4 @@
+import { neighbourhoods } from './Neighbourhoods.js';
 import { villagers as castLines } from '../data/VillageDialogue.js';
 import { Group } from 'three';
 import { schedule } from './VillageSchedule.js';
@@ -154,8 +155,7 @@ function build(station, meta) {
   return rig;
 }
 
-export function villagers(scene, residents) {
-  const routines = [];
+export function villagers(scene, residents, interactables) {
   for (const station of scene.children) {
     const meta = station.children.find((c) => c.userData.interact?.kind === 'zone')?.userData.interact;
     if (!meta || !cast[meta.skill]) continue;
@@ -166,10 +166,16 @@ export function villagers(scene, residents) {
       sub: 'Talk • Friendship and quests',
     });
     residents.set(meta.skill, rig);
-    routines.push(schedule(rig, meta.skill, routines.length));
   }
-  const update = (t) => {
-    for (const routine of routines) routine(t);
+  const { homes, animate } = neighbourhoods(scene, residents, interactables);
+  const routines = [];
+  for (const [skill, rig] of residents) {
+    rig.home = homes[skill];
+    routines.push(schedule(rig, skill, routines.length, homes));
+  }
+  const update = (t, env) => {
+    animate(t, env);
+    for (const run of routines) run(t, env);
   };
   update(0);
   return update;

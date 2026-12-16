@@ -124,7 +124,7 @@ export class WorldBuilder {
     this.buildTownshipVista();
     this.buildCombatArena();
     this.residents = new Map();
-    this.animateVillagers = villagers(scene, this.residents);
+    this.animateVillagers = villagers(scene, this.residents, this.interactables);
     this.animateMeadow = meadow(scene);
     this.animateSnow = winter(scene);
     this.buildDecor();
@@ -832,7 +832,7 @@ export class WorldBuilder {
     this.animateGarden(t);
     this.animateSky(t);
     this.fishLanded = this.animateSea(t, dt);
-    this.animateVillagers(t);
+    this.animateVillagers(t,env);
     this.animateMeadow(t,env);
     this.animateSnow(t, env);
     this.animateArena(t);

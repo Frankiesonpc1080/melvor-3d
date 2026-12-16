@@ -1,3 +1,4 @@
+import { weatherLines } from '../data/VillageWeatherLines.js';
 import { Vector3, MathUtils } from 'three';
 import { villagers, exchanges } from '../data/VillageDialogue.js';
 import { SpeechBubble } from './SpeechBubble.js';
@@ -10,6 +11,7 @@ export class VillageChat {
     this.bubble = new SpeechBubble(scene.scene);
     this.point = new Vector3();
     this.last = new Map();
+    this.visitDay = new Map();
     this.time = 0;
     this.next = 3;
     this.reward = 0;
@@ -87,6 +89,7 @@ export class VillageChat {
       rig.screen = p.x;
       const x = ((p.x + 1) * w) / 2;
       rig.visible =
+        rig.root.visible &&
         Math.abs(p.z) < 1 &&
         p.y > -0.93 &&
         p.y < 0.76 &&
@@ -146,8 +149,29 @@ export class VillageChat {
     this.next = this.time + 3;
     if (this.scene.combat) return;
     const visible = (skill) => this.cast.get(skill).visible;
+    const visiting = [...this.cast].filter(
+      ([key, r]) =>
+        visible(key) &&
+        r.daily?.place === 'visit' &&
+        r.daily.guest &&
+        this.visitDay.get(key) !== env.day &&
+        visible(r.home.partner),
+    );
+    if (visiting.length) {
+      const [from, r] = visiting[Math.floor(Math.random() * visiting.length)];
+      const to = r.home.partner;
+      this.visitDay.set(from, env.day);
+      this.say(from, this.pick(weatherLines[from].visit), this.cast.get(to));
+      this.reply = { from, to, text: this.pick(weatherLines[to].home) };
+      return;
+    }
     const pairs = exchanges.filter(
-      ([a, b]) => visible(a) && visible(b) && this.cast.get(a).pos.distanceTo(this.cast.get(b).pos) < 13,
+      ([a, b]) =>
+        this.cast.get(a).daily?.place !== 'visit' &&
+        this.cast.get(b).daily?.place !== 'visit' &&
+        visible(a) &&
+        visible(b) &&
+        this.cast.get(a).pos.distanceTo(this.cast.get(b).pos) < 13,
     );
     if (pairs.length && (!this.lastPair || Math.random() < 0.63)) {
       const choices = pairs.filter((p) => p !== this.lastPair);
@@ -158,9 +182,22 @@ export class VillageChat {
       this.reply = { from, to, text };
       return;
     }
-    const people = [...this.cast.keys()].filter(visible);
+    const people = [...this.cast.keys()].filter(
+      (key) => visible(key) && this.cast.get(key).daily?.place !== 'visit',
+    );
     if (!people.length) return;
     const skill = people[Math.floor(Math.random() * people.length)];
+    const extra =
+      env.snow > 0.3
+        ? 'snow'
+        : env.mist > 0.4
+          ? 'mist'
+          : env.wind > 0.74
+            ? 'wind'
+            : this.cast.get(skill).daily?.place === 'porch'
+              ? 'home'
+              : null;
+    if (extra && env.rain <= 0.25) return this.say(skill, this.pick(weatherLines[skill][extra]));
     const kind = env.rain > 0.25 ? 'rain' : env.night > 0.6 ? 'night' : 'work';
     this.say(skill, this.pick(villagers[skill][kind]));
   }

@@ -37,6 +37,7 @@
   font-size: 19px;
 }
 .vj-actions {
+  flex-wrap: wrap;
   justify-content: space-between;
   margin: 10px 0;
 }

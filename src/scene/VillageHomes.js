@@ -1,0 +1,227 @@
+import * as T from 'three';
+import { detail } from './Art.js';
+
+const wood = 0x643933,
+  cedar = 0x9b5938,
+  slate = 0x4b4654,
+  brass = 0xffbb48,
+  frost = 0xe5f5ff,
+  pearl = 0xffefcb;
+const sides = [-1, 1];
+// Roof pigment, limewash, roof style, rise, stack side.
+const styles = {
+  shop: [0xb43a48, 0xffddb0, 'gable', 0.92, 1],
+  bank: [0x355074, 0xfbe6bf, 'hip', 1.12, -1],
+  thieving: [0x5c456c, 0xbaa6b1, 'spire', 1.29, 1],
+  fishing: [0x157c87, 0xd4e4d9, 'gable', 1.22, -1],
+  cooking: [0xb45434, 0xffe5a3, 'hip', 0.86, 1],
+  firemaking: [0x9a3130, 0xe2a875, 'gable', 1.13, 1],
+  smithing: [0x3c4a59, 0xae8f83, 'hip', 1, -1],
+  fletching: [0x3b795b, 0xedc085, 'gable', 1.02, -1],
+  crafting: [0x187575, 0xffdbb6, 'hip', 1.35, 1],
+  farming: [0xbc4339, 0xffebb5, 'gable', 1.35, 1],
+  herblore: [0x476a52, 0xd7dfa4, 'spire', 1.14, -1],
+  summoning: [0x923965, 0xeec3b8, 'spire', 1.45, 1],
+  prayer: [0x366591, 0xfff0d3, 'hip', 1.48, -1],
+  runecrafting: [0x43408b, 0xadc9da, 'gable', 1.47, -1],
+  astrology: [0x633990, 0xd3c5e1, 'spire', 1.65, -1],
+  agility: [0x248d88, 0xfde6b8, 'gable', 0.85, -1],
+  combat: [0x9d313f, 0xd8b599, 'hip', 0.81, 1],
+  township: [0x2c6064, 0xffefd3, 'gable', 1.31, -1],
+};
+
+function sign(add, skill, y) {
+  const piece = (shape, c, x, h, w, d, r = 0) => add(shape, c, x, y + h, 1.325, w, d, 0.077, r);
+  const oval = (...args) => piece('stone', ...args);
+  const beam = (...args) => piece('box', ...args);
+  const gem = (...args) => piece('gem', ...args);
+  add('box', wood, 0, y, 1.23, 0.74, 0.51, 0.085);
+  add('box', 0x253543, 0, y, 1.28, 0.66, 0.44, 0.03);
+  switch (skill) {
+    case 'shop':
+      oval(0xff5040, 0, -0.03, 0.33, 0.3);
+      oval(0x84d557, 0.08, 0.12, 0.19, 0.1, 0.38);
+      break;
+    case 'bank':
+      for (const s of sides) oval(brass, s * 0.11, s * 0.05, 0.22, 0.24);
+      break;
+    case 'thieving':
+      oval(pearl, 0, 0.03, 0.54, 0.22);
+      for (const s of sides) add('stone', slate, s * 0.11, y + 0.04, 1.36, 0.11, 0.09, 0.05);
+      break;
+    case 'fishing':
+      oval(0x71e4f2, -0.07, 0, 0.37, 0.24);
+      gem(pearl, 0.17, 0, 0.23, 0.32);
+      break;
+    case 'cooking':
+      oval(0xffb447, 0, -0.05, 0.51, 0.23);
+      for (const s of sides) beam(pearl, s * 0.074, 0.11, 0.035, 0.12, 0.24);
+      break;
+    case 'firemaking':
+      for (const s of sides) gem(0xff6a2d, s * 0.065, 0, 0.21, 0.39, s * 0.38);
+      break;
+    case 'smithing':
+      beam(cedar, 0, -0.065, 0.077, 0.32, -0.66);
+      beam(pearl, 0.077, 0.09, 0.32, 0.15, -0.66);
+      break;
+    case 'fletching':
+      for (const i of [-1, 0, 1]) oval(pearl, i * 0.114, 0, 0.094, 0.35, -0.54);
+      break;
+    case 'crafting':
+      gem(0x52eee3, 0, 0, 0.43, 0.42);
+      break;
+    case 'farming':
+      beam(brass, 0, -0.05, 0.04, 0.32);
+      for (const s of sides)
+        for (let i = 0; i < 2; i++) oval(brass, 0.07 * s, i * 0.13 - 0.016, 0.1, 0.18, -s * 0.71);
+      break;
+    case 'herblore':
+      oval(0xb5ec4d, 0, -0.061, 0.31, 0.28);
+      beam(pearl, 0, 0.115, 0.14, 0.14);
+      break;
+    case 'summoning':
+      oval(0xf89fbb, 0, -0.084, 0.27, 0.19);
+      for (const i of [-1, 0, 1]) oval(pearl, i * 0.14, 0.086, 0.1, 0.14);
+      break;
+    case 'prayer':
+      piece('cone', brass, 0, 0.03, 0.41, 0.33);
+      oval(pearl, 0, -0.15, 0.09, 0.09);
+      break;
+    case 'runecrafting':
+      for (const s of sides) beam(0x97dfff, 0.07 * s, 0.015, 0.075, 0.36, s * 0.44);
+      beam(pearl, 0, -0.06, 0.34, 0.043);
+      break;
+    case 'astrology':
+      gem(brass, 0, 0, 0.18, 0.43);
+      gem(brass, 0, 0, 0.5, 0.12);
+      break;
+    case 'agility':
+      for (const s of sides) beam(0x70ffd7, 0.06, s * 0.075, 0.29, 0.084, -s * 0.54);
+      break;
+    case 'combat':
+      piece('roof', brass, 0, -0.036, 0.4, 0.34, Math.PI);
+      beam(brass, 0, 0.113, 0.39, 0.083);
+      break;
+    case 'township':
+      beam(pearl, 0, -0.056, 0.29, 0.21);
+      piece('roof', brass, 0, 0.111, 0.44, 0.19);
+      break;
+  }
+}
+
+export function villageHomes(scene, homes) {
+  const windows = [],
+    sources = [];
+  for (const [skill, home] of Object.entries(homes)) {
+    const [roof, wall, style, rise, side] = styles[skill];
+    const root = (home.root = new T.Group());
+    root.name = skill + ' cottage';
+    root.position.set(home.x, 0.05, home.z);
+    root.rotation.y = home.yaw;
+    scene.add(root);
+    const eaves = 1.99,
+      peak = eaves + rise,
+      stack = side * 0.85,
+      stackY = eaves + rise * 0.63 + 0.42;
+    const arch = style === 'spire';
+    const panes = [];
+    detail(root, (add) => {
+      const box = (...args) => add('box', ...args);
+      const glass = (x, y, z, w, h, d) => {
+        box(wood, x, y, z, w + 0.115, h + 0.12, d + 0.09);
+        panes.push([x, y, z, w, h, d]);
+      };
+      box(wall, 0, 1, 0, 2.51, 1.98, 2.16);
+      box(slate, 0, 0.15, 0, 2.63, 0.3, 2.24);
+      box(wood, 0, 1.9, 0, 2.78, 0.18, 2.44);
+      for (const s of sides) {
+        for (const j of sides) box(wood, 1.22 * s, 0.96, j * 1.04, 0.13, 1.87, 0.16);
+        box(cedar, 0.91 * s, 1.67, 1.1, 0.1, 0.57, 0.12, -s * 0.86);
+        glass(0.825 * s, 1.09, 1.115, 0.45, 0.55, 0.15);
+        box(wood, 0.825 * s, 1.09, 1.25, 0.049, 0.58, 0.04);
+        box(wood, 0.825 * s, 1.14, 1.25, 0.47, 0.048, 0.04);
+        glass(1.285 * s, 1.08, 0, 0.16, 0.65, 0.68);
+        box(wood, 1.43 * s, 1.08, 0, 0.052, 0.67, 0.065);
+        box(wood, 1.43 * s, 1.12, 0, 0.052, 0.06, 0.73);
+        glass(0.72 * s, 1.07, -1.103, 0.51, 0.62, 0.16);
+        box(wood, 0.72 * s, 1.06, -1.245, 0.06, 0.65, 0.05);
+        box(cedar, 0.91 * s, 0.24, 1.22, 0.76, 0.45, 0.31);
+        for (let j = -1; j <= 1; j++) {
+          const x = 0.9 * s + j * 0.238;
+          add('stone', 0x418248, x, 0.48, 1.21, 0.32, 0.38, 0.29);
+          add('stone', [brass, 0xff7467, pearl][j + 1], x, 0.66, 1.24, 0.19, 0.17, 0.21);
+        }
+      }
+      box(wood, 0, 0.74, 1.148, 0.85, 1.49, 0.19);
+      for (let i = -2; i <= 2; i++) box(roof, i * 0.136, 0.727, 1.26, 0.13, 1.32, 0.064);
+      add('stone', brass, 0.235, 0.69, 1.332, 0.11, 0.11, 0.1);
+      box(slate, 0, 0.061, 1.29, 0.94, 0.12, 0.22);
+      sign(add, skill, 1.65);
+      if (style === 'gable') {
+        // Two pitched panels and recessed siding beneath the ridge.
+        const slope = Math.atan2(rise, 1.46),
+          len = Math.hypot(rise, 1.46);
+        for (let i = 0; i < 10; i++)
+          box(wall, 0, eaves + ((i + 0.5) * rise) / 10, 0, 2.68 * (1 - i / 10), rise * 0.106, 2.13);
+        for (const s of sides) {
+          box(roof, s * 0.73, eaves + rise * 0.5, 0, len, 0.16, 2.68, -s * slope);
+          box(frost, s * 0.34, eaves + rise * 0.77 + 0.127, 0, len * 0.49, 0.08, 2.65, -s * slope);
+          for (const j of sides)
+            box(wood, s * 0.73, eaves + rise * 0.5, 1.34 * j, len, 0.19, 0.089, -s * slope);
+        }
+        add('drum', wood, 0, eaves + rise * 0.31, 1.133, 0.4, 0.14, 0.4, 0, 0, Math.PI / 2);
+        add('gem', brass, 0, eaves + rise * 0.31, 1.23, 0.29, 0.31, 0.1);
+      } else {
+        const shape = arch ? 'cone' : 'roof';
+        const width = arch ? 2.74 : 3,
+          depth = arch ? 2.5 : 2.68;
+        add(shape, roof, 0, eaves + rise * 0.5, 0, width, rise, depth);
+        add(shape, frost, 0, eaves + rise * 0.84 + 0.047, 0, width * 0.34, rise * 0.34, depth * 0.34);
+        add('gem', brass, 0, peak + 0.17, 0, 0.23, 0.45, 0.23);
+      }
+      box(0x905044, stack, stackY - 0.59, -0.45, 0.363, 1.23, 0.37);
+      box(slate, stack, stackY, -0.45, 0.5, 0.15, 0.5);
+      box(frost, stack, stackY + 0.095, -0.45, 0.47, 0.06, 0.47);
+      box(wood, stack, stackY + 0.13, -0.45, 0.29, 0.05, 0.29);
+    });
+    const pane = detail(root, (add) => {
+      for (const [x, y, z, w, h, d] of panes) {
+        add('box', 0xffd28a, x + Math.sign(x) * (d > 0.3 ? 0.056 : 0), y, z + Math.sign(z) * 0.056, w, h, d);
+      }
+    });
+    pane.castShadow = false;
+    pane.material.emissive.setHex(0xff8936);
+    windows.push(pane.material);
+    sources.push(root.localToWorld(new T.Vector3(stack, stackY + 0.16, -0.45)));
+  }
+  const smoke = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshBasicMaterial({ color: 0xfadfd4, transparent: true, opacity: 0.19, depthWrite: false }),
+    sources.length * 4,
+  );
+  smoke.frustumCulled = false;
+  smoke.raycast = () => {};
+  scene.add(smoke);
+  const puff = new T.Object3D();
+  return (t, env) => {
+    const night = env?.night ?? 0;
+    for (const mat of windows) mat.emissiveIntensity = 0.09 + night * 1.89;
+    smoke.visible = night > 0.025;
+    if (!smoke.visible) return;
+    smoke.material.opacity = 0.21 * night;
+    for (let i = 0; i < smoke.count; i++) {
+      const f = (t * 0.245 + i * 0.251) % 1;
+      const start = sources[Math.floor(i / 4)];
+      puff.position.set(
+        start.x + f * f * 0.81,
+        start.y + 1.93 * f,
+        start.z + 0.144 * f * Math.sin(t + 5 * f),
+      );
+      puff.scale.setScalar(0.26 * Math.sin(Math.PI * f) ** 0.48);
+      puff.rotation.set(f, t * 0.28, i);
+      puff.updateMatrix();
+      smoke.setMatrixAt(i, puff.matrix);
+    }
+    smoke.instanceMatrix.needsUpdate = true;
+  };
+}

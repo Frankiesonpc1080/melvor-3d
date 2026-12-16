@@ -25,6 +25,7 @@ export function environment() {
 }
 
 export function sampleClimate(e, seconds) {
+  e.day = Math.floor(seconds / daySeconds);
   const hour = (e.hour = (seconds % daySeconds) / 30);
   const phase = ((hour - 6) * Math.PI) / 12;
   const altitude = Math.sin(phase);
@@ -61,7 +62,7 @@ export function climate(scene, world, renderer) {
   const e = environment(),
     sky = daySky(scene),
     precipitation = weather(scene),
-    lamps = nightLights(scene, world.townBuildingGroup);
+    lamps = nightLights(scene, world.townBuildingGroup, world.residents);
   const hemi = new T.HemisphereLight(),
     key = new T.DirectionalLight(),
     rim = new T.DirectionalLight();

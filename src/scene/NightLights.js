@@ -2,7 +2,7 @@ import * as T from 'three';
 import { lamps } from './GardenPaths.js';
 
 // Three batches for opaque lamp glass, camera-facing halos and ground light.
-export function nightLights(scene, town) {
+export function nightLights(scene, town, residents) {
   const glass = [],
     halos = [],
     pools = [];
@@ -18,6 +18,11 @@ export function nightLights(scene, town) {
         windowAt(x + s * 0.876 * k, 0.05 + 0.65 * k, z + t * 0.13 * k, 0.012, 0.38 * k, 0.2 * k);
     }
     pools.push([x, 0.146, z + 1.1 * k, 3.1 * k]);
+  }
+  for (const {home} of residents.values()) {
+    const [x,z]=home.porch;
+    pools.push([x,0.154,z,4.2]);
+    halos.push([x-.5*Math.sin(home.yaw),1.45,z-.5*Math.cos(home.yaw),2.6]);
   }
   for (const [x, z] of lamps) {
     windowAt(x, 1.56, z, 0.351, 0.396, 0.351);
