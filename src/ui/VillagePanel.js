@@ -1,3 +1,4 @@
+import { postcard } from './JournalArt.js';
 import { villagers } from '../data/VillageDialogue.js';
 import { tastes, giftPoints } from '../data/VillageGifts.js';
 import { perks } from '../data/VillagePerks.js';
@@ -140,6 +141,7 @@ export function openVillage(ui, skill = null, activeOnly = false) {
    <button class="btn vj-close" data-village="close" aria-label="Close">×</button>
  </div>`;
     if (!person) {
+      journal.insertAdjacentHTML('beforeend',postcard(activeOnly ? 'astrology' : 'shop'));
       const order = { ready: 0, active: 1, new: 2, claimed: 3 };
       const rank = (id) => order[game.state.friendships[id].status];
       const rows = Object.entries(villagers)
@@ -153,7 +155,7 @@ export function openVillage(ui, skill = null, activeOnly = false) {
     <small class="vj-objective">${done(f)}/3 quests · ${f.gifts} gifts</small>
     <span class="vj-tag ${f.status}">${status(f)}${f.status === 'active' ? ' · ' + f.progress + '/' + game.quest(key).count : ''}</span>
     <small>${f.choices.length}/3 chats</small>
-    ${f.status === 'active' || f.status === 'ready' ? `<small class="vj-objective">${f.status === 'active' ? game.quest(key).objective : game.quest(key).title}</small>` : ''}</button>`;
+    ${f.status === 'active' || f.status === 'ready' ? `<small class="vj-objective journal-script">${f.status === 'active' ? game.quest(key).objective : game.quest(key).title}</small>` : ''}</button>`;
         });
       if (activeOnly)
         journal.insertAdjacentHTML(
@@ -192,10 +194,11 @@ export function openVillage(ui, skill = null, activeOnly = false) {
  <div class="vj-tabs">${chapters.map((_, i) => `<button class="btn ${current === i ? 'btn-primary' : ''}" aria-pressed="${current === i}" data-topic="${i}">Chat ${i + 1}${i < f.choices.length ? ' ✓' : f.points < milestones[i] ? ' · ' + milestones[i] + ' ♥' : ''}</button>`).join('')}</div>
  <div class="vj-story" aria-live="polite">${locked ? '' : `<p>${story.prompt}</p>`}${reply}</div>
  <div class="vj-quest">
+ ${postcard(skill)}
  <small>Quest ${f.questIndex + 1} of ${all.length}</small>
  ${thanks && f.status !== 'claimed' ? `<p class="vj-thanks">${thanks}</p>` : ''}
  <strong>${quest.title}</strong> <small class="vj-tag ${f.status}">${status(f)}</small>
- <p>${f.status === 'claimed' ? quest.thanks : quest.offer}</p>
+ <p class="journal-script">${f.status === 'claimed' ? quest.thanks : quest.offer}<br><i>— ${person.name}</i></p>
  ${f.status !== 'claimed' ? `<b>${quest.objective}</b> · ${Math.min(quest.count, f.progress)}/${quest.count}` : ''}
  ${f.status === 'active' && destination !== skill ? `<button class="btn" data-go="${destination}">Go to ${location(destination)}</button>` : ''}
  ${rewards(quest, f.questIndex, f.points)}

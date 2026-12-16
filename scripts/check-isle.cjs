@@ -39,9 +39,15 @@ const { chromium } = require('playwright-core');
         outside = [];
       const tool = hero.handItemGroup,
         v = hero.targetPos.clone();
+      let widest = 0,
+        narrowest = 1;
       function checkGrip(i, lower, upper) {
         for (const wrist of [hero.leftWrist, hero.rightWrist]) {
           tool.worldToLocal(wrist.getWorldPosition(v));
+          if (wrist === hero.leftWrist) {
+            widest = Math.max(widest, v.z);
+            narrowest = Math.min(narrowest, v.z);
+          }
           const grip = wrist === hero.leftWrist ? v.z > lower && v.z < upper : Math.abs(v.z + 0.08) < 0.01;
           check(grip && Math.hypot(v.x, v.y) < 0.01, hero.mode + ' ' + wrist.name + ' lost grip at ' + i);
         }
@@ -63,7 +69,11 @@ const { chromium } = require('playwright-core');
         for (let i = 0; i <= 100; i++) {
           hero.skillPhase = i / 100;
           hero.update(i / 40, 0.025);
-          checkGrip(i, 0.2, 0.31);
+          checkGrip(i, 0.2, 0.331);
+          if (i === 56) {
+            const apex = tool.localToWorld(v.set(0, 0, 0.918)).y;
+            check(apex > hero.headGroup.localToWorld(v.set(0, 0.71, 0)).y + 0.117, 'overhead wind-up');
+          }
           // Sweep the shaft and tapered steel against the actual helmet.
           function clear(y, z, radius) {
             hero.headGroup.worldToLocal(tool.localToWorld(v.set(0, y, z)));
@@ -89,6 +99,8 @@ const { chromium } = require('playwright-core');
         sc.updateViewOffset();
         sc.update(0.04);
         check(new Set(map.values()).size === data.length, type);
+        widest = 0;
+        narrowest = 1;
         for (const { id } of data) {
           const group = map.get(id).group;
           const focus = group.position.clone();
@@ -116,6 +128,18 @@ const { chromium } = require('playwright-core');
           hero.update(0, 0.1);
           hero.handItemGroup.updateWorldMatrix(true, true);
           let contact = false;
+          const marks = sc.skillFx.marks;
+          marks.update(hero, null, false, null, 0);
+          for (let strike = 0; strike < 3; strike++) {
+            const at = tool.localToWorld(v.set(0, mine ? -0.49 : -0.273, mine ? 0.77 : 0.72));
+            marks.update(hero, type, true, at, 0.017);
+            const { mesh, ends } = marks.mark;
+            check(
+              mesh.parent === group.children[0] && mesh.geometry.drawRange.count > (ends[strike - 1] || 0),
+              id + ' growing mark',
+            );
+            if (mine) check(marks.chunks.count > 0, id + ' missing fragments');
+          }
           if (mine) {
             // Use the lower cone apex rather than any part of the tool.
             const vertices = tool.children[0].geometry.attributes.position;
@@ -144,7 +168,7 @@ const { chromium } = require('playwright-core');
                 hero.skillPhase = i / 100;
                 hero.update(i / 40, 0.025);
                 sc.handwork.update(game.state.activeActivity, i / 40, 0.025);
-                checkGrip(i, 0.18, 0.25);
+                checkGrip(i, 0.18, 0.334);
               }
             hero.skillPhase = impacts[type][0];
             hero.update(0, 0.1);
@@ -161,6 +185,10 @@ const { chromium } = require('playwright-core');
           check(contact, id + ' tool misses at impact');
           check(sc.hero.lookTarget.distanceTo(group.position) < 0.01, id + ' target');
         }
+        check(
+          widest - narrowest > (type === 'mining' ? 0.1 : 0.14),
+          type + ' sliding grip ' + (widest - narrowest),
+        );
       }
       for (const { id } of MINING_ORES) {
         world.syncMiningRocks(Object.fromEntries(MINING_ORES.map((o) => [o.id, { depleted: o.id === id }])));

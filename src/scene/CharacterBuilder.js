@@ -170,6 +170,10 @@ export class CharacterBuilder {
 
   update(t, dt) {
     for (const joint of this.joints) joint.rotation.set(0, 0, 0);
+    this.leftArmPivot.position.set(-.46,.68,0);
+    this.rightArmPivot.position.set(.46,.68,0);
+    this.leftLeg.position.set(-.18,.72,0);
+    this.rightLeg.position.set(.18,.72,0);
     this.step.position.set(0, 0, 0);
     if (this.mode !== 'combat') this.swingImpulse = 0;
     this.recoilImpulse = Math.max(0, this.recoilImpulse - dt * 4.5);

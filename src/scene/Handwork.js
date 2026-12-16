@@ -99,8 +99,52 @@ function prop(id, town = false) {
   pivot.userData.tone = colours ? new T.Color().fromBufferAttribute(colours, 0) : new T.Color();
   pivot.userData.itemId = id;
   pivot.userData.unit = 1 / Math.max(size.x, size.y, size.z);
+  pivot.userData.extent = size.multiplyScalar(pivot.userData.unit);
   pivot.name = 'In hand · ' + (TOWNSHIP_BUILDINGS[lot]?.name || ITEMS[id]?.name || id);
   return pivot;
+}
+
+// Bend in rod space from the reel to the eye. Keep the neutral axis
+// close to its rest length by shortening the horizontal span on the cast.
+function flexCane(rod, load, sway, tip) {
+  const pos = rod.geometry.attributes.position;
+  const rest = (rod.userData.cane ??= pos.array.slice());
+  for (let i = 0; i < rest.length; i += 3) {
+    const u = T.MathUtils.clamp((rest[i + 2] - 0.31) / 1.38, 0, 1);
+    const bend = u * u;
+    pos.array[i] = rest[i] + sway * bend;
+    pos.array[i + 1] = rest[i + 1] - bend * load;
+    pos.array[i + 2] = rest[i + 2] + bend * load * (0.418 - 0.57 * load * u);
+  }
+  pos.needsUpdate = true;
+  return tip.set(sway, 0.58 - load, 1.69 + load * (0.418 - 0.57 * load));
+}
+
+// Fin swimming travels along two hinges. The mouth stays at the line
+// while the trunk and the tail flick out of phase.
+function flickTail(item, t) {
+  const model = item.children[0].children[0];
+  const pos = model.geometry.attributes.position;
+  const rest = (model.userData.tail ??= pos.array.slice());
+  const a = Math.sin(t * 18) * 0.341,
+    b = 0.585 * Math.sin(t * 18 - 1.24);
+  const ca = Math.cos(a),
+    sa = Math.sin(a),
+    cb = Math.cos(b),
+    sb = Math.sin(b);
+  for (let i = 0; i < rest.length; i += 3) {
+    if (rest[i] <= 0) continue;
+    let x = rest[i],
+      z = rest[i + 2];
+    if (x > 0.653) {
+      const d = x - 0.653;
+      x = 0.653 + d * cb - z * sb;
+      z = d * sb + z * cb;
+    }
+    pos.array[i] = x * ca - z * sa;
+    pos.array[i + 2] = x * sa + z * ca;
+  }
+  pos.needsUpdate = true;
 }
 
 export class Handwork {
@@ -124,8 +168,8 @@ export class Handwork {
     detail(this.float, (add) => {
       add('stone', 0xf13837, 0, 0, 0, 0.19, 0.24, 0.19);
       add('drum', 0xfff5da, 0, 0, 0, 0.204, 0.063, 0.204);
-      add('drum', 0x732c28,0,.143,0,.039,.166,.039);
-      add('stone',0xffdc58,0,.226,0,.081,.112,.081);
+      add('drum', 0x732c28, 0, 0.143, 0, 0.039, 0.166, 0.039);
+      add('stone', 0xffdc58, 0, 0.226, 0, 0.081, 0.112, 0.081);
     });
     this.root.add(this.line, this.float);
   }
@@ -168,7 +212,7 @@ export class Handwork {
     const n = this.extras.length;
     for (let i = 0; i < n; i++) {
       const mesh = this.extras[i];
-      const delay = (end - start) * 0.41 / n;
+      const delay = ((end - start) * 0.41) / n;
       const u = ease(p, start + delay * i, end - delay * (n - 1 - i));
       mesh.visible = u < 1;
       if (!mesh.visible) continue;
@@ -200,7 +244,8 @@ export class Handwork {
     h.skillImpact = act?.impact;
     if (!act || mode === 'idle' || mode === 'combat' || this.finish?.skill !== mode) this.finish = null;
     if (mode === 'play') h.handItemGroup.visible = false;
-    if (!act || mode === 'idle' || mode === 'combat' || mode === 'pet' || mode === 'play' || h.isMoving) return;
+    if (!act || mode === 'idle' || mode === 'combat' || mode === 'pet' || mode === 'play' || h.isMoving)
+      return;
     const p = h.skillPhase;
     const selected =
       act.trees?.[0]?.id ??
@@ -246,11 +291,7 @@ export class Handwork {
       this.showResult = done ? show : null;
       return;
     }
-    const lift = done
-      ? show
-      : act.instant && mode !== 'township'
-        ? 0
-        : ease(p, 0.75, 0.99);
+    const lift = done ? show : act.instant && mode !== 'township' ? 0 : ease(p, 0.75, 0.99);
     if (benches.has(mode)) {
       if (done) benchPose(h, mode, p, show);
     } else if (mode !== 'summoning' && mode !== 'runecrafting' && mode !== 'agility' && mode !== 'thieving') {
@@ -279,29 +320,43 @@ export class Handwork {
     }
     if (catching) {
       const pull = done ? 1 : ease(p, 0.71, 0.99);
-      const tip = h.handItemGroup.localToWorld(this.tip.set(0, 0.58, 1.69)).applyMatrix4(this.inverse);
+      const tension = done ? 0 : ease(p, 0.545, 0.641) * (1 - ease(p, 0.807, 0.911));
+      const struggle = Math.sin(2 * Math.PI * (8 * p + 0.17 * Math.sin(9 * p)));
+      const castLoad = 0.22 * Math.sin((p - 0.11) * 24) * (1 - ease(p, 0.177, 0.27)) * ease(p, 0.04, 0.113);
+      const load = 0.024 + castLoad + tension * (0.25 + 0.096 * struggle + 0.092 * Math.sin(pull * Math.PI));
+      const rod = h.handItemGroup.children[0];
+      flexCane(rod, load, tension * 0.119 * struggle, this.tip);
+      const tip = h.handItemGroup.localToWorld(this.tip).applyMatrix4(this.inverse);
       const end = this.end.copy(h.lookTarget);
       end.y = 0.14 + 0.043 * Math.sin(t * 5);
       end.applyMatrix4(this.inverse).lerp(palm, pull);
-      if (!done && p < .27) {
-        const cast = ease(p,.106,.27);
-        end.lerp(tip,1-cast);
-        end.y += (1-cast)*(-.51 + .99*Math.sin(Math.PI*cast));
+      if (!done && p < 0.27) {
+        const cast = ease(p, 0.106, 0.27);
+        end.lerp(tip, 1 - cast);
+        end.y += (1 - cast) * (-0.51 + 0.99 * Math.sin(Math.PI * cast));
       }
-      end.y += Math.sin(Math.PI * pull) * 1.27;
+      end.x += 0.334 * tension * struggle;
+      end.y += Math.sin(Math.PI * pull) * 1.27 - 0.079 * tension * (struggle + 1);
+      end.z += 0.107 * tension * Math.sin(p * 39);
       item.position.copy(end);
-      item.rotation.z = 0.58 * Math.sin(21 * t) + 0.8 * (1 - pull);
+      if ((done || p > 0.72) && !/shrimp|crab|lobster|jellyfish|eel|seahorse|manta/.test(id))
+        flickTail(item, t);
+      item.rotation.x = 0.5 * Math.sin(32 * t);
+      item.rotation.z = 0.68 * Math.sin(21 * t) + 0.8 * (1 - pull);
       item.rotation.y = -0.92 + 0.25 * Math.sin(t * 13);
       size = 1.05 * (done ? 1 - ease(progress, 0.55, 0.73) : ease(p, 0.72, 0.8));
       this.float.position.copy(end);
+      this.float.rotation.z = tension * struggle * 0.415;
       this.float.visible = pull < 0.98;
       const attr = this.line.geometry.attributes.position;
+      const slack = (0.16 + 0.12 * (1 - ease(p, 0.19, 0.27))) * (1 - 0.983 * tension) * (1 - pull);
+      this.line.userData.tension = tension;
       for (let i = 0; i <= 8; i++) {
         const u = i / 8;
         attr.setXYZ(
           i,
           tip.x + (end.x - tip.x) * u,
-          tip.y + (end.y - tip.y) * u - 0.18 * (1 - pull) * Math.sin(Math.PI * u),
+          tip.y + (end.y - tip.y) * u - slack * Math.sin(Math.PI * u),
           tip.z + (end.z - tip.z) * u,
         );
       }
@@ -384,7 +439,17 @@ export class Handwork {
       item.position.x += 0.192 - 0.18 * lift;
       item.position.y += (bow ? 0.035 - 0.15 * lift : -0.025 - 0.036 * lift) + 0.012 * stroke;
       item.position.z += bow ? 0.15 - 0.05 * lift : 0.035;
-      this.feed(done ? 1 : p, 0.15, 0.51, 0.35, 1.08, 0.94, item.position.x, item.position.y, item.position.z);
+      this.feed(
+        done ? 1 : p,
+        0.15,
+        0.51,
+        0.35,
+        1.08,
+        0.94,
+        item.position.x,
+        item.position.y,
+        item.position.z,
+      );
       size = length * (done ? show : form);
       const raw = this.material;
       if (raw) {

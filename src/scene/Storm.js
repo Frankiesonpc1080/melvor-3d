@@ -14,17 +14,24 @@ export function puddle(parent, x, y, z, rx, rz) {
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time: { value: 0 }, wet: { value: 0 } },
+    uniforms: {
+      time: { value: 0 },
+      wet: { value: 0 },
+      mirror: { value: null },
+      mirrored: { value: new T.Matrix4() },
+    },
     vertexShader: `
-      varying vec2 p;
+      uniform mat4 mirrored;
+      varying vec2 p; varying vec4 reflection;
       void main() {
         p = position.xy;
+        reflection=mirrored*modelMatrix*vec4(position,1.);
         gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader: `
-      varying vec2 p;
+      varying vec2 p; varying vec4 reflection;
       uniform float time;
-      uniform float wet;
+      uniform float wet; uniform sampler2D mirror;
       void main() {
         float r = length(p);
         float a = atan(p.y,p.x);
@@ -40,6 +47,9 @@ export function puddle(parent, x, y, z, rx, rz) {
           glow += .47*(1.-smoothstep(.002,.024,ring))*(1.-f);
         }
         vec3 color=mix(vec3(.085,.29,.38),vec3(.31,.58,.65),.5+.5*sin(p.y*4.+p.x*3.));
+        vec2 uv=reflection.xy/reflection.w*.5+.5;
+        vec4 image=texture2D(mirror,uv+vec2(.0023*streak,.005*glow));
+        color=mix(color,image.rgb,.67*image.a);
         color += glow + .49*smoothstep(.828,.88,r);
         gl_FragColor=vec4(color,smoothstep(0.,.18,wet)*(.63+glow*.51));
         #include <tonemapping_fragment>
@@ -81,7 +91,7 @@ class Detours {
         heading: 0,
         stride: 0,
         post: point(...porch),
-        door: point(x + sin(yaw) * 0.94, z + cos(yaw) * 0.94),
+        door: point(x + sin(yaw) * 0.08, z + cos(yaw) * 0.08),
         p: new T.Vector3(),
         schedule: new T.Vector3(),
       });
@@ -140,7 +150,7 @@ class Detours {
       daily.place = place;
       root.position.copy(p).sub(root.parent.position);
       root.rotation.y = a.heading;
-      root.visible = daily.visible = p.distanceToSquared(door) > 0.12;
+      root.visible = daily.visible = p.distanceToSquared(door) > 0.012;
       rig.workProp.visible = false;
       if (!root.visible) continue;
       villageMotion(rig, skill, t, walk ? 1 : 0, a.stride, 0);

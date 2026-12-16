@@ -1,3 +1,4 @@
+import { detail } from './Art.js';
 import * as T from 'three';
 import { child, dress } from './ParkChildren.js';
 import { reach } from './SkillMotion.js';
@@ -274,6 +275,59 @@ const rides = ['slide', 'swing', 'seesaw', 'seesaw'];
 const bases = [park.slide.base, park.swing.base, park.seesaw.base, [center + seat, 25.96]];
 const titles = Object.fromEntries(Object.entries(park).map(([id, r]) => [id, r.title]));
 
+const grassGate = [10.667, 25.926];
+function butterflies(parent) {
+  const colors = [0xffac33, 0x58d2ec];
+  return colors.map((c) => {
+    const root = new T.Group();
+    parent.add(root);
+    root.name = 'Foxglove butterfly';
+    const wings = [-1, 1].map((s) =>
+      detail(root, (add) => {
+        add('stone', darkWing, s * 0.105, 0, 0.072, 0.261, 0.051, 0.21);
+        add('stone', c, s * 0.105, 0.015, 0.072, 0.199, 0.036, 0.143);
+        add('stone', c, s * 0.077, 0, -0.064, 0.169, 0.038, 0.151);
+        add('box', darkWing, 0, 0, 0, 0.032, 0.03, 0.198);
+      }),
+    );
+    return { root, wings };
+  });
+}
+const darkWing = 0x33263d;
+// Race the outer grass loop. When a hand reaches a shoulder the two
+// runners swap roles. Both return via the outside of the swing's arc.
+function chase(h, i, clock, dt, bug, tag) {
+  const k = i - 2;
+  const phase = tag ? 2.823 * sin(clock * 0.77) : clock * 1.749;
+  const swap = cos(clock * 0.77);
+  const role = swap * (k === 0 ? 1 : -1);
+  const gap = tag ? 0.622 + 0.795 * swap * swap : PI;
+  const angle = phase + k * gap;
+  const x = 11.978 + 0.949 * sin(angle),
+    z = 24.23 + 1.23 * cos(angle);
+  walk(h, [x, z], dt);
+  h.torsoGroup.rotation.x = 0.173;
+  if (tag) {
+    h.headGroup.rotation.y = 0.624 * role;
+    if (Math.abs(role) < 0.4 && role >= 0) {
+      h.rightArmPivot.rotation.x = -1.572;
+      h.rightArmPivot.rotation.z = 0.211;
+      h.rightElbow.rotation.x = -0.198;
+    }
+  } else {
+    const b = angle + 0.478;
+    const rise = sin(b * 2.4);
+    bug.root.visible = true;
+    bug.root.position.set(11.978 + 0.967 * sin(b), 1.44 + 0.224 * rise, 24.23 + 1.231 * cos(b));
+    bug.root.rotation.y = b + PI / 2;
+    bug.wings.forEach((wing, n) => (wing.rotation.z = (2 * n - 1) * (0.49 + 0.547 * sin(clock * 23))));
+    h.headGroup.rotation.x = -0.42;
+    h.rightArmPivot.rotation.x = -1.951 - 0.517 * rise;
+    h.leftArmPivot.rotation.x = -1.629 - 0.551 * rise;
+    h.root.position.y = 0.065 + 0.209 * Math.max(0, rise) ** 2;
+  }
+}
+
 export class Playground {
   constructor(world) {
     this.titles = titles;
@@ -289,6 +343,7 @@ export class Playground {
     gardenRoot.name = 'Foxglove Green';
     world.scene.add(gardenRoot);
     this.lights = garden(gardenRoot);
+    this.butterflies = butterflies(gardenRoot);
     this.pool = puddle(gardenRoot, 6.543, 0.103, 24.91, 1.237, 1.429);
     for (const [id, build] of Object.entries({ slide: foxSlide, swing, seesaw, hopscotch })) {
       const group = new T.Group();
@@ -406,23 +461,38 @@ export class Playground {
     this.pool.update(t, this.wet);
     this.hopscotch.material.opacity = 1 - this.wet;
     this.beads.count = 0;
+    const clock = t % 78;
+    this.butterflies.forEach(({ root }) => (root.visible = false));
+    const race =
+      !rain && Number.isFinite(env.hour) && env.hour > 7 && env.hour < 19 && !occupied('seesaw')
+        ? clock > 31 && clock < 46
+          ? 'tag'
+          : gear === 'fair' && clock > 55 && clock < 70
+            ? 'butterflies'
+            : null
+        : null;
     const modes = rides.map((id, i) =>
-      storm
-        ? 'shelter'
-        : occupied(id) && i !== 3
-          ? 'watch'
-          : rain && !(i === 3 && occupied(id))
-            ? 'dance'
-            : i === 0 && occupied('hopscotch')
-              ? 'watch'
-              : 'play',
+      i > 1 && race
+        ? race
+        : storm
+          ? 'shelter'
+          : occupied(id) && i !== 3
+            ? 'watch'
+            : rain && !(i === 3 && occupied(id))
+              ? 'dance'
+              : i === 0 && occupied('hopscotch')
+                ? 'watch'
+                : 'play',
     );
     this.kids.forEach((h, i) => {
       dress(h, gear);
       for (const joint of h.joints) joint.rotation.set(0, 0, 0);
       const mode = modes[i];
       const coming = mode === 'shelter';
-      const goal = (coming ? roof : mode === 'dance' ? splash : mode === 'watch' ? wait : bases)[i];
+      const chasing = mode === 'tag' || mode === 'butterflies';
+      const goal = chasing
+        ? grassGate
+        : (coming ? roof : mode === 'dance' ? splash : mode === 'watch' ? wait : bases)[i];
       if (h.mode !== mode) {
         if (h.mode === 'play' && i === 0 && h.slide < 0.733) {
           h.slide += dt * 0.769;
@@ -448,6 +518,7 @@ export class Playground {
           h.to = mode;
           h.route = [];
           const { x, z } = h.root.position;
+          if (!chasing && x > 10.32 && z < 25.872) h.route.push(grassGate);
           if (coming && x > 4) {
             if (z < 26.86 && x > 5.689) h.route.push([6.421, 26.956]);
             h.route.push([5.003, 27.21], [4.334, 26.43], [4.334, 24.832], [goal[0], 24.639]);
@@ -471,7 +542,9 @@ export class Playground {
         h.slide = 0;
         h.root.position.copy(point(goal));
       }
-      if (mode === 'play') {
+      if (chasing) {
+        chase(h, i, clock, dt, this.butterflies[i - 2], mode === 'tag');
+      } else if (mode === 'play') {
         if (i === 0) {
           h.slide = (h.slide + dt / 8.842) % 1;
           slide(h, h.slide);

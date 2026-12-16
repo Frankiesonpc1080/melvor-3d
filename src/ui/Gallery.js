@@ -38,6 +38,8 @@ export function openGallery() {
   controls.enablePan = false;
   controls.minDistance = 1.3;
   controls.maxDistance = 6;
+  controls.autoRotateSpeed = 6;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const stage = new T.Scene(),
     mount = new T.Group();
   const sun = new T.DirectionalLight(0xfff1d8, 2.1);
@@ -93,14 +95,17 @@ export function openGallery() {
     mount.scale.setScalar(scale);
     mount.position.copy(center).multiplyScalar(-scale);
     camera.position.set(-1.04, 0.94, 2.85);
-    controls.update();
+    controls.autoRotate = !mob && !motion.matches;
+    controls.update(0);
     $('strong').textContent = label(entry);
     let last = performance.now();
     const animate = (t) => {
-      if (mob) enemy.update(t * .001, Math.min(.08,(t-last)*.001));
+      const dt = Math.min(.08, (t - last) * .001);
+      if (mob) enemy.update(t * .001, dt);
       last = t;
-      renderer.render(stage, camera);
-      if (mob) frame = requestAnimationFrame(animate);
+      if (dt && controls.autoRotate) controls.update(dt);
+      else renderer.render(stage, camera);
+      if (mob || controls.autoRotate) frame = requestAnimationFrame(animate);
     };
     animate(performance.now());
   }

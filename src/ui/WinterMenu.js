@@ -59,12 +59,15 @@ export function winterMenu(sc, game, ui, sound, mp) {
       'Winter on the isle',
       `
       <button class="tree-game" data-pick="tree">${svg('tree')}<span><b>Wish Tree bells</b><small>Listen, watch and play the tune back</small></span>›</button>
+      <div class="winter-row small fair-quick"><button data-pick="fair">Frostfair</button><button data-pick="house">My home</button><button data-pick="pets">Pets</button></div>
       <h3>Foxglove Green</h3>
       <div class="winter-row">${tile('slide', 'Slide')}${tile('swing', 'Swing')}${tile('seesaw', 'Seesaw')}${tile('hopscotch', rainy ? 'Rain dance' : 'Hopscotch')}</div>
       <h3>Snowdrop Meadow</h3>
       <div class="winter-row">${tile('snowman', 'Build a snowman')}${tile('angel', 'Snow angel')}${tile('throw', 'Snowball')}</div>
       <label id="throw-to">Snowball partner<select id="snow-partner"><option value="">Village friends</option></select></label>
       <p>Take a break. Training resumes when you finish.</p>
+      <h3>Camera</h3>
+      <div class="winter-row small"><button data-pick="angle">Angle · V</button><button data-pick="film">Cinema · C</button><button data-pick="photo">Photo · P</button></div>
       <h3>Weather window</h3>
       <div class="winter-row small">${['Auto', 'Clear', 'Rain', 'Storm', 'Snow', 'Mist', 'Overcast'].map((kind) => '<button data-sky="' + kind + '" aria-pressed="' + ((forced || 'Auto') === kind) + '">' + kind + '</button>').join('')}</div>
       <p>Choose a local forecast for two minutes. Snow games bring a flurry. Pick Rain or Storm to watch the village crew.</p>`,
@@ -188,6 +191,12 @@ export function winterMenu(sc, game, ui, sound, mp) {
     if (id === 'close') return dialog.close();
     if (id === 'replay') return spot === 7 ? challenge() : perform();
     if (id === 'tree') return challenge();
+    if (['house', 'pets', 'fair', 'film', 'photo', 'angle'].includes(id)) {
+      dialog.close();
+      if (id === 'fair') return sc.fair.open();
+      if (id === 'house' || id === 'pets') return ui.openCabin(id);
+      return sc.photography.action(id);
+    }
     if (!Object.hasOwn(rides, id) && !Object.hasOwn(snowyPlay, id)) return;
     const peer = id === 'throw' ? dialog.querySelector('select')?.value : null;
     dialog.close();

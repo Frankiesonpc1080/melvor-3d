@@ -139,6 +139,42 @@ export function outfit(hero, equipment, type, tools, style) {
       p('tip', 0x783e29, -0.108, 0.657, 0.053, 0.104, 0.219, 0.149, -0.44, 0, 0.88);
       return;
     }
+    // Match the silhouette of the inspected item on both preview and field rigs.
+    const { id, name } = gear.helmet;
+    if (id === 'chef_s_hat') return headdress(p, 'cooking', 5);
+    if (id === 'miner_s_helmet') return headdress(p, 'mining', 5);
+    if (/crown/i.test(name)) {
+      const green = id === 'crown_of_madremonte';
+      const stone = green ? 0x1fa064 : 0xb659de;
+      p('puff', green ? 0x633723 : dark, 0, .45, -.06, .769, .39, .755);
+      p('band', gold, 0, .48, 0, .826, .19, .793);
+      p('band', stone, 0, .48, 0, .84, .055, .806);
+      for (let j=0;j<10;j++) {
+        const a=j*Math.PI/5, x=.373*Math.sin(a), z=.37*Math.cos(a);
+        p('tip', gold, x, .648, z, .225, j%2 ? .238 : .357, .159, 0, a);
+        p('gem', stone, x*1.067, .49, z*1.067, .091, .152, .09, 0, a);
+        if (!(j%2)) p('puff', green ? stone : white, x, .815, z, .094, .111, .094);
+      }
+      return;
+    }
+    if (id === 'jester_s_hat') {
+      p('band', gold, 0, .477, 0, .829, .186, .81);
+      for (const s of sides) {
+        p('tip', s === 1 ? 0xa52c40 : 0x177676, s*.241, .646, 0, .512, .653, .673, 0, 0, -s*.957);
+        p('puff', gold, s*.503, .79, 0, .147, .147, .147);
+      }
+      return;
+    }
+    if (id === 'golbin_mask') {
+      p('puff', 0x4a823c, 0, .275, 0, .879, .789, .889);
+      p('puff', 0x9cb63b, 0, .189, .421, .197, .168, .176);
+      for (const s of sides) {
+        p('tip', 0x659c51, s*.436, .315, 0, .226, .316, .256, 0, 0, -s*.97);
+        p('gem', dark, s*.143, .281, .39, .221, .123, .11, 0, 0, s*.25);
+        p('tip', white, s*.131, .075, .354, .079, .146, .107);
+      }
+      return;
+    }
     const c = color('helmet');
     fitting(p, gear.helmet, 0, 0.63, 0.21, 0.138);
     p('band', c, 0, 0.46, 0, 0.76, 0.19, 0.76);
@@ -331,7 +367,15 @@ function held(p, type, tools, style, item) {
     p('tip', c, 0, 0, 0.47, 0.25, 0.32, 0.08, axis);
   } else if (type === 'fishing') {
     grip(0.33);
-    p('tip', tools?.rod || wood, 0, 0.29, 1.003, 0.089, 1.51, 0.089, 1.174);
+    // Separate cane sections allow Handwork to load the blank progressively.
+    for(let i=0;i<10;i++){
+      const u=(i+.5)/10, r=.071-.047*u;
+      p('band',tools?.rod || wood,0,.58*u,.31+1.38*u,r,.16,r,1.173);
+      if(i%3===0)p('band',gold,0,.58*u,.31+1.38*u,r+.012,.027,r+.012,1.173);
+    }
+    p('gem', gold, 0, .58, 1.69, .039, .039, .026);
+    p('band', wood, 0,-.086,.22,.159,.18,.159,0,0,axis);
+    p('band', gold,-.122,-.086,.22,.058,.131,.058,0,0,axis);
     p('band', gold, 0, -0.082, 0.22, 0.174, 0.088, 0.174, 0, 0, axis);
   } else if (type === 'fletching') {
     grip(0.23);

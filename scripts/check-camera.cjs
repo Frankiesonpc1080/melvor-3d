@@ -89,6 +89,28 @@ const { chromium } = require('playwright-core');
           onScreen(obj.getWorldPosition(h.root.position.clone()), 'pose');
         return eye();
       }
+      function alternate(type) {
+        const previous = eye();
+        sc.photography.action('angle');
+        for (let i = 0; i < 20; i++) tick();
+        check(previous.distanceTo(eye()) > 0.38, type + ' alternate shot');
+        for (const obj of [h.headGroup, h.rightWrist, h.root])
+          onScreen(obj.getWorldPosition(h.root.position.clone()), 'alternate ' + type);
+        if (type === 'fishing') {
+          const { float, product } = sc.handwork;
+          for (let i = 0; i < 100; i++) {
+            state.activeActivity.elapsed = (state.activeActivity.duration * i) / 100;
+            tick(0.02);
+            if (float.visible)
+              onScreen(float.getWorldPosition(h.root.position.clone()), 'alternate float ' + i, 4);
+            if (product.visible)
+              onScreen(product.getWorldPosition(h.root.position.clone()), 'alternate catch ' + i, 4);
+          }
+          state.activeActivity.elapsed = 0;
+        }
+        sc.photography.action('angle');
+        for (let i = 0; i < 20; i++) tick();
+      }
       const variants = [
         ['woodcutting', { trees: [{ id: d.TREES[0].id, elapsed: 0, duration: 2 }] }],
         ['mining', { oreId: d.MINING_ORES[0].id }],
@@ -108,10 +130,12 @@ const { chromium } = require('playwright-core');
       ];
       for (const [type, details] of variants) {
         visit(type, details);
+        alternate(type);
         if (type === 'fishing') {
           const { line, float, product } = sc.handwork;
           const v = h.root.position.clone();
           const rod = h.handItemGroup.children[0].geometry.attributes.position;
+          let rest;
           let tip = 0,
             shown = 0;
           for (let i = 1; i < rod.count; i++) if (rod.getZ(i) > rod.getZ(tip)) tip = i;
@@ -119,6 +143,14 @@ const { chromium } = require('playwright-core');
             state.activeActivity.elapsed = (state.activeActivity.duration * i) / 100;
             tick(0.02);
             const actual = h.handItemGroup.localToWorld(v.fromBufferAttribute(rod, tip));
+            if (i === 44) rest = rod.getY(tip);
+            if (i === 66)
+              check(rod.getY(tip) < rest - 0.121 && line.userData.tension > 0.96, 'rod not under tension');
+            if (i === 79)
+              check(
+                sc.skillFx.ripple.visible && sc.skillFx.landing && sc.skillFx.mesh.count > 6,
+                'landing splash',
+              );
             const tie = line.localToWorld(
               v.clone().fromBufferAttribute(line.geometry.attributes.position, 0),
             );
@@ -152,6 +184,12 @@ const { chromium } = require('playwright-core');
           sc.clearCanopy(0.5);
         }
       }
+      const base = eye();
+      sc.shot.still = 18;
+      if (!sc.reducedMotion) {
+        for (let i = 0; i < 22; i++) tick();
+        check(eye().distanceTo(base) > 0.43, 'long training camera');
+      }
       const grill = visit('cooking', { recipeId: d.COOKING_RECIPES[0].id });
       const oven = visit(
         'cooking',
@@ -162,7 +200,11 @@ const { chromium } = require('playwright-core');
         oven.distanceTo(grill) > 0.1 && oven.distanceTo(sc.world.trades.camera.cooking) < 0.18,
         'same station new recipe',
       );
-      for (const plotIdx of [0, 5, 1, 4, 2, 3]) visit('farming', { plotIdx });
+      alternate('cooking');
+      for (const plotIdx of [0, 5, 1, 4, 2, 3]) {
+        visit('farming', { plotIdx });
+        alternate('farming');
+      }
       check(shoulder, 'missing low follow shot');
       controls.dispatchEvent({ type: 'start' });
       camera.position.copy(controls.target).add(eye().set(4, 6, 4));
@@ -176,6 +218,8 @@ const { chromium } = require('playwright-core');
       for (let i = 0; i < 12; i++) tick();
       onScreen(h.root.position.clone(), 'hero');
       onScreen(h.lookTarget.clone(), 'opponent');
+      alternate('combat');
+      onScreen(h.lookTarget.clone(), 'alternate opponent');
       const button = document.getElementById('btn-camera-reset');
       button.click();
       for (let i = 0; i < 55; i++) tick();

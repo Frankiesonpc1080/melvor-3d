@@ -92,6 +92,10 @@ export function music(ctx, bus) {
   const wave = (...partials) =>
     ctx.createPeriodicWave(new Float32Array(partials.length + 1), new Float32Array([0, ...partials]));
   const harp = wave(1, 0.39, 0.16, 0.095, 0.044, 0.017);
+  // Bell and dulcimer parts share the score's harmonic clock, so a new
+  // profession can answer the last phrase without restarting the music.
+  const bell = wave(1, 0.085, 0.016, 0.29, 0.01, 0.143, 0.01, 0.038);
+  const dulcimer = wave(1, 0.58, 0.29, 0.14, 0.094);
   const reed = wave(1, 0.15, 0.065, 0.016);
   const strings = wave(1, 0.28, 0.13, 0.056);
   const room = ctx.createDelay(1),
@@ -131,7 +135,7 @@ export function music(ctx, bus) {
     urgency = 0,
     last = 0,
     progression = day;
-  return (env, mode) => {
+  return (env, mode, scene) => {
     if (ctx.state !== 'running') return;
     const now = ctx.currentTime;
     const elapsed = Math.max(0, now - last);
@@ -167,8 +171,37 @@ export function music(ctx, bus) {
         play(next, chord[0] + (accent ? 0 : 12), harp, urgency * (accent ? 0.076 : 0.036), 0.006, 0.04, 0.32);
         if (beat === 3) play(next, chord[2], strings, 0.058 * urgency, 0.023, 0.09, 0.39);
       }
+      if (scene) {
+        const bells = ['tree', 'astrology', 'prayer', 'summoning', 'runecrafting'].includes(scene);
+        const gentle = ['fishing', 'farming', 'herblore', 'cooking'].includes(scene);
+        const accent = ['smithing', 'mining', 'firemaking', 'woodcutting', 'combat'].includes(scene);
+        const pattern = bells
+          ? [4, 0, 2, 3, 0, 4]
+          : gentle
+            ? [1, 0, 0, 3, 0, 2]
+            : accent
+              ? [2, 1, 0, 3, 2, 0]
+              : [2, 0, 1, 3, 4, 0];
+        const tone = pattern[beat];
+        if (tone) {
+          const pitch = chord[tone] + (accent ? 0 : 12);
+          const shape = bells ? bell : gentle ? reed : dulcimer;
+          play(
+            next,
+            pitch,
+            shape,
+            bells ? 0.051 : 0.042,
+            gentle ? 0.079 : 0.007,
+            gentle ? 0.23 : 0.045,
+            bells ? 1.57 : 0.74,
+          );
+          if (bells && beat === 0) play(next + 0.106, pitch + 12, bell, 0.016, 0.002, 0.019, 0.96);
+          if (accent && beat % 3 === 0) play(next + 0.073, pitch + 12, bell, 0.023, 0.005, 0.045, 0.52);
+        }
+        if (beat === 3 && !gentle) play(next, chord[1] + 24, bell, 0.02, 0.006, 0.08, 0.91);
+      }
       const motif = phrases[(bar + (verse % 2) * 8) % 16];
-      if (motif && !(verse % 4 === 3 && bar < 8)) {
+      if (!scene && motif && !(verse % 4 === 3 && bar < 8)) {
         for (const [offset, pitch, duration] of motif) {
           if (beat !== offset) continue;
           const note = progression === day ? pitch : chord[1 + (pitch % 4)] + 12;

@@ -88,6 +88,57 @@ function tiles(c) {
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 30; i++)
     for (let j = -1; j <= 24; j++) sett((i + 0.5) * 0.425, (j + 0.5) * 0.5 + 0.08 * (i % 2), random);
+  // Break the repeat with flecks of moss in the grout, chipped corners and
+  // a handful of leaves caught on the stones. Drawing into the tile sheet
+  // preserves the exact alpha mask used by the street network.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 146; i++) {
+    const j = Math.floor(random() * 30);
+    const x = (j + 0.5) * 0.425,
+      z = Math.floor(random() * 24) * 0.5 + 0.08 * (j % 2);
+    ctx.fillStyle = i % 3 ? '#74702eab' : '#718942b9';
+    for (let n = 0; n < 7; n++) {
+      ctx.beginPath();
+      ctx.ellipse(
+        x + 0.24 * random() - 0.12,
+        z + 0.058 * random() - 0.025,
+        0.025 + 0.03 * random(),
+        0.019,
+        random() - 0.5,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+    if (i % 3 === 0) {
+      ctx.beginPath();
+      ctx.moveTo(x, z);
+      ctx.lineTo(x - 0.084, z + 0.087);
+      ctx.lineTo(x - 0.068, z + 0.117);
+      ctx.lineTo(x - 0.123, z + 0.171 + 0.12 * random());
+      ctx.lineWidth = 0.016;
+      ctx.strokeStyle = '#794831ab';
+      ctx.stroke();
+    }
+    if (i % 4) continue;
+    for (let j = 0; j < 3; j++) {
+      ctx.save();
+      ctx.translate(x + 0.32 * random(), z + 0.23 * random());
+      ctx.rotate(random() * 6.28);
+      ctx.fillStyle = ['#be5926', '#e89628', '#b07832'][j];
+      ctx.beginPath();
+      ctx.moveTo(0, -0.128);
+      ctx.quadraticCurveTo(-0.129, 0.031, 0, 0.101);
+      ctx.quadraticCurveTo(0.121, 0.031, 0, -0.128);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -0.061);
+      ctx.lineTo(0, 0.129);
+      ctx.strokeStyle = '#8a492e';
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   const pattern = c.createPattern(sheet, 'repeat');
   pattern.setTransform(new DOMMatrix().translate(-0.2125, 0).scale(1 / px));
   return pattern;

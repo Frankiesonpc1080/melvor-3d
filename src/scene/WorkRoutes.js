@@ -65,6 +65,7 @@ function obstacles(world) {
   }
   for (const [x, z] of lamps) mark(x, z, 0.55, 0.55, true);
   for (const bounds of world.playground?.footprints ?? []) mark(...bounds);
+  for (const [x, z, r] of world.streams?.obstacles ?? []) mark(x, z, r, r, true);
   for (const [x, z] of meadowTrees) mark(x, z, 0.62, 0.62, true);
   mark(-16, 4, 1.49, 1.49, true); // Windmill
   mark(0, 0, 2.08, 2.08, true); // Wayfinder plinth

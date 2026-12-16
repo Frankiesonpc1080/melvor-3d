@@ -11,7 +11,7 @@ export const meadowTrees = [
   // Blossom cherries, honey maples and evergreen bay trees around open lawns.
   [-12.74, 5.88, .62, 1], [-11, 14.7, .74, 2], [7.2, 16, .82, 0],
   [13.6, 3, .87, 1], [14, -2.1, .73, 2], [-7.5, -5.7, .59, 0],
-  [2, 26, 1.1, 0], [-18, 25, .85, 1], [12, 26, .83, 2],
+  [2, 26, 1.1, 0], [-18, 25, .85, 1], [12.3, 27.51, .83, 2],
   [8, -18, .88, 1], [-6, -19, .67, 0],
 ];
 const boughs = [
@@ -187,7 +187,7 @@ export function meadow(scene,interactables=[]) {
       [-5, 12, 1],
       [7.2, 16, 1.8],
       [-24.9, 12.7, 1.7],
-      [12, 26, 1.5],
+      [12.3, 27.51, 1.5],
       [-18, 25, 1.45],
       [-6, -19, 1.4],
       [14, -2.1, 1.5],
@@ -202,7 +202,7 @@ export function meadow(scene,interactables=[]) {
         if (Math.abs(Math.cos(a)) < .41 || j % 7 === 3) continue;
         const span = r - random() * .18;
         const px = x + Math.cos(a) * span, pz = z + Math.sin(a) * span, h = .42 + random() * .24;
-        if (onStreet(px,pz,.47)) continue;
+        if (onStreet(px,pz,.47) || px>10.24 && px<13.28 && pz>22.03 && pz<26.48) continue;
         add('stone', j % 2 ? 0x397254 : 0x528453, px, h * .54, pz, .95, h, .85);
         for (let i = 0; i < 5; i++) {
           const b = i * tau / 5 + a;
@@ -247,7 +247,8 @@ export function meadow(scene,interactables=[]) {
     for (let i = 0; i < smoke.count; i++) {
       const [x, y, z] = sources[i % 4],
         f = (t * 0.29 + i / 24) % 1;
-      pivot.position.set(x + f * f * 1.68, y + f * 2.86, z + 0.18 * Math.sin(t + f * 5));
+      const wind = env?.wind || 0;
+      pivot.position.set(x + f*f*(.47+wind*3.5), y+f*(2.86-wind), z+(.14+.51*wind)*f*Math.sin(t+f*5));
       pivot.scale.setScalar(0.32 * Math.sin(f * Math.PI) ** 0.55);
       pivot.rotation.set(f, t * 0.23, f * 3);
       pivot.updateMatrix();
@@ -278,7 +279,7 @@ function meadowPets(scene,interactables) {
     ['rabbit', 5.4, -4, 1.08, 0.89, 0.71, 0xffeed9],
     ['fox', -8.1, -8.8, 1.05, 0.86, 0.98, 0xdc6428],
     ['cat', -4.7, 25.6, 1.6, 0.83, 0.79, 0xf3a745],
-    ['deer', 14.61, 24.8, 1.37, 1.28, 1.23, 0xa95f36],
+    ['deer', 15.12, 24.8, 1.37, 1.28, 1.23, 0xa95f36],
     ['rabbit', -10.5, -4.6, 1.05, 0.85, 0.67, 0xb8a492],
   ];
   return routes.map(([kind, x, z, rx, rz, size, fur], index) => {
@@ -399,7 +400,7 @@ function meadowPets(scene,interactables) {
     root.traverse(m=>{if(m.isMesh)m.userData.interact=meta;});
     interactables.push(root);
     // A cottage doorway or the evergreen canopy serves as the nearest refuge.
-    const [denX,denZ] = [[-4.6,-6.67],[4.6,-6.67],[-11.6,-11.6],[-3.93,23.34],[12,26],[-14.4,-6.6]][index];
+    const [denX,denZ] = [[-4.6,-6.67],[4.6,-6.67],[-11.6,-11.6],[-3.93,23.34],[12.3,27.51],[-14.4,-6.6]][index];
     const den = new T.Vector3(denX,.055,denZ);
     const trail = new T.Vector3();
     let paused=0, last=0, refuge=0;

@@ -73,25 +73,29 @@ const pickBase = new T.Vector3(),
 const shoulderR = new T.Vector3(),
   shoulderL = new T.Vector3(),
   correction = new T.Vector3();
-function twoHandSwing(h, raise, impact, axe = false) {
+function twoHandSwing(h, raise, impact, release, axe) {
   const spine = h.torsoGroup;
   function joint(out, arm) {
     return out.copy(arm.position).applyQuaternion(spine.quaternion).add(spine.position).add(h.step.position);
   }
   joint(shoulderR, h.rightArmPivot);
   joint(shoulderL, h.leftArmPivot);
-  const pitch = axe ? -0.22 - 0.83 * raise + 0.486 * impact : -0.46 - 0.481 * raise + 0.43 * impact;
-  const yaw = axe ? -0.085 + 0.466 * raise + 0.21 * impact : -0.32 + 0.082 * impact - 0.35 * raise;
+  const pitch = axe
+    ? -0.22 - 0.83 * raise + 0.486 * impact + 0.113 * release
+    : -0.46 - 0.776 * raise + 0.43 * impact + 0.062 * release;
+  const yaw = axe
+    ? -0.085 + 0.466 * raise + 0.21 * impact - 0.176 * release
+    : -0.32 + 0.082 * impact - 0.164 * raise;
   pickSpan
-    .set(0, 0, axe ? 0.274 + 0.045 * raise : 0.302 + 0.059 * raise)
+    .set(0, 0, axe ? 0.265 + 0.148 * raise : 0.295 + 0.111 * raise)
     .applyEuler(angle.set(pitch, yaw, 0, 'XYZ'));
   // Each arm describes a sphere of reachable points for the rear grip.
   shoulderL.sub(pickSpan);
   pickBase.lerpVectors(shoulderR, shoulderL, 0.5);
   pickBase.x += axe ? 0.036 + 0.091 * raise : 0.026;
-  pickBase.y += axe ? -0.118 + 0.195 * raise - 0.04 * impact : -0.059 + 0.142 * raise - 0.045 * impact;
-  pickBase.z += 0.318 + 0.11 * raise - 0.041 * impact;
-  for (let i = 0; i < 3; i++) {
+  pickBase.y += axe ? -0.118 + 0.235 * raise - 0.04 * impact : -0.059 + 0.55 * raise ** 2 - 0.045 * impact;
+  pickBase.z += 0.318 + (axe ? 0.117 : 0.193) * raise - 0.041 * impact;
+  for (let i = 0; i < 6; i++) {
     for (const origin of [shoulderR, shoulderL]) {
       correction.subVectors(pickBase, origin);
       if (correction.lengthSq() > 0.607 ** 2) pickBase.copy(origin).add(correction.setLength(0.607));
@@ -146,9 +150,19 @@ export function skillMotion(hero, t, phase, mode) {
       const contact = drop * (1 - smooth(q, strike + 0.033, first ? 1 : 0.84));
       const spring = beat(q, strike + 0.142, 0.077);
       const wind = smooth(q, 0, strike - 0.17) * (1 - drop) * (first ? 0.68 : 1) + 0.16 * spring;
-      const twist = (axe ? 0.48 : 0.24) * wind - (axe ? 0.17 : -0.015) * contact;
-      const bend = (axe ? 0.15 : 0.235) - (axe ? 0.27 : 0.44) * wind + (axe ? 0.22 : 0.325) * contact;
-      const crouch = 0.22 + (axe ? 0.21 : 0.28) * contact - 0.11 * wind + 0.044 * spring;
+      // Hips lead the shoulders. Transfer weight through the front foot,
+      // then let the hips settle before the tool comes free of the cut.
+      const release = beat(q, strike + 0.089, 0.089);
+      const drive = smooth(q, strike - 0.31, strike) * (1 - smooth(q, strike + 0.05, first ? 1 : 0.79));
+      const hips = (axe ? 0.42 : 0.22) * wind - 0.19 * drive - 0.112 * release;
+      const twist =
+        (axe ? 0.56 : 0.21) * wind - (axe ? 0.17 : -0.015) * contact - (axe ? 0.157 : 0.059) * release;
+      const bend =
+        (axe ? 0.15 : 0.235) -
+        (axe ? 0.27 : 0.44) * wind +
+        (axe ? 0.22 : 0.325) * contact +
+        (axe ? 0.041 : 0.092) * release;
+      const crouch = 0.22 + (axe ? 0.21 : 0.28) * contact - 0.11 * wind + 0.086 * release + 0.044 * spring;
       body(
         bend,
         twist,
@@ -159,8 +173,18 @@ export function skillMotion(hero, t, phase, mode) {
       );
       hero.headGroup.rotation.y -= 0.16 * twist;
       hero.headGroup.rotation.x += 0.058 * beat(q, strike + 0.065, 0.054);
-      hero.step.position.z += 0.044 * contact - 0.062 * wind;
-      twoHandSwing(hero, wind, contact, axe);
+      if (!axe) hero.headGroup.rotation.y += 0.265 * wind;
+      hero.step.position.z += 0.044 * contact - 0.101 * wind + 0.053 * release;
+      for (const side of [-1, 1]) {
+        const shoulder = side > 0 ? hero.rightArmPivot : hero.leftArmPivot;
+        shoulder.position.y = 0.68 + (axe ? 0.064 : 0.124) * wind;
+        shoulder.position.z = (axe ? 0.029 : 0.115) * wind;
+        const leg = side > 0 ? hero.rightLeg : hero.leftLeg;
+        leg.position.set(side * 0.18 * cos(hips), 0.72, -side * 0.18 * sin(hips));
+        leg.rotation.y = hips;
+        leg.rotation.x += side * 0.21 * hips;
+      }
+      twoHandSwing(hero, wind, contact, release, axe);
       break;
     }
     case 'smithing':
@@ -181,7 +205,7 @@ export function skillMotion(hero, t, phase, mode) {
       const cast = beat(p, 0.114, 0.111),
         release = beat(p, 0.216, 0.083);
       const reel = T.MathUtils.smoothstep(p, 0.69, 0.81) * (1 - T.MathUtils.smoothstep(p, 0.9, 1));
-      const tug = beat(p, 0.646, 0.08);
+      const tug = beat(p, 0.622, 0.056) + 0.71 * beat(p, 0.701, 0.052) + 0.52 * beat(p, 0.797, 0.046);
       body(
         0.144 - 0.23 * cast + 0.163 * release - 0.258 * reel + 0.087 * tug,
         0.195 * cast - 0.121 * release + 0.063 * wave,
@@ -309,6 +333,7 @@ export function skillMotion(hero, t, phase, mode) {
         0.135 * load,
       );
       hero.headGroup.rotation.y += 0.213 * wave;
+      hero.headGroup.rotation.x -= 0.142 * load;
       hero.headGroup.rotation.z -= 0.166 * tug;
       // The trowel parts the soil, turns it over, then pats the seed down.
       // On harvest, the hands close around the crop at the height of the bed.

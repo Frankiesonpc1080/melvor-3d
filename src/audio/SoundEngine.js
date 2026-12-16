@@ -76,7 +76,7 @@ export class SoundEngine {
       // Schedule against audio time even when rendering an expensive frame.
       const pump = () => {
         if (ctx.state !== 'running' || document.hidden || this.muted) return;
-        this.score(this.env, this.inCombat ? 'combat' : 'peaceful');
+        this.score(this.env, this.inCombat ? 'combat' : 'peaceful', this.titleScene);
         this.background(this.env, this.zone);
       };
       ctx.onstatechange = pump;
@@ -160,7 +160,8 @@ export class SoundEngine {
 
   update(scene, zone) {
     this.env = scene.environment;
-    this.zone = zone;
+    this.titleScene = scene.login ? (scene.activity?.type || 'tree') : null;
+    this.zone = this.titleScene || zone;
     const { combat, combatStats, hero, enemy } = scene;
     this.inCombat = !!combat;
     if (!this.ctx || this.muted || document.hidden) return;

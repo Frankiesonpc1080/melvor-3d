@@ -85,6 +85,13 @@ const { chromium } = require('playwright-core');
               check(bone.matrixWorld.elements.every(Number.isFinite), row.id + ' bad pose');
             }
             if (p === 0.04) inputs(row);
+            if (type === 'crafting') {
+              const { digits } = trades;
+              check(
+                digits.visible && digits.count === 20 && digits.instanceMatrix.array.every(Number.isFinite),
+                row.id + ' finger pose',
+              );
+            } else check(!trades.digits.visible, 'lingering grip');
             if (type === 'smithing') {
               const cast = row.id.endsWith('_bar');
               if (p === 0.191)

@@ -50,6 +50,18 @@ export class Trades {
     this.variants = {};
     this.group = new T.Group();
     this.kit = tools(this.group);
+    this.digits = new T.InstancedMesh(
+      new T.DodecahedronGeometry(0.55),
+      new T.MeshStandardMaterial({ color: 0xf1ad78, flatShading: true }),
+      20,
+    );
+    this.digits.frustumCulled = false;
+    this.group.add(this.digits);
+    this.leftPalm = new T.Vector3();
+    this.phalanx = new T.Vector3();
+    this.knuckle = new T.Vector3();
+    this.pad = new T.Vector3();
+    this.axis = new T.Vector3();
     Object.assign(this.kit.glass.material, { transparent: true, opacity: 0.24, depthWrite: false });
     this.wrist = new T.Vector3();
     this.tip = new T.Vector3();
@@ -194,11 +206,12 @@ export class Trades {
   present(hw, q, x, y, z, size, flat = 0, spin = 0) {
     const hand = this.left(
       null,
-      lerp(-0.26, -0.172, q),
+      lerp(this.supportX ?? -0.26, -0.172, q),
       lerp(y + 0.02, 1.277, q),
-      lerp(0.625, 0.64, q),
+      lerp(this.mode === 'crafting' ? 0.748 : 0.625, 0.64, q),
       -0.06,
     );
+    this.leftPalm.copy(hand);
     display(
       hw.product,
       lerp(x, hand.x, q),
@@ -225,6 +238,8 @@ export class Trades {
     h.handItemGroup.visible = false;
     for (const tool of Object.values(this.kit)) tool.visible = false;
     this.stream.visible = false;
+    this.digits.visible = false;
+    this.supportX = null;
     this.fx.count = 0;
     // A finished item is held up briefly at the beginning of a repeat.
     // Fit the next full sequence into the time left, keeping its early prep steps.
@@ -251,7 +266,10 @@ export class Trades {
     const pastry = oven && /bread|pizza|pie/.test(act.recipeId);
     const x = lerp(pastry ? 0.033 : 0.676, 0, slide),
       z = lerp(0.772, soup ? 1.106 : oven ? 1.013 : 1.093, slide);
-    const y = lerp(1.056, soup ? 1.381 : oven ? 0.981 : sandwich ? 1.105 : 1.027, slide) + 0.225 * sin(slide * PI) + 0.37 * flip;
+    const y =
+      lerp(1.056, soup ? 1.381 : oven ? 0.981 : sandwich ? 1.105 : 1.027, slide) +
+      0.225 * sin(slide * PI) +
+      0.37 * flip;
     const angle = PI * 2 * ease(p, 0.39, 0.717);
     const turn = grill ? PI * ease(p, 0.441, 0.697) : 0;
     hw.feed(p, 0.148, sandwich ? 0.684 : 0.447, pastry ? 0.612 : 0.42, 1.082, 0.963, x, y + 0.037, z, 0.235);
@@ -294,11 +312,47 @@ export class Trades {
     this.present(hw, lift, x, y + 0.04, z, cooked, 0, 0.63);
     if (this.kit.roller.visible) this.left(null, x - 0.392, 1.073, this.kit.roller.position.z);
     if (flip > 0) hw.product.rotation.z = turn;
-    if (!hw.product.visible) this.hero.workpiece = hw.material?.visible ? hw.material : this.kit.dough.visible ? this.kit.dough : null;
+    if (!hw.product.visible)
+      this.hero.workpiece = hw.material?.visible
+        ? hw.material
+        : this.kit.dough.visible
+          ? this.kit.dough
+          : null;
     if (hw.charred) {
       const food = hw.product.position;
       this.mist(t, food.x, food.y + 0.103, food.z, 0x544347, this.scale);
     } else if (!sandwich) this.mist(t, 0, soup ? 1.43 : 1.12, z, steam, ease(p, 0.357, 0.531) * (1 - lift));
+  }
+
+  // Fold each fingertip from the wrist towards either a tool handle or a
+  // contact point on the material. The thumb opposes the four fingers.
+  curl(wrist, target, spread, curl, right) {
+    const segment = (a, b, w) => {
+      const m = this.pivot;
+      m.position.lerpVectors(a, b, 0.5);
+      const axis = this.axis.subVectors(b, a);
+      m.scale.set(w, axis.length() + 0.028, w);
+      m.quaternion.setFromUnitVectors(up, axis.normalize());
+      m.updateMatrix();
+      this.digits.setMatrixAt(this.digits.count++, m.matrix);
+    };
+    for (let i = 0; i < 5; i++) {
+      const thumb = i === 4,
+        side = right ? -1 : 1;
+      const offset = thumb ? 0 : (i - 1.5) * 0.053;
+      const root = this.phalanx
+        .set(side * (thumb ? 0.089 : -0.046), thumb ? 0.054 : -0.046, 0.077 + offset)
+        .add(wrist);
+      const pad = this.pad.copy(target).addScaledVector(this.axis.set(side, 0, 0), thumb ? -0.048 : 0.014);
+      pad.y += thumb ? 0.046 : -0.012;
+      pad.z += offset * spread;
+      pad.sub(wrist).clampLength(0.091, 0.248).add(wrist);
+      const joint = this.knuckle.lerpVectors(root, pad, 0.45);
+      joint.y += (thumb ? 1 : -1) * (0.044 + curl * 0.029);
+      joint.x += side * (thumb ? 0.018 : -0.051);
+      segment(root, joint, thumb ? 0.079 : 0.059);
+      segment(joint, pad, thumb ? 0.077 : 0.057);
+    }
   }
 
   crafting(hw, p, t) {
@@ -311,6 +365,9 @@ export class Trades {
     const x = clay ? 0 : 0.062 * sin(p * 4 * PI),
       y = clay ? 1.337 : jewel ? 1.192 : 1.126,
       z = 0.884;
+    const extent = hw.product.userData.extent;
+    const span = lerp(0.185, Math.max(0.084, (jewel ? 0.24 : 0.29) * extent.x), progress);
+    this.supportX = x - span - 0.087;
     display(hw.material, x, y, z, 0.565 * (1 - ease(progress, 0.42, 1)), 0, clay ? 5 * t : 0.27);
     if (hw.material) hw.material.scale.y *= 0.364;
     this.present(
@@ -328,7 +385,7 @@ export class Trades {
     if (!jewel) hw.feed(p, 0.128, 0.47, -0.44, 1.129, 1.091, x, y, z);
     if (clay) {
       const smooth = 0.078 * sin(5 * PI * p);
-      this.right(null, 0.26 + smooth, 1.228 + 0.19 * sin(PI * p), 0.758);
+      this.right(null, span + 0.063 + smooth, 1.228 + 0.19 * sin(PI * p), 0.758);
       this.mist(t, 0, 1.176, 0.966, 0xffb38d, 0.273 * (1 - lift));
     } else if (jewel) {
       const stone = hw.extras.at(-1) || hw.material;
@@ -349,12 +406,35 @@ export class Trades {
     } else {
       const u = ease(p, sew ? 0.187 : 0.354, 0.752);
       const stitch = lerp(0.191, -0.12, u);
-      const hand = this.right('needle', stitch + 0.128, 1.573 - 0.315 * tap, 0.658, 1.004, -0.253);
+      this.right('needle', stitch + 0.128, 1.573 - 0.315 * tap, 0.658, 1.004, -0.253);
       const thread = sew ? 0xffdb91 : 0xffeda4;
-      this.line(thread, 0.013 * (1 - lift), hand.x, hand.y, hand.z, stitch, 1.158, 0.797);
+      const eye = this.tipOf('needle', -0.115);
+      this.line(thread, 0.013 * (1 - lift), eye.x, eye.y, eye.z, stitch, 1.158, 0.797);
       if (lift < 0.35)
         for (let i = 0; i < 8 * u; i++) this.fleck(0.191 - 0.044 * i, 1.155, 0.79, thread, 0.029, 0.056);
     }
+    this.digits.visible = true;
+    this.digits.count = 0;
+    const hold = this.centre.set(
+      lerp(x - span, hw.product.position.x - span * 0.42, lift),
+      lerp(y, hw.product.position.y - 0.044, lift),
+      lerp(z - 0.048, hw.product.position.z + 0.068, lift),
+    );
+    this.curl(this.leftPalm, hold, jewel ? 0.64 : 1.083, tap + 0.45 * lift, false);
+    const key = clay
+      ? null
+      : jewel
+        ? 'tongs'
+        : this.kit.skiver.visible
+          ? 'skiver'
+          : this.kit.awl.visible
+            ? 'awl'
+            : 'needle';
+    const grip = key
+      ? this.tipOf(key, key === 'needle' ? 0.119 : 0.145)
+      : this.centre.set(x + span, this.wrist.y, z);
+    this.curl(this.wrist, grip, key === 'needle' ? 0.52 : 1, tap, true);
+    this.digits.instanceMatrix.needsUpdate = true;
   }
 
   smithing(hw, p, t, act) {
@@ -371,8 +451,13 @@ export class Trades {
       height = 1.021 - 0.316 * quench + (cast ? 0.153 * sin(PI * release) : 0);
     if (cast) {
       // Cast ore in a mould and lift out the solid bar.
-      display(hw.material, lerp(-0.281, -0.63, heat), 1.362 + 0.225 * sin(PI * heat),
-        lerp(0.528, 1.018, heat), 0.458 * (1 - heat));
+      display(
+        hw.material,
+        lerp(-0.281, -0.63, heat),
+        1.362 + 0.225 * sin(PI * heat),
+        lerp(0.528, 1.018, heat),
+        0.458 * (1 - heat),
+      );
       hw.feed(p, 0.021, 0.202, 0.15, 1.212, 0.596, -0.63, 1.359, 1.018);
       this.crucible.rotation.z = -1.201 * pour;
       const spout = this.crucible.localToWorld(this.wrist.set(0.179, 0.169, 0));
@@ -383,19 +468,28 @@ export class Trades {
           this.fleck(-0.382 + i * 0.056, 0.971, 0.981, 0xffaf31, 0.126, 0.045);
       }
       if (p < 0.393) this.right(null, 0.187, 1.177, 0.57);
-      else this.right('tongs', 0.177 + 0.149 * release, height + 0.198, 0.604, 0.389, -0.843 + 0.253 * release);
+      else
+        this.right('tongs', 0.177 + 0.149 * release, height + 0.198, 0.604, 0.389, -0.843 + 0.253 * release);
     } else {
       // Gear starts as a hot billet. Move it onto the anvil and shape it in three blows.
       const draw = ease(p, 0.112, 0.342);
-      display(hw.material, lerp(-0.589, 0.045, draw), lerp(1.442, 1.026, draw) + 0.155 * sin(PI * draw),
-        0.986, 0.521 * (1 - shape), 0, 0.311);
+      display(
+        hw.material,
+        lerp(-0.589, 0.045, draw),
+        lerp(1.442, 1.026, draw) + 0.155 * sin(PI * draw),
+        0.986,
+        0.521 * (1 - shape),
+        0,
+        0.311,
+      );
       hw.feed(p, 0.178, 0.404, 0.284, 1.142, 0.835, 0.05, 1.043, 0.959);
       if (p < 0.303) this.right('tongs', -0.122 + 0.426 * draw, 1.41 - 0.198 * draw, 0.62, 0.09, -0.81);
       else this.right('mallet', 0.338, 1.606 - 0.319 * strike, 0.446, -0.451 + 0.821 * strike, -0.56);
       for (const at of [0.38, 0.518, 0.669]) this.burst((p - at) / 0.137, 0.069, 0.977, 0.965, honey);
       if (hw.material.visible) {
         const point = hw.material.position;
-        for (let i = -2; i <= 2; i++) this.fleck(point.x + i * 0.074, point.y, point.z, honey, 0.139 * (1 - shape));
+        for (let i = -2; i <= 2; i++)
+          this.fleck(point.x + i * 0.074, point.y, point.z, honey, 0.139 * (1 - shape));
       }
     }
     if (p >= 0.718) {
@@ -479,7 +573,9 @@ export class Trades {
     const tint = this.brew.material.color.getHex();
     this.mist(t, 0, 1.228, 1.224, tint, 0.311 + 0.736 * pulse(p, 0.627, 0.279));
     const hand = this.left(null, -0.221, 1.245 + 0.119 * lift, 0.654, -0.237);
-    const x = hand.x + 0.073, y = hand.y + 0.159, z = hand.z + 0.225;
+    const x = hand.x + 0.073,
+      y = hand.y + 0.159,
+      z = hand.z + 0.225;
     const vial = ease(p, 0.538, 0.638) * (1 - ease(p, 0.889, 0.916));
     display(this.kit.vial, x, y, z, vial);
     display(this.kit.glass, x, y, z, vial);
@@ -497,7 +593,13 @@ export class Trades {
       display(this.kit.cork, x, cap, z, vial);
     }
     display(hw.product, x, y, z, 0.586 * ease(p, 0.88, 0.919) * this.scale, 0, 0.172);
-    this.hero.workpiece = hw.product.visible ? hw.product : this.kit.vial.visible ? this.kit.vial : hw.material.visible ? hw.material : null;
+    this.hero.workpiece = hw.product.visible
+      ? hw.product
+      : this.kit.vial.visible
+        ? this.kit.vial
+        : hw.material.visible
+          ? hw.material
+          : null;
   }
 
   firemaking(hw, p, t, act) {
@@ -523,7 +625,8 @@ export class Trades {
     );
     const { kindling, splinter } = this.kit;
     const spread = 0.094 * split + 0.063 * sin(split * PI);
-    const x = 0.58 - 0.642 * stack, y = 0.552 - 0.069 * stack + 0.341 * sin(stack * PI);
+    const x = 0.58 - 0.642 * stack,
+      y = 0.552 - 0.069 * stack + 0.341 * sin(stack * PI);
     const z = 0.512 + 0.682 * stack;
     display(kindling, x, y, z - spread, split, 0.012, 0.55 * stack);
     display(splinter, x, y + 0.12 * stack, z + spread, split, 0.039, -0.86 * stack);

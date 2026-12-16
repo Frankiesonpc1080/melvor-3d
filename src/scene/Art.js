@@ -91,6 +91,10 @@ export function treeWind(grove) {
 
 export function landscape(scene) {
   const pines = [];
+  // Reserve space through the cliff and pines for the springs and east bridge.
+  const reserved = (x,z) => (x > 28.5 && Math.abs(z-1) < 4.6) || (x < -29.9 && z > -3.1 && z < 7.8) ||
+      (z < -23.64 && x < -5.26 && x > -14.2) ||
+      (z < -31.5 && x < -3.45 && x > -14.8);
   let seed = 319;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   detail(scene, (add) => {
@@ -111,7 +115,7 @@ export function landscape(scene) {
       const h = z < -24 ? 3 + rand() * 7 : rand() * 2;
       // Leave pockets of sand between slate outcrops where the south coast is sheltered.
       const width = 2 + rand() * 3, depth = 3 + rand() * 2;
-      if ((z < 3 || Math.sin(a * 7 + .7) > -.45) && !(z > 29 && Math.abs(x + 10) < 5)) {
+      if (!reserved(x,z) && (z < 3 || Math.sin(a * 7 + .7) > -.45) && !(z > 29 && Math.abs(x + 10) < 5)) {
         add('stone', i % 2 ? 0x687485 : 0x51596c, x, -.88, z, width, h + 1, depth, a * .12, -a);
       }
       if (z < -24 || (Math.abs(x) > 30 && z < 12)) pine(x * 0.89, z * 0.89, 3 + rand() * 5);
@@ -164,7 +168,7 @@ export function landscape(scene) {
       if (dz < -.5) continue;
       const r = 33 + .65 * Math.sin(i);
       const x = r * dx, z = r * dz;
-      if (z > 29 && Math.abs(x + 10) < 2.8) continue;
+      if (reserved(x,z) || z > 29 && Math.abs(x + 10) < 2.8) continue;
       const reed = Math.cos(a * 9 - .33) > -.13;
       for (let j = 0; j < 5; j++) {
         const span = .32 * Math.sin(j * 1.62 + i);
@@ -253,6 +257,7 @@ export function landscape(scene) {
   const grove = detail(scene, (add) => {
     add = snowy(add);
     for (const [x, z, h] of pines) {
+      if(reserved(x,z))continue;
       add('drum', oak, x, h * 0.23, z, h * 0.083, h * 0.46, h * 0.083);
       const tint = Math.sin(x * 1.35 + z * 0.38);
       const cedar = tint < -.72;

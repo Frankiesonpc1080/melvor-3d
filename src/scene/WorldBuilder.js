@@ -1,3 +1,6 @@
+import { waterways } from './Waterways.js';
+import { weatherGround } from './WeatherGround.js';
+import { villageLife } from './VillageLife.js';
 import { Storm } from './Storm.js';
 import { Trades } from './Trades.js';
 import { observatory } from './Observatory.js';
@@ -120,6 +123,7 @@ export class WorldBuilder {
     this.buildSkyAndOcean();
     this.buildIslandBase();
     this.animateLandscape = landscape(scene);
+    this.streams = waterways(scene);
     this.animateGarden = gardenPaths(scene);
     this.animateSky = skyLife(scene);
     this.animateSea = seaLife(scene);
@@ -156,6 +160,8 @@ export class WorldBuilder {
     this.buildSelectionRing();
     this.rituals = new Rituals(this);
     this.storm = new Storm(this);
+    this.animateLife = villageLife(this);
+    this.groundWeather = weatherGround(this);
   }
 
   buildSkyAndOcean() {
@@ -837,12 +843,15 @@ export class WorldBuilder {
     this.animateTown(this.districts, env?.night ?? 0, t, this.groundLots ?? this.occupied);
     if (camera) this.animateCrowd(t, dt, env, camera, this.districts, this.occupied, heroPosition, this.groundLots?.[this.occupied.length]);
     this.animateLandscape(t);
+    this.streams.update(t,env);
     this.animateGarden(t);
     this.growFarmingPlots();
     this.animateSky(t,env,dt);
     this.fishLanded = this.animateSea(t, dt,env);
     this.animateVillagers(t,env);
     this.storm.update(t,dt,env);
+    this.animateLife(t,dt,env);
+    this.groundWeather.update(t,dt,env,heroPosition);
     this.tide(t);
     this.towerLights.emissiveIntensity=this.boatLight.emissiveIntensity=.18+1.9*(env?.night??0);
     this.animateMeadow(t,env);

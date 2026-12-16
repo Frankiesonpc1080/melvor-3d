@@ -760,3 +760,29 @@ body[data-view=overview] #panel-header {
   #sidebar .brand-header { display:none }
   #sidebar .nav-item { padding:3px 5px }
 }
+
+/* Clear the view without leaving the title screen or touching form state. */
+#tour-watch {
+  position:absolute; right:0; bottom:0; min-height:42px;
+  padding:8px 15px; border:1px solid #ffcf78; border-radius:23px;
+  background:#113d38ed; color:#ffefc6; box-shadow:0 3px 13px #061a26ab;
+  font:700 15px var(--title-face); cursor:pointer;
+}
+#tour-watch:hover, #tour-watch:focus-visible { background:#226256; color:#fff6d5 }
+#auth-overlay.village-view { background:none; overflow:hidden }
+#auth-overlay.village-view :is(.arrival-logo,.welcome-card,.aurora,.lantern) { display:none }
+#auth-overlay.village-view :is(.arrival-art,.arrival) {
+  display:block; position:static; padding:0; margin:0; max-width:none; width:100%; height:100%; min-height:0;
+}
+#auth-overlay.village-view .tour-controls { left:20px; transform:none; bottom:20px }
+#auth-overlay.village-view #tour-watch { bottom:20px; right:20px }
+@media(min-width:800px) and (max-width:1220px) {
+  .arrival-art .tour-controls { left:15px; transform:none; max-width:calc(100% - 169px) }
+  .arrival-art #tour-name { font-size:13px }
+  #tour-watch { font-size:14px; padding-inline:10px }
+}
+@media(max-width:799px) {
+  #tour-watch { bottom:17px; min-height:36px; padding:4px 10px; font-size:12px }
+  #auth-overlay.village-view .tour-controls { left:12px; bottom:14px }
+  #auth-overlay.village-view #tour-watch { bottom:14px; right:12px }
+}

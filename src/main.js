@@ -1,3 +1,5 @@
+import { Frostfair } from './ui/Frostfair.js';
+import { photography } from './ui/Photography.js';
 import { TitleTour } from './scene/TitleTour.js';
 import { winterMenu } from './ui/WinterMenu.js';
 import { VillageChat } from './scene/VillageChat.js';
@@ -21,6 +23,8 @@ let ui = null;
 
 const sceneCtrl = new SceneController(canvas, tooltipEl, (meta) => {
   if (!meta) return;
+  if (meta.companion) return ui.openCabin('pets');
+  if (meta.fair) return sceneCtrl.fair.open(meta.fair);
   if(meta.play)return winter.choose(meta.play);
   if (meta.pet) {
     if (sceneCtrl.combat) return ui.showToast('Finish combat before stroking the '+meta.pet.kind, 'info');
@@ -71,6 +75,7 @@ function enterAccount(account, isNew = false) {
 ui = new UIManager(game, sceneCtrl, sound, mp, auth, {
   onAccountReady: (account, isNew) => enterAccount(account, isNew),
   onLogout: () => {
+    sceneCtrl.photography?.exit();
     game.unloadForLogout();
     mp.disconnect();
     sceneCtrl.clearRemotePeers();
@@ -79,6 +84,8 @@ ui = new UIManager(game, sceneCtrl, sound, mp, auth, {
   },
 });
 
+sceneCtrl.fair = new Frostfair(sceneCtrl, game, ui, mp, sound);
+sceneCtrl.photography = photography(sceneCtrl);
 const winter = winterMenu(sceneCtrl,game,ui,sound,mp);
 
 function buildLocalMpSnapshot() {
@@ -87,6 +94,7 @@ function buildLocalMpSnapshot() {
   const maxHp = game.getPlayerMaxHp();
   const actName = act ? (SKILLS_META[act.type]?.name || act.type) : 'Idle';
   const pos = sceneCtrl.hero.root.position;
+  const { cue, fair } = sceneCtrl;
 
   return {
     name: mp.name,
@@ -96,14 +104,15 @@ function buildLocalMpSnapshot() {
     hp: game.state.playerHp,
     maxHp,
     combatLvl: cStats.combatLevel,
-    activity: actName,
+    activity: cue?.fair ? "Frostfair" : actName,
     x: Number(pos.x.toFixed(2)),
     y: Number(pos.y.toFixed(2)),
     z: Number(pos.z.toFixed(2)),
     yaw: Number(sceneCtrl.hero.root.rotation.y.toFixed(2)),
     mode: sceneCtrl.cue?.play ? 'play' : act?.type || 'idle',
-    play: sceneCtrl.cue?.play && !sceneCtrl.hero.isMoving
-      ? {id:sceneCtrl.cue.play, p:sceneCtrl.cue.elapsed/sceneCtrl.cue.duration} : null,
+    play: cue?.play && !sceneCtrl.hero.isMoving && (!cue.fair||cue.started)
+      ? {id:cue.play, p:cue.elapsed/cue.duration, seat:cue.seat, jump:cue.flourish,season:fair.season} : null,
+    derby: fair.race?.end ? {end:fair.race.end,best:fair.race.best} : null,
     combatStyle: game.state.combatStyle,
     equipment: game.state.equipment,
     toolColors: {
@@ -276,6 +285,7 @@ function animate(now) {
   sceneCtrl.showTitle(!document.getElementById('auth-overlay').classList.contains('hidden'));
   winter.update();
   sceneCtrl.update(dt);
+  ui.updateCabin(dt);
   sound.update(sceneCtrl, ui.currentView);
 
   mpBroadcastAccum += dt;

@@ -181,6 +181,12 @@ export const ITEMS = {
   },
 };
 
+// The imported equipment matcher picked up "ring" in herring and "sword" in swordfish.
+for (const id of ['raw_herring', 'herring', 'raw_swordfish', 'swordfish']) {
+  const { name, value, heal } = ITEMS[id];
+  ITEMS[id] = heal ? { id, name, value, category: 'food', heal } : { id, name, value, category: 'raw_fish' };
+}
+
 export const MASTERY_CHECKPOINTS = [
   { pct: 10, label: '+5% Mastery XP', bonus: 'masteryXp' },
   { pct: 25, label: '+5% Resource Preservation', bonus: 'preserve' },

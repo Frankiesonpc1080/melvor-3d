@@ -1,0 +1,210 @@
+body.full-lens #app > :not(#viewport-wrap),
+body.full-lens #viewport-wrap > :not(canvas),
+body.full-lens :is(.toast-container, #outing-strip, .find-banner) {
+  visibility: hidden !important;
+  pointer-events: none;
+}
+body.grid-lens::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, transparent calc(100% - 1px), #fff8 0),
+    linear-gradient(to top, transparent calc(100% - 1px), #fff8 0);
+  background-size: calc(100% / 3) calc(100% / 3);
+  z-index: 9;
+}
+#lens-bar:not([hidden]),
+#outing-strip:not([hidden]) {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 94vw;
+  padding: 8px 10px;
+  background: #093536ea;
+  border-radius: 17px;
+  border: 1px solid #e8ba72;
+  color: #fff1cc;
+  box-shadow: 0 5px 24px #180c136b;
+  transition: opacity 0.4s;
+  font:
+    600 14px Georgia,
+    serif;
+}
+#lens-bar.sleep {
+  opacity: 0;
+  pointer-events: none;
+}
+#lens-bar label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#lens-bar button,
+#outing-strip button {
+  padding: 8px 10px;
+  cursor: pointer;
+  border: 1px solid #ffd89478;
+  background: #28665d;
+  color: #fff3ce;
+  border-radius: 10px;
+  font: inherit;
+}
+#lens-bar button:hover,
+#outing-strip button:hover {
+  background: #904142;
+}
+#lens-bar input {
+  width: 110px;
+  accent-color: #fad082;
+}
+#winter-play .fair-quick {
+  margin-top: 10px;
+}
+#winter-play button[data-pick='fair'] {
+  background: linear-gradient(#b63a44, #882831);
+  color: #fff1cf;
+}
+
+#frostfair {
+  background: radial-gradient(ellipse at 40% 0%, #fffef4, #fff0cd 78%, #f6d99c);
+  border: 2px solid #cca05c;
+  color: #473122;
+  border-radius: 24px;
+  padding: 0 23px 21px;
+  box-shadow:
+    0 0 0 4px #11343a,
+    0 0 0 5px #efc67599,
+    0 27px 70px #18132780;
+  width: min(91vw, 492px);
+  max-height: 89dvh;
+  overflow: auto;
+  font:
+    15px/1.35 'Trebuchet MS',
+    sans-serif;
+}
+#frostfair::backdrop {
+  background: #071f2a80;
+  backdrop-filter: blur(2px);
+}
+#frostfair header {
+  background: radial-gradient(ellipse at 50% 0%, #28705e, #10353d);
+  text-align: center;
+  color: #ffecbf;
+  border-bottom: 3px double #d9a852;
+  padding: 21px 14px 19px;
+  margin: 0 -23px 17px;
+  position: relative;
+}
+#frostfair h2 {
+  font: 700 clamp(21px, 4vw, 28px)/1.1 Georgia;
+  margin: 7px 26px 0;
+}
+#frostfair header span {
+  font: 700 12px Georgia;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffcf73;
+}
+#frostfair button {
+  border: 1px solid #b7813c;
+  border-radius: 12px;
+  background: linear-gradient(#fffdf2, #f9dfac);
+  color: #633821;
+  font: 700 16px/1.24 Georgia;
+  cursor: pointer;
+  padding: 13px 8px;
+  box-shadow: 0 2px 0 #9a5a30;
+}
+#frostfair button:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+#frostfair section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+#frostfair small {
+  display: block;
+  font:
+    13px/1.2 'Trebuchet MS',
+    sans-serif;
+  opacity: 0.89;
+  margin-top: 5px;
+}
+#frostfair section button:first-child,
+#frostfair > button {
+  background: linear-gradient(#226657, #0e3639);
+  color: #fff0c5;
+}
+#frostfair header button {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  background: #a63845;
+  color: white;
+  padding: 0;
+  font-size: 20px;
+}
+#frostfair > button {
+  display: block;
+  margin-top: 14px;
+  width: 100%;
+}
+#frostfair p {
+  font-size: 14px;
+  margin: 14px 0 0;
+  text-align: center;
+}
+#frostfair p + section {
+  margin-top: 15px;
+}
+#frostfair blockquote {
+  text-align: center;
+  color: #633824;
+  font: italic 20px/1.38 Georgia;
+  margin: 17px 10px;
+}
+#outing-strip button.ready {
+  background: #ffca58;
+  color: #3c201d;
+}
+#outing-strip meter {
+  width: 74px;
+  accent-color: gold;
+}
+#outing-strip:not([hidden]) {
+  bottom: 66px;
+  max-width: min(90vw, 485px);
+}
+@media (max-width: 640px) {
+  #outing-strip:not([hidden]) {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    font-size: 13px;
+  }
+  #frostfair {
+    padding: 0 14px 16px;
+  }
+  #frostfair header {
+    margin: 0 -14px 10px;
+  }
+}
+
+@media (max-width: 639px) {
+  body.at-fair :is(#action-panel, .camera-hint) {
+    display: none !important;
+  }
+}

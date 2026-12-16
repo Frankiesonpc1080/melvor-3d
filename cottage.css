@@ -1,0 +1,92 @@
+/* Workbench, collection and illustrated journal */
+.cabin-handles { display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0 }
+.cabin-handles button {display:flex; align-items:center; justify-content:center; gap:4px; padding:7px 3px; background:linear-gradient(#235e54,#0c3e3c); color:#ffecbb;border:1px solid #a77842; border-radius:10px;cursor:pointer; font:700 13px Georgia,serif;box-shadow:0 2px #947246; min-width:0}
+.cabin-handles button:hover { filter:brightness(1.18) }
+.cabin-handles .trade-icon { width:23px; height:23px; flex:none }
+#panel-body .inspect-item { cursor:zoom-in; position:relative; padding:0 }
+#panel-body .inspect-item::after { content:'+'; position:absolute; bottom:-3px; right:-3px; width:13px; height:13px; border-radius:50%; background:#ffdb81; color:#281919; font:bold 14px/12px system-ui; border:1px solid #a5722f}
+#panel-body .inspect-item:hover,#panel-body .inspect-item:focus-visible { background:#3d706b; border-color:#ffda83 }
+.dressing-room { position:relative; height:190px; margin:0 auto 10px; border-radius:14px; border:1px solid #bf8b4a; background:radial-gradient(ellipse at 50% 72%, #648778 0%, #204b49 51%, #0e3034 90%);box-shadow:inset 0 0 0 3px #142c2c, inset 0 0 0 4px #d5ab5966; overflow:hidden }
+.dressing-room canvas {position:relative; width:100%;height:calc(100% - 18px);display:block;cursor:grab;touch-action:pan-y}
+.dressing-room canvas:active {cursor:grabbing}
+.dressing-room small {position:absolute; text-align:center; line-height:18px; font-size:11px; left:0; width:100%; bottom:6px; color:#ffe5ae; pointer-events:none}
+.dressing-room::before,.dressing-room::after {content:'✦';position:absolute;top:39%;color:#ffdfa0;font:24px Georgia; text-shadow: 0 0 12px #ffdb75,0 20px #e4af506b,0 -20px #e4af506b;pointer-events:none}
+.dressing-room::before {left:7%}
+.dressing-room::after {right:7%}
+.trinket-view,.cabin-dialog { position:fixed; padding:13px; margin:auto; border:2px solid #c48a42; border-radius:21px; background:radial-gradient(ellipse at top,#fffefa,#ffeccb); color:#513221; box-shadow:0 0 0 5px #0e3235,0 0 0 6px #e5bc79a6,0 20px 55px #07131fb0; max-height:94dvh; max-width:94vw }
+.trinket-view::backdrop,.cabin-dialog::backdrop {background:#081f29b5;backdrop-filter:blur(4px)}
+.trinket-view {width:min(360px,92vw);text-align:center}
+.trinket-view h2,.cabin-dialog h2 {font:700 22px/1.15 Georgia,serif; color:#164d46;margin:6px 27px 12px;overflow-wrap:anywhere}
+.trinket-view .dressing-room {height:min(48dvh,300px)}
+.trinket-view p {font-size:13px; text-transform:capitalize;margin:8px 0}
+.cozy-close {position:absolute;right:11px;top:11px;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:100%;font:700 19px/1 Arial,sans-serif;border:2px solid #e8b054;box-shadow:0 1px 0 #6b3634;color:#fff;background:#ab3546;cursor:pointer}
+.find-banner {pointer-events:none;position:fixed;z-index:45; left:50%;top:calc(14vh + 20px); transform:translateX(-50%);display:flex;align-items:center;gap:14px; padding:10px 25px 10px 13px;max-width:92vw;width:max-content;background:linear-gradient(102deg,#2f1746,#54234c 60%,#351e4f);border:2px solid #ffc359;box-shadow:0 0 0 3px #401b33, 0 12px 26px #1b172f66,inset 0 0 18px #d77a4355;border-radius:19px;color:#fff4ce}
+.find-banner>span { display:grid;place-items:center;min-width:51px;height:51px;position:relative;border-radius:50%; background:radial-gradient(#f49957a6,#fca8310a);filter:drop-shadow(0 3px 2px #261634)}
+.find-banner>span::before {content:"";position:absolute;width:66px;height:66px; background:repeating-conic-gradient(#ffc65e6b 0deg 9deg,transparent 10deg 30deg);mask-image:radial-gradient(#000 30%,transparent 70%)}
+.find-banner b { display:block;text-transform:uppercase;color:#ffcf73;font-size:12px;letter-spacing:.13em }
+.find-banner strong { display:block; font:700 19px/1.1 Georgia,serif;text-transform:capitalize;overflow-wrap:anywhere;margin:4px 0 }
+.ink-postcard {display:block; width:100%; max-width:580px; margin:9px auto 14px; border-radius:8px; border:1px solid #9e7049;box-shadow:0 0 0 3px #fffbef,0 3px 6px #6c4d2b78}
+.village-journal .vj-quest {background:repeating-linear-gradient(#fffcf2e6 0 24px,#ba833532 24px 25px),#f6dbb1;box-shadow:inset 10px 0 #f5e5c7, inset 11px 0 #e6af84; padding-left:21px }
+.village-journal .vj-quest .ink-postcard { margin-top:1px }
+.village-journal .journal-script,.village-journal .vj-story p:first-child {font:italic 600 17px/25px "Segoe Print","Comic Sans MS","Bradley Hand",cursive; color:#1e504e}
+.village-journal .journal-script i {display:block; text-align:right; color:#8b4d38}
+.village-journal small.journal-script {font-size:14px;line-height:1.35}
+@media(prefers-reduced-motion:no-preference){
+  .find-banner { animation:finds 3.7s both }
+  .find-banner>span::before { animation:find-rays 10s linear infinite }
+  .nav-item:has(.nav-active-dot) .nav-icon, #pill-icon[data-icon]:not([data-icon="overview"]),.action-card.active .card-icon { animation:skill-sway 1.55s ease-in-out infinite; transform-origin:bottom }
+  .nav-item:is([data-nav="woodcutting"],[data-nav="mining"],[data-nav="smithing"]):has(.nav-active-dot) .nav-icon { animation-name:skill-strike }
+  .bank-item:hover .inspect-item>* , .inspect-item:focus-visible>*, .equip-slot:hover .inspect-item>* { animation:collect-turn 1.45s ease-in-out infinite }
+  .bank-item .inspect-item>* , .equip-slot .inspect-item>* { animation:collect-bob 3.1s ease-in-out infinite }
+  .bank-item:nth-child(3n+1) .inspect-item>* { animation-delay:-1s }
+  .bank-item:nth-child(3n+2) .inspect-item>* { animation-delay:-2s }
+}
+@keyframes collect-bob {50% {translate:0 -2px}}
+@keyframes collect-turn { 0%,100% {rotate:-7deg} 50% {rotate:9deg;scale:1.18;translate:0 -2px} }
+@keyframes skill-sway {35% {rotate:-6deg;translate:0 -2px;filter:drop-shadow(0 0 3px #ffbe42)} 70% {rotate:7deg}}
+@keyframes skill-strike {0%,50%,100% {rotate:0} 35% {rotate:-23deg;translate:0 -2px} 42% {rotate:12deg;filter:brightness(1.7)}}
+@keyframes find-rays {to{rotate:1turn}}
+@keyframes finds {0% {opacity:0;scale:.76;translate:0 25px}10% {scale:1.05}15%,85% {opacity:1;scale:1;translate:0}100%{opacity:0;translate:0 -28px}}
+
+/* The furnished cottage is its own little stage and never moves the player's camera. */
+.cabin-dialog { width:min(796px,94vw);padding:16px }
+.cabin-dialog h2 { margin-bottom:11px;text-align:center; text-transform:capitalize}
+.cabin-tabs { display:flex; gap:6px; margin:0 auto 12px; width:min(100%,375px) }
+.cabin-dialog button:not(.cozy-close) { background:linear-gradient(#fffef5,#ffe8bb);border:1px solid #bd8e50; box-shadow:inset 0 1px #fff9,0 2px #966139; border-radius:10px; padding:8px 7px; font:700 13px Georgia,serif; cursor:pointer;color:#61371d;min-width:0; flex:1 1 0;overflow-wrap:anywhere }
+.cabin-dialog button:not(.cozy-close):hover:enabled { filter:brightness(1.05);border-color:#805420 }
+.cabin-dialog button:not(.cozy-close):disabled {cursor:default;opacity:.55}
+.cabin-dialog button.primary,.cabin-dialog button[aria-pressed=true] { background:linear-gradient(#1a6158,#123c3a); color:#fff4d4;border-color:#765126}
+.cabin-layout { display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px }
+.cabin-view {background:radial-gradient(ellipse at 45% 26%,#4d726a,#1b4849 60%,#163035);border-radius:15px;border:1px solid #a77941;box-shadow:inset 0 0 0 3px #123139,inset 0 0 0 4px #ae8e56;display:flex;flex-direction:column;min-width:0}
+.cabin-view canvas { display:block; margin:auto; width:100%; height:min(46dvh,357px) }
+.cabin-edit {padding:3px 0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.cabin-edit header { display:flex;justify-content:space-between; gap:4px; align-items:center; color:#173f3c;font:700 15px Georgia,serif }
+.cabin-edit header small {font:700 12px system-ui;color:#805420}
+.cabin-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cabin-list button:not(.cozy-close) {text-align:left; position:relative; padding-left:22px; line-height:1.12}
+.cabin-list button::before {position:absolute;left:7px;top:10px;content:'';height:9px;width:9px;border-radius:50%;background:var(--wood);border:1px solid #d0984d}
+.cabin-list small { display:block; margin-top:2px;font:600 11px/1.25 system-ui;opacity:.86;text-transform:capitalize}
+.cabin-dialog output {display:block;text-align:center;font-size:13px;line-height:1.4;margin:12px 0 0;min-height:18px}
+.floor-tools {display:flex;gap:17px;align-items:center; justify-content:center;padding:9px; margin:2px 9px 10px;background:#0e3034;color:#fce1a7;border-radius:10px;min-height:111px;font-size:13px}
+.floor-tools b {color:#fff3d7;font:700 15px Georgia,serif}
+.friend-bio {text-align:center;max-width:360px;padding:5px}
+.friend-bio p {margin:6px 0 0;line-height:1.4}
+.tile-chooser {display:grid;grid-template-columns:repeat(3,30px);gap:4px}
+.tile-chooser button:not(.cozy-close) {font:600 12px/1 system-ui;min-height:27px;padding:3px;border-radius:5px;border-bottom:4px solid var(--wood);box-shadow:none }
+.tile-chooser button[aria-pressed=true] {outline:2px solid #ffcf55}
+.furniture-tools {display:flex; gap:6px; margin-top:5px}
+.floor-tools .furniture-tools button {min-width:65px}
+@media(max-width:680px){
+ .cabin-dialog {padding:10px;width:min(411px,95vw)}
+ .cabin-dialog h2 {font-size:18px}
+ .cabin-layout {grid-template-columns:minmax(0,1fr);gap:7px}
+ .cabin-view canvas {height:min(32dvh,254px)}
+ .floor-tools {min-height:62px;gap:9px;padding:5px}
+ .tile-chooser { grid-template-columns:repeat(3,27px)}
+ .tile-chooser button:not(.cozy-close) {min-height:24px}
+ .cabin-edit {gap:6px}
+ .cabin-list {max-height:min(142px,20dvh); overflow:auto; padding:2px;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .cabin-list button:not(.cozy-close) {text-align:center; padding:5px 3px 5px; font-size:12px}
+ .cabin-list button::before {display:none}
+ .cabin-dialog output {font-size:12px;margin-top:6px}
+}

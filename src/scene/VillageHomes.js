@@ -1,3 +1,4 @@
+import { yard, hingedDoor, sleeper } from './CottageLife.js';
 import * as T from 'three';
 import { detail } from './Art.js';
 
@@ -153,7 +154,8 @@ function sign(add, skill, y) {
 }
 
 export function villageHomes(scene, homes) {
-  const windows = [],
+  const sleepers = [],
+    windows = [],
     sources = [];
   for (const [skill, home] of Object.entries(homes)) {
     const [roof, wall, style, rise, side] = styles[skill];
@@ -168,15 +170,27 @@ export function villageHomes(scene, homes) {
       stackY = eaves + rise * 0.63 + 0.42;
     const arch = style === 'spire';
     const panes = [];
+    home.door = hingedDoor(root, roof);
+    if (['fishing', 'smithing', 'cooking', 'shop'].includes(skill))
+      sleepers.push(sleeper(root, -side, skill === 'cooking' || skill === 'fishing' ? 0xda7944 : 0x756776));
     detail(root, (add) => {
       const box = (...args) => add('box', ...args);
       const glass = (x, y, z, w, h, d) => {
         box(wood, x, y, z, w + 0.115, h + 0.12, d + 0.09);
         panes.push([x, y, z, w, h, d]);
       };
-      box(wall, 0, 1, 0, 2.51, 1.98, 2.16);
-      box(slate, 0, 0.15, 0, 2.63, 0.3, 2.24);
-      box(cedar, 0, 0.31, 0, 2.67, 0.084, 2.27);
+      yard(add, skill, roof, side);
+      box(wood, 0, 0.916, -0.803, 2.5, 1.821, 0.556);
+      box(0x341e28, 0, 0.9, -0.512, 1.098, 1.79, 0.078);
+      for (const s of sides) {
+        box(wall, 0.897 * s, 1, 0, 0.717, 1.98, 2.16);
+        box(slate, 0.932 * s, 0.15, 0, 0.767, 0.3, 2.24);
+        box(cedar, 0.947 * s, 0.31, 0, 0.776, 0.084, 2.27);
+        box(wood, s * 0.551, 0.8, 1.121, 0.102, 1.601, 0.176);
+        box(ochre, s * 0.556, 1.462, 1.223, 0.134, 0.078, 0.088);
+      }
+      box(wall, 0, 1.785, 0, 1.134, 0.396, 2.16);
+      box(wood, 0, 1.63, 1.124, 1.221, 0.127, 0.171);
       for (let i = -2; i <= 2; i++) {
         box(i % 2 ? 0x837681 : 0x695c6a, 0.51 * i, 0.146, -1.12, 0.491, 0.239, 0.11);
         for (const s of sides)
@@ -209,17 +223,6 @@ export function villageHomes(scene, homes) {
           add('gem', j === -1 ? pearl : brass, x, y + 0.03, 1.35, 0.101, 0.09, 0.08);
         }
       }
-      box(wood, 0, 0.74, 1.148, 0.85, 1.49, 0.19);
-      for (let i = -2; i <= 2; i++) box(roof, i * 0.136, 0.727, 1.26, 0.13, 1.32, 0.064);
-      for (const s of sides) {
-        box(cedar, s * 0.396, 0.726, 1.25, 0.091, 1.45, 0.088);
-        box(ochre, s * 0.396, 1.344, 1.25, 0.135, 0.094, 0.132);
-        box(slate, -0.209, 0.65 + s * 0.343, 1.309, 0.282, 0.063, 0.05);
-        add('gem', brass, -0.085, 0.65 + s * 0.343, 1.338, 0.071, 0.071, 0.032);
-      }
-      box(wood, 0, 1.043, 1.301, 0.253, 0.253, 0.073, Math.PI / 4);
-      box(brass, 0, 1.043, 1.331, 0.157, 0.157, 0.034, Math.PI / 4);
-      add('stone', brass, 0.235, 0.69, 1.332, 0.11, 0.11, 0.1);
       box(slate, 0, 0.061, 1.29, 0.94, 0.12, 0.22);
       sign(add, skill, 1.65);
       if (style === 'gable') {
@@ -293,18 +296,22 @@ export function villageHomes(scene, homes) {
   scene.add(smoke);
   const puff = new T.Object3D();
   return (t, env) => {
+    for (const nap of sleepers) nap(t);
     const night = env?.night ?? 0;
+    const wind = env?.wind ?? 0.12;
     for (const mat of windows) mat.emissiveIntensity = 0.09 + night * 1.89;
-    smoke.visible = night > 0.025;
+    const warmth = Math.max(night, env?.snow || 0, env?.rain || 0);
+    smoke.visible = warmth > 0.025 || env?.hour > 6;
     if (!smoke.visible) return;
-    smoke.material.opacity = 0.21 * night;
+    smoke.material.opacity = 0.084 + 0.12 * warmth;
     for (let i = 0; i < smoke.count; i++) {
       const f = (t * 0.245 + i * 0.251) % 1;
       const start = sources[Math.floor(i / 4)];
+      const sinus = Math.sin(t * 0.71 + 4 * f + start.z * 0.19);
       puff.position.set(
-        start.x + f * f * 0.81,
-        start.y + 1.93 * f,
-        start.z + 0.144 * f * Math.sin(t + 5 * f),
+        start.x + f * f * (0.33 + wind * 2.92) + 0.1 * f * sinus,
+        start.y + (2.07 - 0.72 * wind) * f,
+        start.z + f * (0.17 + wind * 0.61) * sinus,
       );
       puff.scale.setScalar(0.26 * Math.sin(Math.PI * f) ** 0.48);
       puff.rotation.set(f, t * 0.28, i);

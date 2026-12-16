@@ -186,6 +186,7 @@ function createInitialState() {
       totalActions: 0,
       totalDungeons: 0,
     },
+    holidays: {},
     stationStock: {},
     animalBoostUntil: 0,
     lastSavedAt: Date.now(),
@@ -2206,6 +2207,7 @@ export class GameState {
     this.state = {
       ...fresh,
       ...parsed,
+      holidays: parsed.holidays && typeof parsed.holidays==='object' && !Array.isArray(parsed.holidays) ? {...parsed.holidays} : {},
       friendships: loadFriends(parsed.friendships),
       accountCreated: true,
       difficulty: DIFFICULTY_MODES[parsed.difficulty] ? parsed.difficulty : 'medium',
@@ -2227,6 +2229,14 @@ export class GameState {
     }
 
     const now = Date.now();
+    // Return fish previously misclassified as rings and weapons, even if the bank is full.
+    for (const slot of ['ring', 'weapon']) {
+      const id = this.state.equipment[slot];
+      if (['food', 'raw_fish'].includes(ITEMS[id]?.category)) {
+        this.state.equipment[slot] = null;
+        this.state.bank[id] = (this.state.bank[id] || 0) + 1;
+      }
+    }
     const elapsedSec = Math.min(8 * 3600, Math.max(0, (now - (parsed.lastSavedAt || now)) / 1000));
     // A planted bed is still growing if the player logs out between jobs.
     const training = Boolean(this.state.activeActivity);

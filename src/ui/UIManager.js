@@ -1,3 +1,5 @@
+import { Turntable, inspect, itemButton, celebrateFinds } from './Turntable.js';
+import { openCabin, holidayPrize, updateCompanion } from './Cabin.js';
 import { milestones, professions, workTier } from '../data/workLevels.js';
 import { districtName } from '../scene/TownPlan.js';
 import { openVillage } from './VillagePanel.js';
@@ -92,6 +94,7 @@ export class UIManager {
     this.regPass2El = document.getElementById('reg-password2');
 
     this.navFilter = document.getElementById('nav-filter');
+    celebrateFinds(this);
     this.injectChromeIcons();
     this.bindStaticEvents();
     this.renderAll();
@@ -245,6 +248,8 @@ export class UIManager {
       if (!btn) return;
       const d = btn.dataset;
       switch (d.action) {
+        case 'cabin': this.openCabin(d.id); break;
+        case 'inspect': inspect(this, d.id); break;
         case 'goto': this.panelSearch = ''; this.setView(d.id); break;
         case 'wc': this.game.startWoodcutting(d.id); break;
         case 'mine': this.game.startMining(d.id); break;
@@ -668,6 +673,18 @@ export class UIManager {
     }
   }
 
+  openCabin(tab = 'house') { openCabin(this, tab); }
+  holidayPrize(type) { return holidayPrize(this, type); }
+  updateCabin(dt) { updateCompanion(this, dt); }
+
+  mountOutfit() {
+    const host = this.panelBodyEl.querySelector('.dressing-room');
+    if (host && !document.querySelector('dialog.trinket-view[open]')) {
+      this.turntable ??= new Turntable();
+      this.turntable.show(host, this.game.state);
+    }
+  }
+
   renderOverview() {
     const cStats = this.game.getCombatStats();
     const maxHp = this.game.getPlayerMaxHp();
@@ -698,6 +715,10 @@ export class UIManager {
     this.panelBodyEl.innerHTML = `
       <div class="island-stats">
         ${stats.map(([name, value]) => `<div><strong>${value}</strong>${name}</div>`).join('')}
+      </div>
+      <div class="cabin-handles">
+        <button data-action="cabin" data-id="house">${tradeIcon('township')} My cottage</button>
+        <button data-action="cabin" data-id="pets">${tradeIcon('summoning')} Companions</button>
       </div>
       ${groups.map(([title, ids], index) => `
         <h3 class="atlas-title">${title}</h3>
@@ -1699,7 +1720,7 @@ export class UIManager {
               return `
                 <div class="bank-item">
                   <div class="bank-item-head">
-                    <div class="card-icon" style="width:28px;height:28px">${itemIconHtml(it, 24)}</div>
+                    ${itemButton(it)}
                     <div class="card-title-col">
                       <div class="card-name" style="font-size:12px">${it.name}</div>
                       <div class="bank-qty">×${qty.toLocaleString()} • ${this.game.saleValue(it)} GP</div>
@@ -1819,6 +1840,7 @@ export class UIManager {
     const bankGear = Object.entries(this.game.state.bank).filter(([id, q]) => q > 0 && ITEMS[id]?.category === 'equipment');
 
     this.panelBodyEl.innerHTML = `
+      <div class="dressing-room"><small>Drag to rotate · Select gear to inspect</small></div>
       <div class="stat-summary">
         <div class="stat-row"><span>Melee Atk/Str</span><strong>+${pStats.atkBonus} / +${pStats.strBonus}</strong></div>
         <div class="stat-row"><span>Ranged / Magic</span><strong>+${pStats.rngBonus} / +${pStats.magBonus}</strong></div>
@@ -1832,7 +1854,7 @@ export class UIManager {
             <div class="equip-slot">
               <div class="card-meta">${s.label}</div>
               <div class="card-top">
-                <div class="card-icon">${itemIconHtml(it, 24)}</div>
+                ${itemButton(it)}
                 <div class="card-title-col">
                   <div class="card-name" style="font-size:11px">${it ? it.name : 'Empty'}</div>
                 </div>
@@ -1849,7 +1871,7 @@ export class UIManager {
           return `
             <div class="action-card">
               <div class="card-top">
-                <div class="card-icon">${itemIconHtml(it, 24)}</div>
+                ${itemButton(it)}
                 <div class="card-title-col">
                   <div class="card-name">${it.name} (×${q})</div>
                   <div class="card-meta">Slot: ${it.slot} • Req Lv ${it.reqLevel || 1}</div>
@@ -1861,6 +1883,7 @@ export class UIManager {
         }).join('')}
       </div>
     `;
+    this.mountOutfit();
   }
 
   updateLiveBars() {

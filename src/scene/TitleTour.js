@@ -1,31 +1,72 @@
-import { Vector3, MathUtils } from 'three';
+import { Mesh, Vector3, MathUtils, Color } from 'three';
 import { SKILLS_META, xpForLevel, FARMING_CROPS } from '../data/gameData.js';
 import { GameState } from '../state/gameState.js';
-import { HERO_COMBAT_POS, ENEMY_SPAWN_POS } from './WorldBuilder.js';
+import { ZONE_SPOTS, HERO_COMBAT_POS, ENEMY_SPAWN_POS } from './WorldBuilder.js';
 
 // Same jobs, equipment and rigs as the live world. The title character never
 // ticks, saves or joins multiplayer. Only its pose clock advances.
 const stops = [
-  null,
   { type: 'astrology', constId: 'deedree' },
-  { type: 'fishing', fishId: 'raw_salmon' },
-  { type: 'smithing', recipeId: 'gold_bar' },
+  { type: 'runecrafting', recipeId: 'fire_rune' },
+  { type: 'prayer', propId: 'bones', impact: 0.5, instant: true },
+  { type: 'mining', oreId: 'crystal' },
+  { type: 'summoning', recipeId: 'bear' },
   { type: 'herblore', recipeId: 'bird_nest_potion' },
+  { type: 'combat', monsterId: 'blue_dragon' },
+  { type: 'fletching', recipeId: 'maple_shortbow' },
+  { type: 'crafting', recipeId: 'gold_ruby_ring' },
+  { type: 'smithing', recipeId: 'gold_bar' },
+  { type: 'cooking', recipeId: 'cook_apple_pie' },
+  { type: 'firemaking', logId: 'oak_logs' },
+  { type: 'thieving', npcId: 'merchant' },
+  { type: 'township', buildingId: 'cottage', lot: 2, impact: 0.78 },
+  { type: 'fishing', fishId: 'raw_salmon' },
+  { type: 'farming', plotIdx: 0, cropId: 'tomatoes', propId: 'tomatoes', impact: 0.5, instant: true },
   { type: 'agility', obsId: 'rope_swing' },
   { type: 'woodcutting', trees: [{ id: 'oak_tree' }] },
-  { type: 'cooking', recipeId: 'cook_apple_pie' },
-  { type: 'summoning', recipeId: 'bear' },
-  { type: 'thieving', npcId: 'merchant' },
-  { type: 'mining', oreId: 'crystal' },
-  { type: 'crafting', recipeId: 'gold_ruby_ring' },
-  { type: 'combat', monsterId: 'blue_dragon' },
-  { type: 'farming', plotIdx: 0, cropId: 'tomatoes', propId: 'tomatoes', impact: 0.5, instant: true },
-  { type: 'fletching', recipeId: 'maple_shortbow' },
-  { type: 'runecrafting', recipeId: 'fire_rune' },
-  { type: 'firemaking', logId: 'oak_logs' },
-  { type: 'township', buildingId: 'cottage', lot: 2, impact: 0.78 },
-  { type: 'prayer', propId: 'bones', impact: 0.5, instant: true },
 ];
+
+// Walk the coast in order. Move the first stop around the ring each visit.
+function journey() {
+  let visit = Math.floor(Math.random() * stops.length);
+  try {
+    visit = (Number(localStorage.getItem('isle-tour-visit')) || 0) % stops.length;
+    localStorage.setItem('isle-tour-visit', String(visit + 1));
+  } catch {
+    /* Storage may be disabled. */
+  }
+  const first = Math.abs(Math.trunc(visit * 7)) % stops.length;
+  return [null, ...stops.slice(first), ...stops.slice(0, first)];
+}
+
+// Bearings over the rooftops ease the turn before each station comes into view.
+const approach = {
+  astrology: -0.6,
+  runecrafting: -2.2,
+  prayer: -1.7,
+  mining: -0.3,
+  summoning: 0.5,
+  herblore: -1.8,
+  combat: -0.3,
+  fletching: 2.1,
+  crafting: 0.5,
+  smithing: -2.2,
+  cooking: -1.5,
+  firemaking: -1.7,
+  thieving: -0.1,
+  township: -3,
+  fishing: -0.4,
+  farming: -0.5,
+  agility: 1.2,
+  woodcutting: -3.1,
+};
+const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const sun = (job, i) => (job === 'astrology' ? 593 : job ? 213 + (i - 1) * 18 : 562);
+
+const plaza = new Vector3(0, 3.58, 0);
+const crossing = 2.05;
+const ease = MathUtils.smootherstep;
+const lerp = MathUtils.lerp;
 
 function island() {
   const game = new GameState();
@@ -49,6 +90,68 @@ export class TitleTour {
     this.label = document.getElementById('tour-name');
     this.button = document.getElementById('tour-pause');
     this.button.addEventListener('click', () => this.pause(!this.paused));
+    this.overlay = document.getElementById('auth-overlay');
+    this.watch = document.createElement('button');
+    this.watch.type = 'button';
+    this.watch.id = 'tour-watch';
+    this.watch.textContent = 'Watch the village';
+    this.watch.setAttribute('aria-pressed', 'false');
+    this.label.parentElement.after(this.watch);
+    this.watch.addEventListener('click', () => this.watchOnly(!this.watching));
+    this.overlay.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.watching) {
+        this.watchOnly(false);
+        this.watch.focus();
+      }
+    });
+    this.focus = new Vector3();
+    this.flyover = new Vector3();
+  }
+  watchOnly(visible) {
+    this.watching = visible;
+    this.overlay.classList.toggle('village-view', visible);
+    this.watch.setAttribute('aria-pressed', String(visible));
+    this.watch.textContent = visible ? 'Back to login' : 'Watch the village';
+    this.overlay.scrollTop = 0;
+    this.sc.updateViewOffset();
+  }
+  // Transfer the real resident's head to the full arm rig. Geometry and
+  // materials stay shared, leaving the resident's schedule intact.
+  cast(type) {
+    const { hero: h, world } = this.sc;
+    if (this.actor) {
+      this.costume.removeFromParent();
+      for (const [mat, color] of this.palms) mat.color.copy(color);
+      for (const part of this.hidden) part.visible = true;
+      this.actor.root.visible = this.wasVisible;
+      this.actor = null;
+    }
+    if (!type) return;
+    const skill = type === 'woodcutting' ? 'shop' : type === 'mining' ? 'bank' : type;
+    this.actor = world.residents.get(skill);
+    this.wasVisible = this.actor.root.visible;
+    this.hidden = h.headGroup.children.filter((child) => child.visible);
+    for (const part of this.hidden) part.visible = false;
+    const { head } = this.actor;
+    const complexion = new Color().fromBufferAttribute(head.geometry.attributes.color, 0);
+    const neutral = new Color(0xf1ad78);
+    const tint = new Color(complexion.r / neutral.r, complexion.g / neutral.g, complexion.b / neutral.b);
+    this.palms = new Map();
+    for (const wrist of [h.leftWrist, h.rightWrist]) {
+      const mat = wrist.children.find((mesh) => mesh.isMesh).material;
+      this.palms.set(mat, mat.color.clone());
+      mat.color.copy(tint);
+    }
+    if (type === 'crafting') {
+      const mat = world.trades.digits.material;
+      this.palms.set(mat, mat.color.clone());
+      mat.color.copy(complexion);
+    }
+    this.costume = new Mesh(head.geometry, head.material);
+    this.costume.scale.setScalar(0.904);
+    this.costume.name = head.userData.interact.label;
+    h.headGroup.add(this.costume);
+    this.label.textContent = this.costume.name + ' · ' + this.label.textContent;
   }
   pause(paused) {
     this.paused = paused;
@@ -66,21 +169,22 @@ export class TitleTour {
     this.demo = island();
     this.shot = { pos: new Vector3(), target: new Vector3() };
     this.time = 0;
+    this.route = journey();
+    this.arc = stops.indexOf(this.route[1]) % 2 === 0 ? 1 : -1;
     this.first = true;
     this.select(0);
     this.update(0);
   }
   select(index) {
+    this.cast(null);
     this.index = index;
     this.age = 0;
     const { sc, demo } = this;
     const { hero: h, world } = sc;
     const s = demo.state;
-    const act = structuredClone(stops[index]);
+    const act = structuredClone(this.route[index]);
     const type = act?.type;
-    // Catch first light at the docks and travel towards sunset as the tour
-    // moves back to the village. Keep the star map in twilight.
-    this.seconds = index < 2 ? 562 : 213 + (index - 2) * 20;
+    this.sun = sun(type, index);
     s.equipment.weapon = type === 'combat' ? 'dragon_sword' : null;
     s.combat = null;
     s.activeActivity = null;
@@ -90,7 +194,7 @@ export class TitleTour {
       this.lungeAt = 1.55;
     } else s.activeActivity = act;
     this.label.textContent = type ? (SKILLS_META[type]?.name ?? 'Combat') : 'Christmas on the isle';
-    this.duration = type ? 7.6 : 10;
+    this.duration = type ? 7.6 + crossing * 2 : 10;
     sc.syncState(demo);
     sc.workLife.disposeTool();
     world.setSelectionTarget(null);
@@ -101,15 +205,19 @@ export class TitleTour {
     h.manual = null;
     h.skillPhase = 0;
     sc.routeTarget = null;
-    if (!act) return;
+    if (!act) {
+      this.focus.copy(plaza);
+      return;
+    }
+    this.cast(type);
     if (type === 'farming') world.syncFarmingPlots(s.farmingPlots, [act]);
     this.orbit = sc.workShot(h, type).orbit;
     // The pickpocket's lane is reversed. Set its angle before the market
     // actor spawns so the first frame already looks past the awning.
     if (type === 'thieving' && h.lookTarget.x < h.targetPos.x) this.orbit.theta += Math.PI;
-    this.shot.target.copy(h.targetPos).add(sc.focusOffset);
+    this.focus.copy(h.targetPos).add(sc.focusOffset);
     const action = sc.activity.trees?.[0] ?? sc.activity;
-    action.duration = this.duration / (act.instant || act.buildingId ? 1 : 2);
+    action.duration = (this.duration - crossing) / (act.instant || act.buildingId ? 1 : 2);
     action.elapsed = 0;
   }
   update(dt) {
@@ -120,30 +228,60 @@ export class TitleTour {
       if (this.time >= this.duration) {
         this.time -= this.duration;
         this.first = false;
-        this.select((this.index + 1) % stops.length);
+        this.select((this.index + 1) % this.route.length);
       }
     }
-    // Fade between distant locations. Keep the scene clear while the tour is held.
-    const edge = Math.min(this.first ? 1 : this.time, this.duration - this.time);
-    sc.canvas.style.opacity =
-      this.paused || edge >= 0.5 ? this.opacity : String(MathUtils.smoothstep(edge, 0, 0.5));
+    if (this.watching && sc.camera.view?.enabled) sc.camera.clearViewOffset();
     const phone = sc.canvas.clientWidth < 800;
-    const zoom = sc.activity ? (phone ? 0.29 : Math.min(0.86, sc.camera.aspect * 0.63)) : 1;
+    const narrow = phone && !this.watching;
+    const pan = ease(this.time, this.first ? 0 : crossing, this.duration - crossing) - 0.5;
+    let yaw, phi, distance, zoom;
+    if (sc.activity) {
+      yaw = this.orbit.theta + pan * 0.134;
+      phi = this.orbit.phi;
+      distance = this.orbit.radius - pan * 0.28;
+      zoom = narrow ? 0.29 : Math.min(0.89, sc.camera.aspect * (this.watching ? 1.15 : 0.63));
+      this.perform();
+    } else {
+      yaw = this.arc * (0.045 + 0.27 * (pan + 0.5));
+      distance = narrow ? 36.5 : 12.94;
+      phi = Math.acos((narrow ? 3.72 : 1.33) / distance);
+      zoom = this.watching && phone ? 0.61 : 1;
+    }
+
+    // Both legs meet at the same raised vantage. The actor changes there
+    // while the camera, lens and sun continue smoothly over the rooftops.
+    const left = this.duration - this.time;
+    const leaving = left <= crossing;
+    if (leaving) {
+      const nextIndex = (this.index + 1) % this.route.length;
+      const next = this.route[nextIndex];
+      const point = next ? ZONE_SPOTS[next.type] : plaza;
+      this.flyover.lerpVectors(this.focus, point, 0.5).setY(2);
+      this.altitude = 12 + Math.min(9, this.focus.distanceTo(point) * 0.34);
+      this.bearing = yaw + turn(yaw, next ? approach[next.type] : this.arc * 0.045) / 2;
+      const incoming = sun(next?.type, nextIndex);
+      this.light = (incoming + this.sun) / 2;
+    }
+    const progress = leaving
+      ? 1 - ease(left, 0, crossing)
+      : this.first
+        ? 0
+        : 1 - ease(this.time, 0, crossing);
+    this.seconds = lerp(this.sun, this.light ?? this.sun, progress);
+    shot.target.copy(this.focus);
+    if (progress > 0) {
+      yaw += turn(yaw, this.bearing) * progress;
+      phi = lerp(phi, 0.56, progress);
+      distance = lerp(distance, this.altitude, progress);
+      zoom = lerp(zoom, narrow ? 0.48 : 0.84, progress);
+      shot.target.lerp(this.flyover, progress ** 1.38);
+    }
+    shot.pos.setFromSphericalCoords(distance, phi, yaw).add(shot.target);
     if (sc.camera.zoom !== zoom) {
       sc.camera.zoom = zoom;
       sc.camera.updateProjectionMatrix();
     }
-    if (!sc.activity) {
-      const theta = 0.045 + 0.34 * MathUtils.smootherstep(this.time, 0, this.duration);
-      const dist = phone ? 36.5 : 12.94;
-      shot.target.set(0, 3.58, 0);
-      shot.pos.set(Math.sin(theta) * dist, phone ? 7.3 : 4.66, Math.cos(theta) * dist);
-      return;
-    }
-    const { theta, phi, radius } = this.orbit;
-    const pan = MathUtils.smootherstep(this.time, 0, this.duration) - 0.5;
-    shot.pos.setFromSphericalCoords(radius - pan * 0.28, phi, theta + pan * 0.134).add(shot.target);
-    this.perform();
   }
   perform() {
     const { sc } = this;
@@ -191,11 +329,14 @@ export class TitleTour {
   }
   afterWorld() {
     this.sc.hero.nameSprite.visible = false;
+    if (this.actor) this.actor.root.visible = false;
   }
   stop() {
     if (!this.demo) return;
     const { sc } = this;
     const { hero: h } = sc;
+    this.cast(null);
+    if (this.watching) this.watchOnly(false);
     this.shot = null;
     this.demo = null;
     sc.canvas.style.opacity = this.opacity;

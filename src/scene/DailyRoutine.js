@@ -68,7 +68,7 @@ function plan(skill, index, home, partner, route, guest) {
   const axis = host.yaw;
   const porch = route.work[0];
   const job = route.work[route.work.length - 1];
-  const entrance = [home.x + Math.sin(home.yaw) * 0.95, home.z + Math.cos(home.yaw) * 0.95];
+  const entrance = [home.x + Math.sin(home.yaw) * 0.08, home.z + Math.cos(home.yaw) * 0.08];
   const doorstep = path([entrance, porch]);
   const commute = path(route.work);
   const target = guest ? route.visit[route.visit.length - 1] : porch;
@@ -96,11 +96,12 @@ function plan(skill, index, home, partner, route, guest) {
   const finish = goodbye + visitTime;
   const bedtime = finish + 0.14 + stagger * 0.23;
   const wake = leave - 0.28;
-  const doorTime = 0.061;
+  const doorTime = 0.081;
   const reverse = home.yaw + Math.PI;
   const workYaw = commute.legs.at(-1)?.yaw ?? home.yaw;
   return function daily(hour, env, out) {
     out.visible = true;
+    out.door = ease((hour - wake + .018) / .018) * (1 - ease((hour - bedtime - doorTime) / .018));
     out.x = porch[0];
     out.z = porch[1];
     out.yaw = home.yaw;

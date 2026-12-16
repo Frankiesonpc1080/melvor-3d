@@ -1,3 +1,7 @@
+import { fairRoute, fairHeight, onFairground } from './Fairground.js';
+import { perform as playSport, stow, times } from './WinterSports.js';
+import { direct } from './SkillCamera.js';
+import { cursorFor } from '../ui/Cursors.js';
 import { SnowDay, rides, snowyPlay } from './SnowDay.js';
 import { solsticeTree } from './SolsticeTree.js';
 import { Playground } from './Playground.js';
@@ -92,12 +96,14 @@ export class SceneController {
     this.orbit = new THREE.Spherical();
     this.travel = new THREE.Spherical();
     this.view = new THREE.Vector3();
+    this.nearbyTrees = meadowTrees;
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.enemy = new EnemyBuilder(this.scene);
     this.updateFootShadows = footShadows(this.scene, this.hero, this.enemy, this.world.residents);
     this.effects = new EffectsManager(this.scene);
     this.workLife = new WorkLife(this);
     this.festival = new LevelFestival(this.scene, this.hero);
-    this.skillFx = new SkillEffects(this.scene);
+    this.skillFx = new SkillEffects(this.scene, this.world);
     this.combatFx = new CombatEffects(this.scene);
     this.remotePlayers = new Map();
     this.world.playground.peers = this.remotePlayers;
@@ -120,19 +126,26 @@ export class SceneController {
     const panelEl = document.getElementById('action-panel');
     const collapsed = document.body.classList.contains('panel-collapsed');
     this.camera.zoom = 1;
+    if (this.lens) {
+      this.camera.zoom = this.lens === 'film' ? Math.min(1, (w * 1.42) / h) : 1;
+      this.camera.clearViewOffset();
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     if (this.login) {
       const phone = w < 800;
       this.camera.setViewOffset(w, h, phone ? 0 : w * 0.218, phone ? h * 0.305 : -h * 0.027, w, h);
       return;
     }
     if (w < 640) {
-      const sheet = window.matchMedia('(min-height: 530px)').matches && !collapsed;
+      const sheet = window.matchMedia('(min-height: 530px)').matches && !collapsed && !this.fair?.outing;
       const bottom = sheet ? h - panelEl.offsetHeight - 9 : h;
       this.chatBounds.bottom = bottom;
       // Keep the full-height skyline shot above the open action sheet.
       this.camera.zoom = sheet
         ? Math.max(0.3, (Math.min(w, bottom - 58) * 1.12) / h)
-        : Math.min(1, (w / h) * 1.54);
+        : Math.min(1, (w / h) * (this.cue?.play === 'skate' ? 1.03 : 1.54));
       this.camera.setViewOffset(w, h, 0, sheet ? (h - bottom - 58) / 2 : 0, w, h);
       if (this.town.map) this.town.fit();
       return;
@@ -202,6 +215,7 @@ export class SceneController {
   }
 
   pickInteractable(e) {
+    if (this.lens) return null;
     const rect = this.canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -278,7 +292,7 @@ export class SceneController {
       this.canvas.style.cursor = 'grab';
       return;
     }
-    this.canvas.style.cursor = 'pointer';
+    this.canvas.style.cursor = cursorFor(meta);
     const strongEl = document.createElement('strong');
     strongEl.textContent = meta.label;
     const subEl = document.createElement('span');
@@ -400,7 +414,12 @@ export class SceneController {
       }
       if (!this.routeTarget?.equals(hero.targetPos)) {
         this.routeTarget = hero.targetPos.clone();
-        this.route = (hero.targetPos.z >= 40 ? siteRoute : workRoute)(this.world, pos, hero.targetPos);
+        this.route = fairRoute(
+          this.world,
+          pos,
+          hero.targetPos,
+          hero.targetPos.z >= 40 ? siteRoute : workRoute,
+        );
       }
       while (this.route.length) {
         const next = this.route[0];
@@ -421,8 +440,9 @@ export class SceneController {
       .normalize()
       .multiplyScalar(6 * Math.min(0.08, dt))
       .add(pos);
-    walkTown(pos, next, this.world.districts, this.world.occupied);
+    if (!onFairground(pos, next)) walkTown(pos, next, this.world.districts, this.world.occupied);
     this.world.playground.avoid(pos, next);
+    this.world.streams.avoid(pos, next);
     const radius = Math.hypot(next.x, next.z);
     if (radius < 2.08 && radius > 0 && Math.hypot(pos.x, pos.z) >= 2.079) {
       next.x *= 2.08 / radius;
@@ -436,7 +456,8 @@ export class SceneController {
     }
     const summit = Math.hypot(next.x, next.z + 25.5);
     const raised = observatoryHeight(next.x, next.z) ?? agilityHeight(next.x, next.z);
-    if (raised != null) next.y = raised;
+    if (next.x > 31 && next.z < 14 && next.z > -13) next.y = fairHeight(next.x, next.z);
+    else if (raised != null) next.y = raised;
     else if (summit < 7.5) next.y = 1.1 * THREE.MathUtils.smoothstep(7.5 - summit, 0, 2);
     else if (Math.hypot(next.x + 18, next.z + 14) < 11) next.y = 0.275;
     else if (Math.hypot(next.x - 18, next.z + 14) < 11) next.y = 0.355;
@@ -514,7 +535,7 @@ export class SceneController {
       account: game.state,
       instant: true,
       duration: pose.play
-        ? rides[pose.play] || snowyPlay[pose.play]
+        ? rides[pose.play] || snowyPlay[pose.play] || times[pose.play]
         : pet
           ? 3.6
           : pose.buildingId
@@ -566,7 +587,8 @@ export class SceneController {
     if (cue.play) {
       const h = this.hero;
       h.handItemGroup.visible = h.shieldGroup.visible = false;
-      if (cue.ride) this.world.playground.ride(h, cue.play, phase, this.elapsedTime);
+      if (cue.fair) this.fair.perform(cue, phase);
+      else if (cue.ride) this.world.playground.ride(h, cue.play, phase, this.elapsedTime);
       else this.snowDay.perform(cue, phase);
     } else if (cue.pet) this.stroke(cue);
     else {
@@ -619,7 +641,8 @@ export class SceneController {
   endPreview() {
     const cue = this.cue;
     this.cue = null;
-    if (cue.play) {
+    if (cue.fair) this.fair.end(cue);
+    else if (cue.play) {
       this.world.playground.reserve(null);
       this.snowDay.end(cue);
       this.hero.step.rotation.set(0, 0, 0);
@@ -903,7 +926,7 @@ export class SceneController {
     const ty = Number(peer.y ?? 0);
     let tz = Number(peer.z ?? 8.5);
     const hPos = this.hero.root.position;
-    if (Math.hypot(tx - hPos.x, tz - hPos.z) < 0.9) {
+    if (!peer.play && Math.hypot(tx - hPos.x, tz - hPos.z) < 0.9) {
       tx += 1.15;
       tz += 0.35;
     }
@@ -1011,9 +1034,15 @@ export class SceneController {
     else if (mode === 'fishing') pos = target.clone().add(new THREE.Vector3(-2.98, 4.06, 7.23));
     else if (mode === 'astrology') pos = target.clone().add(new THREE.Vector3(-4.9, 2.45, 6.9));
     else if (mode === 'farming')
-      pos = target.clone().add(
-        new THREE.Vector3(2.35 * Math.sign(h.lookTarget.x - h.targetPos.x), 2.91, h.targetPos.z > 1 ? -4.2 : 4.2),
-      );
+      pos = target
+        .clone()
+        .add(
+          new THREE.Vector3(
+            2.35 * Math.sign(h.lookTarget.x - h.targetPos.x),
+            2.91,
+            h.targetPos.z > 1 ? -4.2 : 4.2,
+          ),
+        );
     else if (this.world.trades.camera[mode]) pos = target.clone().add(this.world.trades.camera[mode]);
     else pos = this.world.rituals.shot(mode, target) ?? this.clearView(target);
     const orbit = new THREE.Spherical().setFromVector3(this.view.subVectors(pos, target));
@@ -1107,6 +1136,12 @@ export class SceneController {
     const h = this.hero;
     const mode = h.mode;
     const shot = this.shot;
+    if (this.cue?.fair && this.cue.started && shot?.mode === 'play') {
+      const target = this.cue.shot.target;
+      if (this.cue.play === 'sled') target.copy(h.root.position).add(this.view.set(-0.65, 1, 0));
+      this.glide(target, shot.orbit, dt, true);
+      return;
+    }
     if (
       !this.framed ||
       shot?.mode !== mode ||
@@ -1141,6 +1176,7 @@ export class SceneController {
     const target = this.focus.set(0, 1.13, 0).lerp(this.focusOffset, progress).add(p);
     if (!manual) target.addScaledVector(route, 1.52 * (1 - progress));
     if (mode === 'astrology') target.y += 0.38 * (this.world.observatory.rise || 0);
+    direct(this, dt, progress, moving);
     this.glide(target, this.travel, dt, true);
   }
 
@@ -1189,6 +1225,24 @@ export class SceneController {
     }
   }
 
+  renderLandscape() {
+    const hidden = [];
+    this.scene.traverseVisible((o) => {
+      if (
+        o === this.world.selectionRing ||
+        (o.isSprite && (!o.material.depthTest || o === this.hero.nameSprite))
+      ) {
+        hidden.push(o);
+        o.visible = false;
+      }
+    });
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      for (const item of hidden) item.visible = true;
+    }
+  }
+
   showTitle(visible) {
     if (!!this.login === visible) return;
     this.login = visible;
@@ -1221,6 +1275,10 @@ export class SceneController {
       const dist = this.canvas.clientWidth < 800 ? 36.5 : 12.94;
       this.controls.target.set(0, 3.58, 0);
       this.camera.position.set(Math.sin(angle) * dist, 4.66, Math.cos(angle) * dist);
+      this.controls.update();
+      return;
+    }
+    if (this.lens === 'photo') {
       this.controls.update();
       return;
     }
@@ -1265,6 +1323,7 @@ export class SceneController {
     this.world.playground.update(this.elapsedTime, dt, this.environment);
     this.snowDay.update(this.elapsedTime, dt, this.environment);
     this.town.update(this.elapsedTime);
+    this.fair?.update();
     this.growth.update(this.environment?.night);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
     this.hero.windup = active
@@ -1325,11 +1384,20 @@ export class SceneController {
       h.step.rotation.set(0, 0, 0);
       h.update(this.elapsedTime, dt);
       const play = entry.data.play;
-      if (play && !h.isMoving && Number.isFinite(play.p)) {
+      if (play && Object.hasOwn(times, play.id) && Number.isFinite(play.p)) {
+        playSport(
+          h,
+          play.id,
+          THREE.MathUtils.clamp(play.p, 0, 1),
+          Number.isFinite(play.jump) ? play.jump : 0,
+          play.season ?? 3,
+        );
+        if (play.id === 'skate' || play.id === 'sled') h.targetPos.copy(h.root.position);
+      } else if (play && !h.isMoving && Number.isFinite(play.p)) {
         const phase = THREE.MathUtils.clamp(play.p, 0, 1);
         if (Object.hasOwn(rides, play.id)) this.world.playground.ride(h, play.id, phase);
         else this.snowDay.remote(h, play.id, phase);
-      }
+      } else stow(h);
     }
     this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed - this.combat.enemyTimer : Infinity);
     this.combatFx.update(dt, this.elapsedTime, this.enemy, this.combat, this.combatStats);
@@ -1347,8 +1415,11 @@ export class SceneController {
     }
     this.updateFootShadows();
     this.festival.update(dt);
-    this.renderer.render(this.scene, this.camera);
-    this.festival.render(this.renderer, this.chatBounds);
+    if (this.lens) this.renderLandscape();
+    else {
+      this.renderer.render(this.scene, this.camera);
+      this.festival.render(this.renderer, this.chatBounds);
+    }
     if (!this.rendered) {
       document.body.classList.remove('booting');
       this.rendered = true;

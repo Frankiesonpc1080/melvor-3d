@@ -60,7 +60,7 @@ export function headdress(p, type, tier) {
         p('box', s < 0 ? coat : trim, s * 0.087, 0.272, -0.361, 0.106, 0.439, 0.063, 0.24, 0, s * 0.3);
   } else if (['stars', 'horns', 'herbs', 'straw', 'bucket'].includes(style)) {
     const c = style === 'straw' ? trim : coat;
-    const wide = style === 'straw' ? 1.22 : style === 'bucket' ? 0.974 : 1.07;
+    const wide = style === 'straw' ? .973 : style === 'bucket' ? 0.974 : 1.07;
     band(c, 0.435, wide, 0.064, wide * 0.93);
     if (style === 'bucket' || style === 'straw') {
       band(c, 0.546, 0.781, 0.214);
@@ -71,9 +71,9 @@ export function headdress(p, type, tier) {
           p(
             'box',
             linen,
-            0.502 * Math.sin(i * 0.393),
+            0.423 * Math.sin(i * 0.393),
             0.47,
-            0.48 * Math.cos(i * 0.393),
+            0.395 * Math.cos(i * 0.393),
             0.018,
             0.021,
             0.092,
