@@ -39,12 +39,12 @@ export function islandSocial(game, ui, sc, mp) {
     if (!pending || Date.now() > pending.expiry || info(pending.peer)?.party?.id !== pending.id) return;
     party = { ...pending, damage: 0 };
     pending = null;
-    send(party.peer, 'joined', { id: party.id });
+    send(party.peer, 'joined', { partyId: party.id });
     fight();
   });
   function clear(notify = true) {
     const data = pending || party;
-    if (notify && data) send(data.peer, 'bye', { id: data.id });
+    if (notify && data) send(data.peer, 'bye', { partyId: data.id });
     pending = party = null;
     panel.hidden = true;
   }
@@ -67,7 +67,7 @@ export function islandSocial(game, ui, sc, mp) {
       const add = node(grid, 'button', label(), () => {
         if (roster().includes(who)) game.state.islandFriends = roster().filter((n) => n !== who);
         else roster().push(who);
-        game.save();
+        if (game.save()) ui.flushCloud?.();
         add.textContent = label();
       });
     }
@@ -117,7 +117,7 @@ export function islandSocial(game, ui, sc, mp) {
         waiting: true,
         expiry: Date.now() + 20000,
       };
-      send(peerId, 'party', { id: party.id, target: party.target, dungeon: party.dungeon });
+      send(peerId, 'party', { partyId: party.id, target: party.target, dungeon: party.dungeon });
       ui.closeModal();
     });
     invite.style.gridColumn = '1/-1';
@@ -170,19 +170,19 @@ export function islandSocial(game, ui, sc, mp) {
       m.action === 'party' &&
       !party &&
       !pending &&
-      typeof m.id === 'string' &&
-      m.id.length === 36 &&
+      typeof m.partyId === 'string' &&
+      m.partyId.length === 36 &&
       challenge(m)
     )
       pending = {
         peer: m.from,
-        id: m.id,
+        id: m.partyId,
         target: m.target,
         dungeon: !!m.dungeon,
         expiry: Date.now() + 18000,
       };
     const p = pending || party;
-    if (!p || p.peer !== m.from || p.id !== m.id) return;
+    if (!p || p.peer !== m.from || p.id !== m.partyId) return;
     if (m.action === 'bye') clear(false);
     if (m.action === 'joined' && party?.waiting) {
       party.waiting = false;

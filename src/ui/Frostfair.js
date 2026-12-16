@@ -177,7 +177,7 @@ export class Frostfair {
           plates
             .map((dish, i) => btn('dish' + i, dish, this.data.dish === i ? 'Packed' : 'Pack this dish'))
             .join('') +
-          btn('camp', 'Join the fire', this.nearby.length + ' friends by the fire') +
+          btn('camp', 'Join the fire', this.nearby.length + (this.nearby.length === 1 ? ' friend by the fire' : ' friends by the fire')) +
           '</section>' +
           back,
       );
@@ -363,7 +363,7 @@ export class Frostfair {
         [0xffffff, 0xffd58a, 0xff965e][c.gift ?? this.data.dish] || 0xffffff,
       );
       this.strip.firstElementChild.textContent =
-        dish + ' · ' + this.nearby.length + ' friends · ' + minutes((1 - p) * c.duration * 1000);
+        dish + ' · ' + this.nearby.length + (this.nearby.length === 1 ? ' friend · ' : ' friends · ') + minutes((1 - p) * c.duration * 1000);
     } else if (beats[c.play]) {
       const target = beats[c.play].find((v, i) => i !== c.last && (v - p) * c.duration > -0.44);
       const wait = (target - p) * c.duration;
@@ -415,6 +415,15 @@ export class Frostfair {
       if (!sc.readyFor(activity)) return;
       r.end = this.roomRace()?.end ?? Date.now() + 45000;
       this.ui.showToast('Biggest fish wins! Keep fishing until the bell.', 'info');
+    }
+    // Simultaneous starters may reach the pier before either broadcast arrives.
+    // Converge on the earliest joinable finish without extending a running race.
+    if (r.end > Date.now() + 12000) {
+      const sharedEnd = this.roomRace()?.end;
+      if (sharedEnd && sharedEnd < r.end) {
+        r.end = sharedEnd;
+        r.rivals.clear();
+      }
     }
     const left = r.end - Date.now();
     for (const [key, e] of sc.remotePlayers) {

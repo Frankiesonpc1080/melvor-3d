@@ -30,7 +30,9 @@ const { chromium } = require('playwright-core');
         const mp = {
           peers: new Map([[b, { name: b, username: b }]]),
           sendDirect(to, m) {
-            players[to].listeners.direct_message({ from: a, ...m });
+            const packet = { id: a, from: a, to, ...m };
+            assert(packet.from === packet.id && packet.to === b, 'direct message routing');
+            players[to].listeners.direct_message(packet);
           },
           on(k, fn) {
             listeners[k] = fn;

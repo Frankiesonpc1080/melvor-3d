@@ -181,6 +181,10 @@ const assert = require('node:assert/strict');
       for (let i = 0; i < 500 && !other.sc.fair.race.end; i++) other.sc.update(0.05);
       check(other.sc.fair.race.end === fair.race.end, 'room join');
       const race = fair.race;
+      race.end += 17;
+      await sync();
+      step();
+      check(race.end === other.sc.fair.race.end, 'simultaneous derby starts converge');
       for (let i = 0; i < 290; i++) {
         game.tick(0.05);
         step();

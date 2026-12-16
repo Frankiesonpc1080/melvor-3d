@@ -433,13 +433,13 @@ export class MultiplayerClient {
     if (!targetPeerId) return;
     const msgId = `${this.peerId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const packet = {
+      ...payload,
       id: this.peerId,
       from: this.peerId,
       fromName: this.name,
       to: targetPeerId,
       msgId,
       ts: Date.now(),
-      ...payload,
     };
     if (this.peers.get(targetPeerId)?.reliableDirect && payload.action !== 'move') {
       const queue = this.outbox.get(targetPeerId) || [];
