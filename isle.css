@@ -1043,13 +1043,18 @@ body.osrs-chat-collapsed .toast-container {
   background: #4ade80;
   box-shadow: 0 0 6px #4ade80;
 }
+.osrs-skill-sprite {
+  display: block;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+}
 .osrs-skill-ico {
-  width: 19px;
-  height: 19px;
+  width: 21px;
+  height: 21px;
   display: grid;
   place-items: center;
   flex: none;
-  filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.75));
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
 }
 .osrs-lvls {
   position: relative;

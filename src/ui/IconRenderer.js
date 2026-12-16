@@ -183,7 +183,25 @@ const OSRS_SKILL_SVGS = {
   astrology: '<path d="M15.5 3.8A8.5 8.5 0 1020.2 16 6.8 6.8 0 0115.5 3.8z" fill="#facc15" stroke="#14100b" stroke-width="1.4" stroke-linejoin="round"/><polygon points="17.5,4.5 18.4,6.7 20.6,7.5 18.4,8.3 17.5,10.5 16.6,8.3 14.4,7.5 16.6,6.7" fill="#fef08a" stroke="#14100b" stroke-width=".8"/>',
 };
 
-export function osrsSkillIcon(skillId, size = 19) {
+const OSRS_SKILL_COLS = 6;
+const OSRS_SKILL_ROWS = 4;
+const OSRS_SKILL_ORDER = [
+  'attack', 'strength', 'defence', 'hitpoints', 'ranged', 'prayer',
+  'magic', 'runecrafting', 'mining', 'smithing', 'fishing', 'cooking',
+  'firemaking', 'woodcutting', 'farming', 'agility', 'herblore', 'thieving',
+  'crafting', 'fletching', 'slayer', 'township', 'summoning', 'astrology',
+];
+const osrsSkillIndex = new Map(OSRS_SKILL_ORDER.map((id, i) => [id, i]));
+const osrsSkillsUrl = new URL('../../sprites/skills.png', import.meta.url);
+osrsSkillsUrl.searchParams.set('v', new URL(import.meta.url).searchParams.get('v') || '20261216af');
+
+export function osrsSkillIcon(skillId, size = 21) {
+  const idx = osrsSkillIndex.get(skillId);
+  if (idx != null) {
+    const col = idx % OSRS_SKILL_COLS;
+    const row = Math.floor(idx / OSRS_SKILL_COLS);
+    return `<span aria-hidden="true" class="osrs-skill-sprite" style="width:${size}px;height:${size}px;background-image:url('${osrsSkillsUrl}');background-size:${OSRS_SKILL_COLS * size}px ${OSRS_SKILL_ROWS * size}px;background-position:${-col * size}px ${-row * size}px"></span>`;
+  }
   const body = OSRS_SKILL_SVGS[skillId] || PATHS.star.replace(/COLOR/g, '#facc15');
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="display:block;flex-shrink:0">${body}</svg>`;
 }

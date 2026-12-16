@@ -670,7 +670,7 @@ export class UIManager {
         <button class="osrs-skill-tile ${sel} ${activeCls}" data-nav="${skillId}" aria-label="${meta.name} Lv ${p.level}" ${sel ? 'aria-current="page"' : ''}>
           <span class="nav-label sr-only">${meta.name}</span>
           ${isActive(skillId) ? '<span class="osrs-active-dot" aria-hidden="true"></span>' : ''}
-          <span class="osrs-skill-ico">${osrsSkillIcon(skillId, 19)}</span>
+          <span class="osrs-skill-ico">${osrsSkillIcon(skillId, 21)}</span>
           <span class="osrs-lvls" aria-hidden="true">
             <span class="osrs-lvl-top">${curLvl}</span>
             <span class="osrs-lvl-bot">${p.level}</span>
@@ -690,7 +690,7 @@ export class UIManager {
       </div>
       ${canAdmin && this.game.state.isAdmin ? item('admin', 'settings', '#ef4444', 'Admin Tools', null, 'ON') : ''}
       <div class="nav-utility-grid">
-        ${item('combat', 'sword', '#ef4444', 'Combat Arena', null, `CB ${cbLvl}`)}
+        ${item('combat', 'sword', '#ef4444', 'Combat', null, `CB ${cbLvl}`)}
         ${item('equipment', 'shield', '#60a5fa', 'Equipment')}
         ${item('bank', 'bank', '#fbbf24', 'Bank', null, bankCount)}
         ${item('shop', 'shop', '#f59e0b', 'Shop')}
@@ -730,7 +730,7 @@ export class UIManager {
 
     this.skillTipEl.innerHTML = `
       <div class="skill-tip-head">
-        ${osrsSkillIcon(skillId, 20)}
+        ${osrsSkillIcon(skillId, 24)}
         <strong class="skill-tip-name">${this.esc(meta.name)}</strong>
         <span class="skill-tip-lvl">Lv ${p.level} / 120</span>
       </div>
