@@ -18,8 +18,8 @@ export class SceneController {
     this.onWorldInteract = onWorldInteract;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x7ec8e3);
-    this.scene.fog = new THREE.FogExp2(0x7ec8e3, 0.0055);
+    this.scene.background = new THREE.Color(0xffe1be);
+    this.scene.fog = new THREE.FogExp2(0xffe1be, 0.0064);
 
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
@@ -85,11 +85,11 @@ export class SceneController {
   }
 
   setupLighting() {
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.85);
+    const hemi = new THREE.HemisphereLight(0xfff2ef, 0xd9b197, 1.31);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff4d6, 1.85);
-    sun.position.set(34, 46, 26);
+    const sun = new THREE.DirectionalLight(0xffdda3, 2.23);
+    sun.position.set(-34, 38, 22);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 4;
@@ -102,7 +102,7 @@ export class SceneController {
     sun.shadow.bias = -0.0005;
     this.scene.add(sun);
 
-    const rim = new THREE.DirectionalLight(0x93c5fd, 0.45);
+    const rim = new THREE.DirectionalLight(0xffbfab, 0.7);
     rim.position.set(-28, 18, -28);
     this.scene.add(rim);
   }

@@ -36,18 +36,39 @@ export class CharacterBuilder {
   }
 
   buildBody() {
-    const legGeo = new THREE.BoxGeometry(0.28, 0.72, 0.28);
-    const pantsMat = flatMat(0x334155);
-    this.leftLeg = new THREE.Mesh(legGeo, pantsMat);
-    this.leftLeg.position.set(-0.18, 0.36, 0);
-    this.leftLeg.castShadow = true;
-
-    this.rightLeg = new THREE.Mesh(legGeo, pantsMat);
-    this.rightLeg.position.set(0.18, 0.36, 0);
-    this.rightLeg.castShadow = true;
-
-    this.torsoGroup = new THREE.Group();
-    this.torsoGroup.position.set(0, 0.72, 0);
+    // Rigid bone parenting keeps the faceted clothing and rigid accessories in sync.
+    const bone = (parent, name, x, y) => {
+      const joint = new THREE.Bone();
+      joint.name = name;
+      joint.position.set(x, y, 0);
+      parent.add(joint);
+      return joint;
+    };
+    const limb = (parent, length, radius, mat) => {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * .9, length + .08, 8), mat);
+      mesh.position.y = -length / 2;
+      mesh.castShadow = true;
+      parent.add(mesh);
+    };
+    this.torsoGroup = bone(this.root, 'Spine', 0, .72);
+    const pants = flatMat(0x38445a), sleeve = flatMat(0x246669);
+    for (const side of ['left', 'right']) {
+      const sign = side === 'left' ? -1 : 1;
+      const hip = bone(this.root, side + 'Hip', sign * .18, .72);
+      const knee = bone(hip, side + 'Knee', 0, -.36);
+      const shoulder = bone(this.torsoGroup, side + 'Shoulder', sign * .46, .68);
+      const elbow = bone(shoulder, side + 'Elbow', 0, -.3);
+      const wrist = bone(elbow, side + 'Wrist', 0, -.31);
+      limb(hip, .36, .166, pants);
+      limb(knee, .31, .144, pants);
+      limb(shoulder, .3, .143, sleeve);
+      limb(elbow, .27, .127, sleeve);
+      this[side + 'Leg'] = hip;
+      this[side + 'Knee'] = knee;
+      this[side + 'ArmPivot'] = shoulder;
+      this[side + 'Elbow'] = elbow;
+      this[side + 'Wrist'] = wrist;
+    }
 
     this.baseTorso = new THREE.Mesh(
       new THREE.BoxGeometry(0.68, 0.76, 0.38),
@@ -72,35 +93,16 @@ export class CharacterBuilder {
     this.headGroup.add(eyeL, eyeR);
     this.torsoGroup.add(this.headGroup);
 
-    const armGeo = new THREE.BoxGeometry(0.22, 0.66, 0.22);
-    const sleeveMat = flatMat(0x19596a);
-
-    this.leftArmPivot = new THREE.Group();
-    this.leftArmPivot.position.set(-0.46, 0.68, 0);
-    const leftArm = new THREE.Mesh(armGeo, sleeveMat);
-    leftArm.position.y = -0.26;
-    leftArm.castShadow = true;
-    this.leftArmPivot.add(leftArm);
-
-    this.rightArmPivot = new THREE.Group();
-    this.rightArmPivot.position.set(0.46, 0.68, 0);
-    const rightArm = new THREE.Mesh(armGeo, sleeveMat);
-    rightArm.position.y = -0.26;
-    rightArm.castShadow = true;
-    this.rightArmPivot.add(rightArm);
-
-    this.torsoGroup.add(this.leftArmPivot, this.rightArmPivot);
-    this.root.add(this.leftLeg, this.rightLeg, this.torsoGroup);
   }
 
   buildGearSlots() {
     this.shieldGroup = new THREE.Group();
-    this.shieldGroup.position.set(-0.16, -0.34, 0.12);
-    this.leftArmPivot.add(this.shieldGroup);
+    this.shieldGroup.position.set(-0.21, -0.13, 0.12);
+    this.leftElbow.add(this.shieldGroup);
 
     this.handItemGroup = new THREE.Group();
-    this.handItemGroup.position.set(0, -0.54, 0.14);
-    this.rightArmPivot.add(this.handItemGroup);
+    this.handItemGroup.position.set(0, 0, 0.08);
+    this.rightWrist.add(this.handItemGroup);
   }
 
   syncAppearance(equipment, activeActivity, toolColors, combatStyle = 'attack') {
@@ -135,6 +137,13 @@ export class CharacterBuilder {
       this.root.position.y = THREE.MathUtils.lerp(this.root.position.y, this.targetPos.y, Math.min(1, dt * 8));
       this.root.rotation.y = Math.atan2(dx, dz);
 
+      this.torsoGroup.rotation.set(.11, .09 * Math.sin(t * 14), 0);
+      this.headGroup.rotation.x = -.08;
+      this.leftArmPivot.rotation.z = this.rightArmPivot.rotation.z = 0;
+      this.leftElbow.rotation.x = this.rightElbow.rotation.x = -.52;
+      this.rightWrist.rotation.x = .35;
+      this.leftKnee.rotation.x = .09 + .99 * Math.max(0, -Math.cos(t * 14));
+      this.rightKnee.rotation.x = .09 + .99 * Math.max(0, Math.cos(t * 14));
       const stride = Math.sin(t * 14) * 0.65;
       this.leftLeg.rotation.x = stride;
       this.rightLeg.rotation.x = -stride;
@@ -163,22 +172,45 @@ export class CharacterBuilder {
     if (this.swingImpulse > 0) this.swingImpulse = Math.max(0, this.swingImpulse - dt * 4.0);
     if (this.recoilImpulse > 0) this.recoilImpulse = Math.max(0, this.recoilImpulse - dt * 4.5);
 
+    const breath = Math.sin(t * 2.5);
+    this.leftKnee.rotation.x = this.rightKnee.rotation.x = .06 + jumpY;
+    this.rightArmPivot.rotation.z = this.leftArmPivot.rotation.z = 0;
+    this.leftElbow.rotation.x = -.21 + breath * .05;
+    this.rightElbow.rotation.x = -.24 - breath * .05;
+    this.rightWrist.rotation.x = .17;
+    this.headGroup.rotation.x = .045 * breath;
+    this.torsoGroup.rotation.y = 0;
     this.torsoGroup.rotation.x = -this.recoilImpulse * 0.25;
     this.torsoGroup.position.y = 0.72 + Math.sin(t * 2.5) * 0.025;
 
-    if (this.mode === 'woodcutting' || this.mode === 'mining' || this.mode === 'smithing') {
+    if (this.mode === 'woodcutting' || this.mode === 'mining' || this.mode === 'smithing' || this.mode === 'crafting') {
       const swing = Math.sin(t * 8.0);
-      this.rightArmPivot.rotation.x = -1.0 + swing * 0.95;
+      this.rightArmPivot.rotation.x = -.61 + swing * .55;
+      this.rightElbow.rotation.x = -.55 + swing * .36;
+      this.rightWrist.rotation.x = .5 + swing * .11;
+      this.torsoGroup.rotation.x += .17 + swing * .13;
+      this.headGroup.rotation.x = .12;
       this.rightArmPivot.rotation.z = -0.25;
       this.leftArmPivot.rotation.x = -0.35;
       this.torsoGroup.rotation.y = swing * 0.15;
+    } else if (this.mode === 'fishing') {
+      this.rightArmPivot.rotation.x = -.36;
+      this.leftArmPivot.rotation.x = -.17;
+      this.leftElbow.rotation.x = -.76;
+      this.rightElbow.rotation.x = -.62 + breath * .085;
+      this.rightWrist.rotation.x = .93;
+      this.headGroup.rotation.x = .17;
     } else if (this.mode === 'combat') {
       const slash = Math.sin(this.swingImpulse * Math.PI);
-      this.rightArmPivot.rotation.x = -0.55 - slash * 1.4;
+      this.rightArmPivot.rotation.x = -.42 - slash * .84;
+      this.rightElbow.rotation.x = -.86 + slash * .72;
+      this.leftElbow.rotation.x = -.61;
+      this.rightWrist.rotation.x = .51 + slash * .78;
       this.rightArmPivot.rotation.z = -slash * 0.35;
       this.leftArmPivot.rotation.x = -0.65;
       this.torsoGroup.rotation.y = slash * 0.35;
     } else if (this.mode === 'astrology' || this.mode === 'runecrafting' || this.mode === 'summoning') {
+      this.rightWrist.rotation.x = .77;
       this.rightArmPivot.rotation.x = -1.35 + Math.sin(t * 3.5) * 0.2;
       this.leftArmPivot.rotation.x = -1.1 + Math.cos(t * 3.5) * 0.2;
       this.torsoGroup.rotation.y = 0;
@@ -188,6 +220,10 @@ export class CharacterBuilder {
       this.leftLeg.rotation.x = -Math.sin(t * 11) * 0.7;
       this.rightLeg.rotation.x = Math.sin(t * 11) * 0.7;
     } else if (this.mode !== 'idle') {
+      this.rightElbow.rotation.x = -.57 + .16 * Math.cos(t * 4.5);
+      this.leftElbow.rotation.x = -.75;
+      this.rightWrist.rotation.x = 1.08;
+      this.headGroup.rotation.x = .24;
       this.rightArmPivot.rotation.x = -0.75 + Math.sin(t * 4.5) * 0.22;
       this.leftArmPivot.rotation.x = -0.3;
       this.torsoGroup.rotation.y = Math.sin(t * 2.5) * 0.1;

@@ -18,6 +18,22 @@ const sides = [-1, 1],
 
 // Bake small pieces into one vertex-coloured mesh per moving or clickable parent.
 export function detail(parent, draw) {
+  const bind = parent.userData.bindPart;
+  if (bind) {
+    const batches = new Map();
+    draw((shape, color, x, y, z, ...rest) => {
+      const joint = bind(x, y, z, shape);
+      const origin = joint.userData.origin || new T.Vector3();
+      if (!batches.has(joint)) batches.set(joint, []);
+      batches.get(joint).push([shape, color, x-origin.x, y-origin.y, z-origin.z, ...rest]);
+    });
+    for (const [joint, parts] of batches) bake(joint, add => parts.forEach(args => add(...args)));
+    return;
+  }
+  return bake(parent, draw);
+}
+
+function bake(parent, draw) {
   const vertices = [],
     colors = [],
     pivot = new T.Object3D(),
@@ -375,7 +391,7 @@ export function adventurer(hero) {
     add('gem', gold, 0, 0.74, 0.35, 0.19, 0.25, 0.09);
     add('box', 0xbe3436, -0.21, 0.47, 0.26, 0.14, 0.59, 0.07, -0.22);
   });
-  for (const leg of [hero.leftLeg, hero.rightLeg])
+  for (const leg of [hero.leftKnee, hero.rightKnee])
     detail(leg, (add) => {
       add('box', oak, 0, -0.21, 0.04, 0.32, 0.32, 0.39);
       add('box', 0xa96b3f, 0, -0.075, 0, 0.34, 0.08, 0.33);
@@ -384,9 +400,15 @@ export function adventurer(hero) {
     detail(arm, (add) => {
       add('stone', ink, 0, 0, 0, 0.43, 0.42, 0.46);
       add('drum', gold, 0, -0.09, 0, 0.39, 0.07, 0.42);
-      add('drum', oak, 0, -0.42, 0, 0.33, 0.23, 0.34);
-      add('drum', gold, 0, -0.5, 0, 0.35, 0.05, 0.36);
-      add('stone', 0xf1ad78, 0, -0.61, 0, 0.29, 0.28, 0.3);
+    });
+  for (const elbow of [hero.leftElbow, hero.rightElbow])
+    detail(elbow, (add) => {
+      add('drum', oak, 0, -0.12, 0, 0.33, 0.23, 0.34);
+      add('drum', gold, 0, -0.2, 0, 0.35, 0.05, 0.36);
+    });
+  for (const wrist of [hero.leftWrist, hero.rightWrist])
+    detail(wrist, (add) => {
+      add('stone', 0xf1ad78, 0, 0, 0, 0.29, 0.28, 0.3);
     });
   detail(hero.headGroup, (add) => {
     for (const s of sides) {

@@ -8,9 +8,11 @@ const sides = [-1, 1];
 
 // Paired, ridged membranes with scalloped trailing edges.
 export function wings(parent, color, y, size) {
-  const vertices = [],
-    colors = [];
   for (const side of sides) {
+    const pivot = parent.userData.bindPart(side, y, 0, 'wing');
+    const origin = pivot.userData.origin;
+    const vertices = [],
+      colors = [];
     const shoulder = [0.26, 0.08, 0.29],
       wrist = [1.14, 1.01, 0.19];
     const edge = [
@@ -26,7 +28,7 @@ export function wings(parent, color, y, size) {
     for (let i = 1; i < edge.length; i++) {
       const tint = new T.Color(color).multiplyScalar(i % 2 ? 0.56 : 0.86);
       for (const [x, h, z] of [wrist, edge[i - 1], edge[i]]) {
-        vertices.push(x * side * size, h * size + y, z * size);
+        vertices.push(x * side * size - origin.x, h * size + y - origin.y, z * size - origin.z);
         colors.push(tint.r, tint.g, tint.b);
       }
     }
@@ -36,23 +38,24 @@ export function wings(parent, color, y, size) {
       [wrist, edge[2]],
       [wrist, edge[4]],
     ]) {
-      const pts = [a, b].map(([x, h, z]) => new T.Vector3(x * side * size, h * size + y, z * size));
+      const pts = [a, b].map(([x, h, z]) =>
+        new T.Vector3(x * side * size, h * size + y, z * size).sub(origin),
+      );
       const line = new T.LineCurve3(...pts);
-      parent.add(
+      pivot.add(
         new T.Mesh(
           new T.TubeGeometry(line, 1, 0.038 * size, 5),
           new T.MeshStandardMaterial({ color: charcoal }),
         ),
       );
     }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geometry.computeVertexNormals();
+    pivot.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide })));
   }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  parent.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide })));
 }
-
 export function fauna(parent, name, c) {
   const kind = [
     [/bat\b|moth|shadewing|dreadwing/, 'bat'],
@@ -64,6 +67,7 @@ export function fauna(parent, name, c) {
     [/plant|bloom|thorns|sprig|treant/, 'plant'],
   ].find(([pattern]) => pattern.test(name))?.[1];
   if (!kind) return false;
+  parent.userData.kind = kind;
   if (kind === 'bat') wings(parent, c, 1.05, 0.67);
   detail(parent, (add) => {
     const oval = (...p) => add('stone', ...p);
