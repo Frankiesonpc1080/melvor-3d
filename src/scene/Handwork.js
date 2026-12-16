@@ -81,7 +81,7 @@ function token(mode) {
   });
   return group;
 }
-function prop(id, town = false) {
+export function prop(id, town = false) {
   const lot = town ? TOWNSHIP_BUILDINGS.findIndex((b) => b.id === id) : -1;
   const mesh =
     lot >= 0

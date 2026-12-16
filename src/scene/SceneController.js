@@ -182,6 +182,7 @@ export class SceneController {
       )
         return;
       e.preventDefault();
+      if (!this.keys.has(e.code)) this.onWalk?.();
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -444,6 +445,7 @@ export class SceneController {
     const hero = this.hero,
       pos = hero.root.position;
     hero.manual = null;
+    if ((f || r) && (this.activity || this.combat)) this.onWalk?.();
     if ((!f && !r) || this.combat || this.cue) {
       if (this.roaming || Math.hypot(pos.x - hero.targetPos.x, pos.z - hero.targetPos.z) < 0.14) return;
       if (this.world.districts.length && pos.z >= 26 && hero.targetPos.z < 40) {
@@ -1038,15 +1040,8 @@ export class SceneController {
   }
 
   flyToPeer(peerId) {
-    const entry = this.remotePlayers.get(peerId);
-    if (!entry) return;
-    if (this.characterLock) this.setCharacterLock(false);
-    else this.setFollow(false);
-    const p = entry.char.root.position;
-    this.camFlight = {
-      pos: new THREE.Vector3(p.x - 5, p.y + 8, p.z + 11),
-      target: new THREE.Vector3(p.x, p.y + 1.2, p.z),
-    };
+    if(this.characterLock)this.setCharacterLock(false);
+    this.spectate.start(peerId);
   }
 
   // Frame the destination once, so the approach and the action use the same angle.
@@ -1230,7 +1225,8 @@ export class SceneController {
   // A steep view cannot see through overlapping tree crowns in the grove.
   // Fade only the foreground tree and restore it as the sightline clears.
   clearCanopy(dt) {
-    const p = this.hero.root.position;
+    const watched = this.spectate?.character;
+    const p = (watched || this.hero).root.position;
     const lens = this.camera.position;
     const dx = lens.x - p.x,
       dz = lens.z - p.z;
@@ -1241,14 +1237,14 @@ export class SceneController {
     const acrossTree = Math.abs(p.x * dz - p.z * dx) / span;
     const heightTree = 1.1 + ((lens.y - p.y - 1.1) * alongTree) / span;
     const cover =
-      this.following && !this.login && alongTree > 0 && alongTree < span + 1.7
+      (watched || this.following) && !this.login && alongTree > 0 && alongTree < span + 1.7
         ? (1 - smoothstep(acrossTree, 1.22, 2.32)) * (1 - smoothstep(heightTree, 5.25, 7.42))
         : 0;
     this.treeLights.clearView(cover, dt);
     for (const entry of this.world.forest) {
       const material = entry.group.children[0].material;
       let opacity = 1;
-      if (this.following && (entry !== selected || this.hero.isMoving)) {
+      if (watched || (this.following && (entry !== selected || this.hero.isMoving))) {
         const x = entry.basePos.x - p.x,
           z = entry.basePos.z - p.z;
         const along = (x * dx + z * dz) / span;
@@ -1312,6 +1308,7 @@ export class SceneController {
   }
 
   updateCamera(dt) {
+    if (this.spectate?.peerId && !this.login) return;
     if (this.login) {
       if (this.tour?.shot) {
         this.controls.target.copy(this.tour.shot.target);
@@ -1425,11 +1422,12 @@ export class SceneController {
     );
     if (depleted) this.hero.mode = mode;
     if (tracking) this.updateCamera(dt);
-    this.clearCanopy(dt);
+
     this.advancePreview(dt);
     for (const entry of this.remotePlayers.values()) {
       const h = entry.char;
       h.step.rotation.set(0, 0, 0);
+      h.skillPhase = Number.isFinite(entry.data.phase) ? THREE.MathUtils.clamp(entry.data.phase,0,1) : undefined;
       h.update(this.elapsedTime, dt);
       const play = entry.data.play;
       if (play && Object.hasOwn(times, play.id) && Number.isFinite(play.p)) {
@@ -1448,6 +1446,9 @@ export class SceneController {
       } else stow(h);
     }
     this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed - this.combat.enemyTimer : Infinity);
+    this.spectate?.update(dt);
+    this.social?.update(dt);
+    this.clearCanopy(dt);
     this.combatFx.update(dt, this.elapsedTime, this.enemy, this.combat, this.combatStats);
     this.effects.update(dt);
     if (this.login || this.messages.size || this.cue?.pet) {

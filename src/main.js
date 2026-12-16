@@ -1,3 +1,6 @@
+import { peerDetail } from './ui/PeerDetails.js';
+import { social } from './ui/Social.js';
+import { spectate } from './scene/Spectate.js';
 import { Frostfair } from './ui/Frostfair.js';
 import { photography } from './ui/Photography.js';
 import { TitleTour } from './scene/TitleTour.js';
@@ -90,6 +93,15 @@ sceneCtrl.fair = new Frostfair(sceneCtrl, game, ui, mp, sound);
 sceneCtrl.photography = photography(sceneCtrl);
 const winter = winterMenu(sceneCtrl,game,ui,sound,mp);
 
+sceneCtrl.spectate = spectate(sceneCtrl);
+sceneCtrl.social = social(sceneCtrl,game,ui,mp);
+sceneCtrl.onWalk = () => {
+  if (game.state.activeActivity || game.state.combat) {
+    game.stopActivity();
+    game.save();
+  }
+};
+
 function buildLocalMpSnapshot() {
   const act = game.state.activeActivity;
   const cStats = game.getCombatStats();
@@ -111,7 +123,13 @@ function buildLocalMpSnapshot() {
     y: Number(pos.y.toFixed(2)),
     z: Number(pos.z.toFixed(2)),
     yaw: Number(sceneCtrl.hero.root.rotation.y.toFixed(2)),
-    mode: sceneCtrl.cue?.play ? 'play' : act?.type || 'idle',
+    detail: peerDetail(sceneCtrl,game),
+    mode: cue?.type || act?.type || 'idle',
+    monsterId: !cue ? game.state.combat?.monsterId : undefined,
+    buildingId: cue?.buildingId,
+    productId: (act || cue) && !sceneCtrl.hero.isMoving ? sceneCtrl.handwork.product?.userData.itemId : undefined,
+    moving: sceneCtrl.hero.isMoving,
+    phase: sceneCtrl.hero.skillPhase,
     play: cue?.play && !sceneCtrl.hero.isMoving && (!cue.fair||cue.started)
       ? {id:cue.play, p:cue.elapsed/cue.duration, seat:cue.seat, jump:cue.flourish,season:fair.season} : null,
     derby: fair.race?.end ? {end:fair.race.end,best:fair.race.best} : null,
@@ -240,7 +258,7 @@ mp.on('peer_left', (peerId) => {
 });
 
 mp.on('direct_message', (msg) => {
-  if(msg.type==='winter_snowball')return sceneCtrl.snowDay.incoming(msg.id);
+  if (msg.type === 'winter_snowball' || msg.type === 'isle_social') return;
   ui.handleDirectMessage(msg);
 });
 

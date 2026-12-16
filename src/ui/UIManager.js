@@ -2378,12 +2378,15 @@ export class UIManager {
         <div class="card-icon">${svgIcon('users', '#38bdf8', 22)}</div>
         <div class="card-title-col">
           <h2 style="margin:0;font-size:18px">${this.esc(peer.name || 'Friend')}${isPeerAdmin ? ' <span class="admin-tag">[ADMIN]</span>' : ''}</h2>
-          <div class="card-meta">Combat Lv ${peer.combatLvl || 3} • HP ${peer.hp ?? 100}/${peer.maxHp ?? 100} • ${this.esc(peer.activity || 'Idle')}</div>
+          <div class="card-meta">Combat Lv ${Number(peer.combatLvl) || 3} • HP ${Number(peer.hp ?? 100)}/${Number(peer.maxHp ?? 100)} • ${this.esc(String(peer.detail || peer.activity || 'Idle').slice(0, 150))}</div>
         </div>
       </div>
       <div class="player-action-grid">
         <button id="pa-trade-btn" class="btn btn-emerald">Trade Items / GP</button>
-        <button id="pa-locate-btn" class="btn btn-primary">Locate on Island</button>
+        <button id="pa-locate-btn" class="btn btn-primary">Locate &amp; follow</button>
+        <button id="pa-dance-btn" class="btn btn-primary" data-invite="dance">Invite to dance-off</button>
+        ${this.sceneCtrl.environment?.snow > 0.16 ? '<button id="pa-snowball-btn" class="btn btn-primary" data-invite="snowball">Throw a snowball</button>' : ''}
+        <small style="grid-column:1 / -1">Play starts only if they accept within 5 seconds.</small>
         ${canLocalAdmin && !isPeerAdmin ? `<button id="pa-set-admin-btn" class="btn btn-reset-account" style="grid-column:1 / -1">Set Admin</button>` : ''}
         ${canLocalAdmin && isPeerAdmin && !isBuiltInAdmin ? `<button id="pa-revoke-admin-btn" class="btn btn-danger" style="grid-column:1 / -1">Revoke Admin</button>` : ''}
       </div>
@@ -2398,6 +2401,12 @@ export class UIManager {
       this.sceneCtrl.flyToPeer(peerId);
       this.closeModal();
     });
+    for (const button of this.modalCardEl.querySelectorAll('[data-invite]')) {
+      button.addEventListener('click', () => {
+        this.closeModal();
+        this.sceneCtrl.social.invite(peerId, button.dataset.invite);
+      });
+    }
     const setAdminBtn = document.getElementById('pa-set-admin-btn');
     if (setAdminBtn) setAdminBtn.addEventListener('click', () => this.sendSetAdmin(peerId, true));
     const revokeAdminBtn = document.getElementById('pa-revoke-admin-btn');
