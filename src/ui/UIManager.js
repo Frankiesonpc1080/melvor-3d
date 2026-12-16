@@ -275,6 +275,9 @@ export class UIManager {
     this.localOnly.onchange = () => {
       document.getElementById('mail-actions').classList.toggle('hidden',this.localOnly.checked);
       const local = this.localOnly.checked;
+      this.loginUserEl.disabled=!local;
+      this.loginUserEl.parentElement.classList.toggle('hidden',!local);
+      document.getElementById('remember-label').classList.toggle('hidden',local);
       for (const id of ['reg-email','cloud-email']) {
         const input = document.getElementById(id);
         input.disabled = local;
@@ -2334,11 +2337,12 @@ export class UIManager {
     this.authErrorEl.classList.add('hidden');
     document.getElementById('confirm-mail').classList.add('hidden');
     if (matchMedia('(pointer: fine)').matches) {
-      (isLogin ? this.loginUserEl : this.regUserEl).focus({ preventScroll: true });
+      (isLogin ? (this.localOnly.checked ? this.loginUserEl : document.getElementById("cloud-email")) : this.regUserEl).focus({ preventScroll: true });
     }
   }
 
   showAuthScreen(defaultTab = 'login', { preferCloud = false } = {}) {
+    document.getElementById('remember-cloud').checked=false;
     this.localOnly.checked = !preferCloud;
     this.localOnly.onchange();
     document.getElementById('reg-email').value='';
@@ -2441,7 +2445,7 @@ export class UIManager {
     controls.forEach(el=>el.disabled=true);
     try {
       const account = !local
-        ? await this.cloudLogin(username,email,password,create ? this.welcomeDiff : undefined)
+        ? await this.cloudLogin(username,email,password,create ? this.welcomeDiff : undefined,!create && document.getElementById("remember-cloud").checked)
         : create
           ? await this.auth.register({username,password,confirmPassword:this.regPass2El.value,difficulty:this.welcomeDiff})
           : await this.auth.login({username,password});

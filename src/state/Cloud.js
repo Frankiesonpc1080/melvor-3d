@@ -24,6 +24,9 @@ export class CloudSlot {
       const errBody = await res.json().catch(()=>({}));
       const code = errBody.error_code || errBody.code;
       const detail = errBody.msg || errBody.error_description || '';
+      if(path.includes('grant_type=refresh_token') && [400,401,403].includes(res.status)){
+        throw Object.assign(Error('Your session expired. Sign in again.'),{expired:true});
+      }
       if(code==='otp_expired') throw Error('This link expired or was already used. Request a fresh email from Sign in.');
       if(code==='same_password') throw Error('Choose a different password.');
       if(code==='email_not_confirmed') throw Error('Confirm your email before signing in.');
@@ -61,6 +64,21 @@ export class CloudSlot {
     this.token = auth.access_token;
     this.refresh = auth.refresh_token;
     this.expires = Date.now() + auth.expires_in*1000;
+    if(!this.slot){
+      const slots=await this.request('/rest/v1/island_saves?select=slot&order=updated_at.desc','GET');
+      const prefix='melvor3d_save_acct_';
+      const names=slots.filter(r=>r.slot?.startsWith(prefix)).map(r=>r.slot.slice(prefix.length));
+      const character=this.profile.character;
+      let name=names[0] || character;
+      if(names.length>1){
+        const choice=prompt('Select your character by number\n'+names.map((n,i)=>(i+1)+'. '+n).join('\n'),'1');
+        name=names[Number(choice)-1];
+        if(!name) throw Error('Choose a character to continue.');
+      }
+      if(!/^[a-z0-9_-]{3,16}$/i.test(name || '')) throw Error('No cloud save found. Sign in locally to link your character.');
+      this.character=character?.toLowerCase?.()===name.toLowerCase()?character:name;
+      this.slot=prefix+name.toLowerCase();
+    }
     this.path = '/rest/v1/island_saves?slot=eq.'+encodeURIComponent(this.slot);
     const [row] = await this.request(this.path,'GET');
     this.revision = row?.revision || 0;
@@ -70,6 +88,7 @@ export class CloudSlot {
     if (!this.token || this.revision === undefined) throw Error('Sign in first.');
     if (this.expires < Date.now()+60000) {
       const auth = await this.request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:this.refresh});
+      this.onRotate?.(this.refresh,auth.refresh_token);
       this.token=auth.access_token;
       this.refresh=auth.refresh_token;
       this.expires=Date.now()+auth.expires_in*1000;
@@ -90,13 +109,19 @@ export function cloudSaves(game,ui) {
     const el=document.getElementById('cloud-status');
     if (el) el.textContent=text;
   }
+  const sessionKey='isle-cloud-refresh';
+  ui.rememberedCloud=()=>localStorage.getItem(sessionKey);
+  ui.forgetCloud=()=>localStorage.removeItem(sessionKey);
+  function rotate(oldToken,newToken){
+    if(ui.rememberedCloud()===oldToken) localStorage.setItem(sessionKey,newToken);
+  }
   function disconnect() {
     client=latest=null;
     enabled=false;
     status('Disconnected');
   }
   game.on('save_status', e=>{
-    if (e.kind==='logout') disconnect();
+    if (e.kind==='logout') { ui.forgetCloud(); disconnect(); }
     else if (['conflict','error','corrupt'].includes(e.kind)) enabled=false;
   });
   async function upload() {
@@ -161,18 +186,26 @@ export function cloudSaves(game,ui) {
   };
   async function exchangeCode(slot,code){
     const code_verifier=localStorage.getItem('isle-signup-verifier');
-    if(!code_verifier) throw Error('Sign in here with your character name, email and password to continue.');
+    if(!code_verifier) throw Error('Sign in here with your email and password to continue.');
     return slot.request('/auth/v1/token?grant_type=pkce','POST',{auth_code:code,code_verifier});
   }
-  ui.cloudLogin=(username,email,password,difficulty)=>{
-    const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
-    return openCharacter(username,next=>next.connect(email,password,!!profile,profile));
+  ui.restoreCloud=async token=>{
+    const slot=new CloudSlot('');
+    const session=await slot.request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:token});
+    if(ui.rememberedCloud()!==token) throw Error('Session changed.');
+    rotate(token,session.refresh_token);
+    return openCharacter('',next=>next.open(session),true);
   };
-  async function openCharacter(username,connect){
-    const clean=username.trim().toLowerCase();
-    if(!/^[a-z0-9_-]{3,16}$/.test(clean)) throw Error('Username must be 3–16 characters (letters, numbers, _ or -).');
-    const next=new CloudSlot(ui.auth.getSaveKey(clean));
+  ui.cloudLogin=(username,email,password,difficulty,remember)=>{
+    const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
+    return openCharacter(profile ? username : "",next=>next.connect(email,password,!!profile,profile),remember);
+  };
+  async function openCharacter(username,connect,remember=false){
+    const next=new CloudSlot(username ? ui.auth.getSaveKey(username.trim().toLowerCase()) : '');
     let row=await connect(next);
+    username=next.character || username;
+    const clean=username.trim().toLowerCase();
+    if(!/^[a-z0-9_-]{3,16}$/.test(clean)) throw Error('Invalid cloud character name.');
     if(!row){
       const metadata=next.profile;
       if(typeof metadata.character!=='string' || metadata.character.toLowerCase()!==clean)
@@ -195,6 +228,10 @@ export function cloudSaves(game,ui) {
       localStorage.setItem(next.deviceKey,JSON.stringify(data));
     }
     localStorage.setItem('isle-cloud-login','1');
+    if(remember && next.refresh){
+      localStorage.setItem(sessionKey,next.refresh);
+      next.onRotate=rotate;
+    } else ui.forgetCloud();
     client=next;latest=row;enabled=true;
     status('Cloud sync active');
     return ui.auth.currentAccount={username:username.trim(),usernameLower:clean,role:ui.auth.isAdminUsername(clean)?'admin':'player',cloudKey:next.deviceKey};

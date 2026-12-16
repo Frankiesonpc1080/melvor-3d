@@ -35,11 +35,11 @@ const assert=require('node:assert/strict');
       }
       if(profile && !verified)return route.fulfill({status:400,json:{error_code:'email_not_confirmed'}});
       if(u.pathname==='/auth/v1/verify')assert.deepEqual(req.postDataJSON(),{type:'signup',token_hash:'demo'});
-      if(u.pathname.startsWith('/auth/'))return route.fulfill({json:{user:{id:'fake',user_metadata:profile},access_token:'session',expires_in:3600}});
+      if(u.pathname.startsWith('/auth/'))return route.fulfill({json:{user:{id:'fake',user_metadata:profile},access_token:'session',refresh_token:require('node:crypto').randomUUID(),expires_in:3600}});
       if(req.method()==='GET')return route.fulfill({json:row?[row]:[]});
       if(req.method()==='PATCH' && u.searchParams.get('revision')!=='eq.'+row.revision)
         return route.fulfill({json:[]});
-      row={payload:req.postDataJSON().payload,revision:(row?.revision||0)+1,updated_at:new Date().toISOString()};
+      row={slot:req.postDataJSON().slot||row?.slot,payload:req.postDataJSON().payload,revision:(row?.revision||0)+1,updated_at:new Date().toISOString()};
       await route.fulfill({json:[row]});
     });
     await p.goto(process.argv[2]||'http://127.0.0.1:8129/');
@@ -109,7 +109,8 @@ const assert=require('node:assert/strict');
   assert.equal(row.payload.isAdmin,undefined);
   const q=await device();
   await q.click('#auth-tab-login');
-  await q.fill('#login-username','Juniper');
+  assert.equal(await q.isVisible('#login-username'),false);
+  await q.check('#remember-cloud');
   await q.fill('#login-password','cloud-example');
   await q.fill('#cloud-email','tester@example.invalid');
   await q.click('#btn-auth-login');
@@ -119,6 +120,11 @@ const assert=require('node:assert/strict');
   await p.evaluate(()=>ui.flushCloud());
   assert.equal(row.payload.gp,501);
   assert.match(await p.locator('#cloud-status').textContent(),/another device/);
+  await q.reload();
+  await q.waitForFunction(()=>!!window.ui?.cloudClient());
+  assert.equal(await q.evaluate(()=>game.state.gp),501);
+  await q.click('#btn-logout');
+  assert.equal(await q.evaluate(()=>ui.rememberedCloud()),null);
   assert.deepEqual(errors,[]);
   console.log('Cloud link, second device restore, revision conflict passed.');
  }finally{await b.close()}

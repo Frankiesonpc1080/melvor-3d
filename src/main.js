@@ -95,8 +95,10 @@ ui = new UIManager(game, sceneCtrl, sound, mp, auth, {
     game.unloadForLogout();
     mp.disconnect();
     sceneCtrl.clearRemotePeers();
+    const wasCloud=!!auth.currentAccount?.cloudKey;
     auth.logout();
-    ui.showAuthScreen('login');
+    ui.forgetCloud();
+    ui.showAuthScreen('login',{preferCloud:wasCloud});
   },
 });
 
@@ -232,7 +234,9 @@ if (confirmedLink) {
   arrival.searchParams.delete('mail');
   history.replaceState(null,'',arrival);
 }
-const sessionAccount = !confirmedLink && auth.restoreSession();
+let remembered;
+try { if(!confirmedLink) remembered=ui.rememberedCloud(); } catch {}
+const sessionAccount = !confirmedLink && !remembered && auth.restoreSession();
 if (sessionAccount) {
   enterAccount(sessionAccount, false);
 } else {
@@ -245,7 +249,19 @@ if (sessionAccount) {
   const returning = confirmedLink || hasLocalAccts || hasCloudLogin;
   const preferCloud = !!confirmedLink || hasCloudLogin || !hasLocalAccts;
   ui.showAuthScreen(returning ? 'login' : 'register', { preferCloud });
-  if (recovery) ui.showPasswordReset(recovery);
+  if (remembered) {
+    const hint=document.getElementById('confirm-mail');
+    hint.textContent='Returning to your island…';
+    hint.classList.remove('hidden');
+    ui.authBusy=true;
+    ui.restoreCloud(remembered).then(account=>{
+      ui.hideAuthScreen();
+      enterAccount(account,false);
+    }).catch(error=>{
+      if(error.expired && ui.rememberedCloud()===remembered) ui.forgetCloud();
+      hint.textContent='Please sign in again to continue.';
+    }).finally(()=>{ui.authBusy=false});
+  } else if (recovery) ui.showPasswordReset(recovery);
   else if (confirmedLink) {
     const hint = document.getElementById('confirm-mail');
     hint.textContent='Opening your cloud character…';
@@ -256,7 +272,7 @@ if (sessionAccount) {
       ui.showToast('Email confirmed. Cloud saves active.', 'info');
     }).catch(()=>{
       hint.textContent=failedLink || signupHash ? 'This link expired or was already used. Try signing in.' :
-        'Sign in with your character name, email and password to continue.';
+        'Sign in with your email and password to continue.';
     }).finally(()=>{ui.authBusy=false});
     hint.classList.remove('hidden');
   }
