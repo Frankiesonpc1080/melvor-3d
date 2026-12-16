@@ -39,7 +39,7 @@ function beat(p, peak, width) {
 
 // The same contact frames drive the body, tool and debris.
 export const impacts = {
-  woodcutting: [0.58],
+  woodcutting: [0.68, 0.285],
   mining: [0.68, 0.285],
   fishing: [0.27, 0.74],
   smithing: [0.37, 0.68],
@@ -137,61 +137,33 @@ export function skillMotion(hero, t, phase, mode) {
     hero.leftWrist.rotation.x = 0.35 * flex;
   }
   switch (mode) {
-    case 'woodcutting': {
-      const smooth = T.MathUtils.smoothstep;
-      const wind = smooth(p, 0.04, 0.42) * (1 - smooth(p, 0.44, 0.56));
-      const strike = smooth(p, 0.44, 0.58) * (1 - smooth(p, 0.62, 0.90));
-      const recoil = beat(p, 0.66, 0.14);
-      const bend = 0.12 - 0.30 * wind + 0.34 * strike + 0.05 * recoil;
-      const twist = 0.58 * wind - 0.34 * strike - 0.10 * recoil;
-      const crouch = 0.16 + 0.24 * strike - 0.08 * wind + 0.06 * recoil;
-      const shift = 0.09 * wind - 0.06 * strike;
-      body(bend, twist, 0.14 - 0.16 * wind + 0.08 * strike, crouch, shift, 0.16);
-      hero.headGroup.rotation.y -= 0.45 * twist;
-
-      hero.rightArmPivot.rotation.set(
-        -0.95 - 1.40 * wind + 0.42 * strike - 0.12 * recoil,
-        0.18 * wind - 0.22 * strike,
-        0.34 * wind - 0.26 * strike,
-      );
-      hero.rightElbow.rotation.x = -0.45 - 0.50 * wind + 0.32 * strike;
-      hero.rightWrist.rotation.set(
-        0.18 - 0.48 * wind + 0.62 * strike,
-        0.12 * wind - 0.16 * strike,
-        -0.18 * wind + 0.14 * strike,
-      );
-
-      hero.leftArmPivot.rotation.set(
-        -0.88 - 1.25 * wind + 0.38 * strike - 0.10 * recoil,
-        -0.28 - 0.16 * wind + 0.24 * strike,
-        0.42 - 0.14 * wind + 0.12 * strike,
-      );
-      hero.leftElbow.rotation.x = -0.58 - 0.42 * wind + 0.28 * strike;
-      hero.leftWrist.rotation.x = 0.25 + 0.20 * strike;
-      break;
-    }
+    case 'woodcutting':
     case 'mining': {
       // Open the notch, draw back and drive the full stroke. Let the knees
       // absorb the blow before the shoulders pull the tool out of the cut.
-      const axe = false;
+      const axe = mode === 'woodcutting';
       const first = p < 0.39;
       const q = first ? p / 0.39 : (p - 0.39) / 0.61;
-      const strike = ((first ? 0.285 : 0.68) - (first ? 0 : 0.39)) / (first ? 0.39 : 0.61);
+      const strike = (impacts[mode][first ? 1 : 0] - (first ? 0 : 0.39)) / (first ? 0.39 : 0.61);
       const smooth = T.MathUtils.smoothstep;
       const drop = smooth(q, strike - 0.218, strike);
       const contact = drop * (1 - smooth(q, strike + 0.033, first ? 1 : 0.84));
       const spring = beat(q, strike + 0.142, 0.077);
-      const wind = smooth(q, 0, strike - 0.17) * (1 - drop) * (first ? 0.68 : 1) + 0.16 * spring;
+      // Keep the lumberjack's long wind-up and quick snap, but constrain
+      // both wrists to the same shaft throughout the two-stroke cycle.
+      const wind = axe
+        ? smooth(q, 0.04, strike - 0.16) * (1 - smooth(q, strike - 0.14, strike - 0.02)) * (first ? 0.83 : 1) + 0.16 * spring
+        : smooth(q, 0, strike - 0.17) * (1 - drop) * (first ? 0.68 : 1) + 0.16 * spring;
       // Hips lead the shoulders. Transfer weight through the front foot,
       // then let the hips settle before the tool comes free of the cut.
       const release = beat(q, strike + 0.089, 0.089);
       const drive = smooth(q, strike - 0.31, strike) * (1 - smooth(q, strike + 0.05, first ? 1 : 0.79));
       const hips = (axe ? 0.42 : 0.22) * wind - 0.19 * drive - 0.112 * release;
       const twist =
-        (axe ? 0.56 : 0.21) * wind - (axe ? 0.17 : -0.015) * contact - (axe ? 0.157 : 0.059) * release;
+        (axe ? 0.58 : 0.21) * wind - (axe ? 0.17 : -0.015) * contact - (axe ? 0.157 : 0.059) * release;
       const bend =
         (axe ? 0.15 : 0.235) -
-        (axe ? 0.27 : 0.44) * wind +
+        (axe ? 0.30 : 0.44) * wind +
         (axe ? 0.22 : 0.325) * contact +
         (axe ? 0.041 : 0.092) * release;
       const crouch = 0.22 + (axe ? 0.21 : 0.28) * contact - 0.11 * wind + 0.086 * release + 0.044 * spring;

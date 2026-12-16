@@ -1,3 +1,4 @@
+import { SaveStore, parseSave } from './SaveStore.js';
 import { buildingOrder } from '../scene/TownPlan.js';
 import { errands } from '../data/VillageErrands.js';
 import { tastes, giftPoints } from '../data/VillageGifts.js';
@@ -119,6 +120,9 @@ function createInitialState() {
     stardust: 0,
     goldenStardust: 0,
     maxBankSlots: 60,
+    overflow: {},
+    collectionLog: {},
+    quiverQty: 0,
     skills,
     friendships: loadFriends(),
     mastery: {},
@@ -653,11 +657,49 @@ export class GameState {
     return true;
   }
 
+  // Earned outputs must survive a full bank, including after consuming inputs.
+  grantItem(itemId, qty, silent = false, summary = null) {
+    if (!ITEMS[itemId] || !(qty > 0)) return false;
+    this.storeItem(itemId, qty, silent);
+    const log = this.state.collectionLog;
+    log[itemId] = (log[itemId] || 0) + qty;
+    if (summary) summary.items[itemId] = (summary.items[itemId] || 0) + qty;
+    return true;
+  }
+
+  storeItem(itemId, qty, silent = false) {
+    if (!this.addItem(itemId, qty, true)) {
+      const pending = this.state.overflow;
+      if (!silent && !pending[itemId]) {
+        this.emit('toast', { text: 'Bank full. Rewards will transfer from overflow when space opens.', kind: 'warn' });
+      }
+      pending[itemId] = (pending[itemId] || 0) + qty;
+    }
+  }
+
+  collectOverflow() {
+    const pending = this.state.overflow;
+    if (this.checkedOverflow === pending && this.checkedSlots === this.state.maxBankSlots) return false;
+    this.checkedOverflow = pending;
+    this.checkedSlots = this.state.maxBankSlots;
+    let moved = false;
+    for (const id of Object.keys(pending)) {
+      if (this.addItem(id, pending[id], true)) {
+        delete pending[id];
+        moved = true;
+      }
+    }
+    return moved;
+  }
+
   removeItem(itemId, qty = 1) {
     const cur = this.state.bank[itemId] || 0;
     if (cur < qty) return false;
     const next = cur - qty;
-    if (next <= 0) delete this.state.bank[itemId];
+    if (next <= 0) {
+      delete this.state.bank[itemId];
+      this.checkedOverflow = null;
+    }
     else this.state.bank[itemId] = next;
     return true;
   }
@@ -708,6 +750,7 @@ export class GameState {
       }
     }
     this.state.maxBankSlots = Math.max(this.state.maxBankSlots, this.getBankUsedSlots());
+    this.checkedOverflow = null;
 
     this.save();
     this.emit('state_changed');
@@ -855,11 +898,12 @@ export class GameState {
     this.emit('state_changed');
   }
 
-  addXp(skillId, amount, silent = false) {
+  addXp(skillId, amount, silent = false, summary = null) {
     if (amount <= 0) return 0;
     const boosted = this.state.animalBoostUntil > (this.offlineAt ?? Date.now());
     const mult = this.getDifficultyConfig().xpMult * (boosted ? 1.1 : 1);
     const scaled = Math.max(1, Math.round(amount * mult * (1 + this.perk(skillId, 'xp'))));
+    if (summary) summary.xp += scaled;
     const oldLevel = this.getSkillLevel(skillId);
     this.state.skills[skillId] = (this.state.skills[skillId] || 0) + scaled;
     const newLevel = this.getSkillLevel(skillId);
@@ -1249,7 +1293,7 @@ export class GameState {
         type: 'farming', plotIdx, cropId: crop.id, plant: false, propId: crop.produceId,
         impact: .5, qty, xp: crop.xp,
       });
-      this.addItem(crop.produceId, qty);
+      this.grantItem(crop.produceId, qty);
       this.addXp('farming', crop.xp);
       this.advanceQuest('harvest');
       this.addMasteryXp('farming', crop.id, 15 + crop.level);
@@ -1421,7 +1465,7 @@ export class GameState {
       totalGp += Math.round(item.value * (0.6 + Math.random() * 0.9));
       if (Math.random() < 0.45 && gearPool.length) {
         const reward = gearPool[Math.floor(Math.random() * gearPool.length)];
-        this.addItem(reward.id, 1);
+        this.grantItem(reward.id, 1);
       }
     }
     totalGp += Math.round(totalGp * this.perk('bank', 'chest'));
@@ -1517,11 +1561,13 @@ export class GameState {
     if (item.slot === 'quiver') {
       const qty = this.state.bank[itemId] || 1;
       this.removeItem(itemId, qty);
-      if (prev && prev !== itemId) this.addItem(prev, 1);
+      const equipped = prev ? this.state.quiverQty || 1 : 0;
+      if (prev && prev !== itemId) this.storeItem(prev, equipped);
+      this.state.quiverQty = qty + (prev === itemId ? equipped : 0);
       this.state.equipment.quiver = itemId;
     } else {
       this.removeItem(itemId, 1);
-      if (prev) this.addItem(prev, 1);
+      if (prev) this.storeItem(prev, 1);
       this.state.equipment[item.slot] = itemId;
     }
     if (item.slot === 'weapon') {
@@ -1536,7 +1582,8 @@ export class GameState {
   unequipSlot(slot) {
     const itemId = this.state.equipment[slot];
     if (!itemId) return;
-    if (!this.addItem(itemId, 1)) return;
+    if (!this.addItem(itemId, slot === 'quiver' ? this.state.quiverQty || 1 : 1)) return;
+    if (slot === 'quiver') this.state.quiverQty = 0;
     this.state.equipment[slot] = null;
     this.emit('equipment_changed');
     this.emit('state_changed');
@@ -1616,10 +1663,10 @@ export class GameState {
     this.state.slayerCoins -= item.costSC;
     this.advanceQuest('buy');
     if (item.kind === 'bundle') {
-      this.addItem('lobster', 15);
+      this.grantItem('lobster', 15);
       this.state.prayerPoints += 30;
     } else {
-      this.addItem(item.itemId, 1);
+      this.grantItem(item.itemId, 1);
     }
     this.emit('toast', { text: `Purchased ${item.name}!`, kind: 'gp' });
     this.emit('state_changed');
@@ -1653,10 +1700,22 @@ export class GameState {
   // --- Simulation Tick ---
 
   tick(rawDt, silent = false, offlineSummary = null) {
-    const dt = silent ? rawDt : Math.min(0.1, Math.max(0, rawDt));
+    if (!Number.isFinite(rawDt)) return;
+    if (!silent && rawDt > 1) {
+      const summary = this.catchUp(rawDt, Date.now() - rawDt * 1000);
+      this.save();
+      this.emit('state_changed');
+      return summary;
+    }
+    if (!silent && rawDt > .1) {
+      const steps = Math.ceil(rawDt * 10);
+      for (let i = 0; i < steps; i++) this.tick(rawDt / steps);
+      return;
+    }
+    const dt = rawDt;
     if (dt <= 0) return;
 
-    let dirty = false;
+    let dirty = this.collectOverflow();
 
     // 1. Mining rock respawns
     for (const ore of MINING_ORES) {
@@ -1737,16 +1796,12 @@ export class GameState {
             tState.elapsed -= tState.duration;
             const tree = TREES.find((t) => t.id === tState.id);
             const qty = Math.random() < this.getDoubleChance('woodcutting', tree.id) ? 2 : 1;
-            this.addItem(tree.itemId, qty, silent);
-            const gainedXp = this.addXp('woodcutting', tree.xp, silent);
+            this.grantItem(tree.itemId, qty, silent, offlineSummary);
+            const gainedXp = this.addXp('woodcutting', tree.xp, silent, offlineSummary);
             this.addMasteryXp('woodcutting', tree.id, 12 + tree.level);
             this.maybeDiscoverMark('Woodcutting', silent);
             this.state.stats.totalActions += 1;
             dirty = true;
-            if (offlineSummary) {
-              offlineSummary.items[tree.itemId] = (offlineSummary.items[tree.itemId] || 0) + qty;
-              offlineSummary.xp += gainedXp;
-            }
             this.completeAction({ skill: 'woodcutting', targetId: tree.id, qty, perfect: qty > 1, xp: gainedXp }, silent);
           }
         }
@@ -1760,8 +1815,8 @@ export class GameState {
             act.elapsed -= act.duration;
             const mult = Math.random() < this.getDoubleChance('mining', ore.id) ? 2 : 1;
             const qty = (ore.qty || 1) * mult;
-            this.addItem(ore.itemId, qty, silent);
-            const gainedXp = this.addXp('mining', ore.xp, silent);
+            this.grantItem(ore.itemId, qty, silent, offlineSummary);
+            const gainedXp = this.addXp('mining', ore.xp, silent, offlineSummary);
             this.addMasteryXp('mining', ore.id, 12 + ore.level);
             this.maybeDiscoverMark('Mining', silent);
             this.state.stats.totalActions += 1;
@@ -1769,7 +1824,7 @@ export class GameState {
             let rare = null;
             if (Math.random() < 0.04 && MINING_GEMS.length) {
               const g = MINING_GEMS[Math.floor(Math.random() * MINING_GEMS.length)];
-              if (this.addItem(g.itemId, 1, silent)) rare = g.itemId;
+              if (this.grantItem(g.itemId, 1, silent, offlineSummary)) rare = g.itemId;
             }
 
             rock.hp -= 1;
@@ -1780,10 +1835,6 @@ export class GameState {
               if (!silent) this.emit('rock_depleted', { oreId: ore.id });
             }
             dirty = true;
-            if (offlineSummary) {
-              offlineSummary.items[ore.itemId] = (offlineSummary.items[ore.itemId] || 0) + qty;
-              offlineSummary.xp += gainedXp;
-            }
             this.completeAction({ skill: 'mining', targetId: ore.id, qty, rare, perfect: mult > 1, xp: gainedXp }, silent);
           }
         }
@@ -1794,19 +1845,15 @@ export class GameState {
         if (act.elapsed >= act.duration) {
           act.elapsed -= act.duration;
           const qty = Math.random() < this.getDoubleChance('fishing', fish.id) ? 2 : 1;
-          this.addItem(fish.itemId, qty, silent);
+          this.grantItem(fish.itemId, qty, silent, offlineSummary);
           if (fish.id.includes('skeleton')) {
             this.state.prayerPoints += 3 * qty;
           }
-          const gainedXp = this.addXp('fishing', fish.xp, silent);
+          const gainedXp = this.addXp('fishing', fish.xp, silent, offlineSummary);
           this.addMasteryXp('fishing', fish.id, 14 + fish.level);
           this.maybeDiscoverMark('Fishing', silent);
           this.state.stats.totalActions += 1;
           dirty = true;
-          if (offlineSummary) {
-            offlineSummary.items[fish.itemId] = (offlineSummary.items[fish.itemId] || 0) + qty;
-            offlineSummary.xp += gainedXp;
-          }
           this.completeAction({ skill: 'fishing', targetId: fish.id, qty, perfect: qty > 1, xp: gainedXp }, silent);
         }
       } else if (act.type === 'firemaking') {
@@ -1822,10 +1869,10 @@ export class GameState {
           if (act.elapsed >= act.duration) {
             act.elapsed -= act.duration;
             this.consumeIngredients({ [log.itemId]: 1 }, 'firemaking');
-            if (Math.random() < 0.40) this.addItem('coal_ore', 1, silent);
+            if (Math.random() < 0.40) this.grantItem('coal_ore', 1, silent, offlineSummary);
             const bonBonus = this.state.bonfire ? this.state.bonfire.bonus : 0;
             const xp = Math.round(log.xp * (1 + bonBonus));
-            const gainedXp = this.addXp('firemaking', xp, silent);
+            const gainedXp = this.addXp('firemaking', xp, silent, offlineSummary);
             this.addMasteryXp('firemaking', log.id, 12 + log.level);
             this.maybeDiscoverMark('Firemaking', silent);
             this.state.stats.totalActions += 1;
@@ -1851,9 +1898,9 @@ export class GameState {
             const seafood = raw.length === 1 && FISH_LIST.some(fish => fish.itemId === raw[0]);
             const outId = burnt ? (seafood ? 'burnt_fish' : 'burnt_food') : rec.itemId;
             const qty = !burnt && Math.random() < this.getDoubleChance('cooking', rec.id) ? 2 : 1;
-            this.addItem(outId, qty, silent);
+            this.grantItem(outId, qty, silent, offlineSummary);
             const xp = burnt ? Math.round(rec.xp * 0.25) : rec.xp;
-            const gainedXp = this.addXp('cooking', xp, silent);
+            const gainedXp = this.addXp('cooking', xp, silent, offlineSummary);
             this.addMasteryXp('cooking', rec.id, 12 + rec.level);
             this.maybeDiscoverMark('Cooking', silent);
             this.state.stats.totalActions += 1;
@@ -1884,16 +1931,12 @@ export class GameState {
             this.consumeIngredients(rec.ingredients, act.type);
             const mult = Math.random() < this.getDoubleChance(act.type, rec.id) ? 2 : 1;
             const qty = (rec.qty || 1) * mult + this.perk(act.type, 'rune');
-            this.addItem(rec.itemId, qty, silent);
-            const gainedXp = this.addXp(act.type, rec.xp, silent);
+            this.grantItem(rec.itemId, qty, silent, offlineSummary);
+            const gainedXp = this.addXp(act.type, rec.xp, silent, offlineSummary);
             this.addMasteryXp(act.type, rec.id, 14 + rec.level);
             this.maybeDiscoverMark(SKILLS_META[act.type].name, silent);
             this.state.stats.totalActions += 1;
             dirty = true;
-            if (offlineSummary) {
-              offlineSummary.items[rec.itemId] = (offlineSummary.items[rec.itemId] || 0) + qty;
-              offlineSummary.xp += gainedXp;
-            }
             this.completeAction({ skill: act.type, targetId: rec.id, qty, perfect: mult > 1, xp: gainedXp }, silent);
           }
         }
@@ -1908,9 +1951,10 @@ export class GameState {
           if (Math.random() < successRate) {
             const gp = this.perk('thieving', 'loot') + npc.gpMin + Math.floor(Math.random() * (npc.gpMax - npc.gpMin + 1));
             this.state.gp += gp;
-            const rare = npc.uniqueDrop && Math.random() < 0.08 && this.addItem(npc.uniqueDrop, 1, silent)
+            if (offlineSummary) offlineSummary.gp += gp;
+            const rare = npc.uniqueDrop && Math.random() < 0.08 && this.grantItem(npc.uniqueDrop, 1, silent, offlineSummary)
               ? npc.uniqueDrop : null;
-            const gainedXp = this.addXp('thieving', npc.xp, silent);
+            const gainedXp = this.addXp('thieving', npc.xp, silent, offlineSummary);
             this.addMasteryXp('thieving', npc.id, 14 + npc.level);
             this.maybeDiscoverMark('Thieving', silent);
             this.completeAction({ skill: 'thieving', targetId: npc.id, qty: gp, rare, xp: gainedXp }, silent);
@@ -1928,7 +1972,7 @@ export class GameState {
         act.elapsed += dt;
         if (act.elapsed >= act.duration) {
           act.elapsed -= act.duration;
-          const gainedXp = this.addXp('astrology', c.xp, silent);
+          const gainedXp = this.addXp('astrology', c.xp, silent, offlineSummary);
           this.addMasteryXp('astrology', c.id, 12 + c.level);
           const dust = Math.random() < 0.35 ? 2 + this.perk('astrology', 'dust') : 0;
           const goldenDust = Math.random() < 0.12 ? 1 : 0;
@@ -1946,7 +1990,8 @@ export class GameState {
           if (obs) {
             const raceGp = obs.gp + this.perk('agility', 'race');
             this.state.gp += raceGp;
-            const gainedXp = this.addXp('agility', obs.xp, silent);
+            if (offlineSummary) offlineSummary.gp += raceGp;
+            const gainedXp = this.addXp('agility', obs.xp, silent, offlineSummary);
             this.addMasteryXp('agility', obs.id, 12 + obs.level);
             this.completeAction({ skill: 'agility', targetId: obs.id, qty: raceGp, xp: gainedXp }, silent);
           }
@@ -2025,7 +2070,7 @@ export class GameState {
       if (this.state.activePrayers.length > 0) {
         if (this.state.prayerPoints > 0) {
           this.state.prayerPoints = Math.max(0, this.state.prayerPoints - this.state.activePrayers.length);
-          this.addXp('prayer', Math.max(1, Math.round(dmg * 0.25)), silent);
+          this.addXp('prayer', Math.max(1, Math.round(dmg * 0.25)), silent, offlineSummary);
         } else {
           this.state.activePrayers = [];
         }
@@ -2034,12 +2079,11 @@ export class GameState {
       c.enemyHp = Math.max(0, c.enemyHp - dmg);
       if (dmg > 0) {
         const mainSkill = pStats.combatType === 'ranged' ? 'ranged' : (pStats.combatType === 'magic' ? 'magic' : this.state.combatStyle);
-        this.addXp(mainSkill, Math.round(dmg * 4), silent);
-        this.addXp('hitpoints', Math.round(dmg * 1.33), silent);
-        if (offlineSummary) offlineSummary.xp += Math.round(dmg * 5.33);
+        this.addXp(mainSkill, Math.round(dmg * 4), silent, offlineSummary);
+        this.addXp('hitpoints', Math.round(dmg * 1.33), silent, offlineSummary);
       }
 
-      if (!silent) this.emit('combat_hit', { attacker: 'player', damage: dmg, combatType: pStats.combatType, lethal: c.enemyHp === 0 });
+      if (!silent) this.emit('combat_hit', { attacker: 'player', damage: dmg, critical: dmg === effMaxHit, combatType: pStats.combatType, lethal: c.enemyHp === 0 });
       dirty = true;
 
       if (c.enemyHp <= 0) {
@@ -2090,7 +2134,7 @@ export class GameState {
     this.state.gp += gpEarned;
 
     if (monster.boneId && ITEMS[monster.boneId]) {
-      this.addItem(monster.boneId, 1, silent);
+      this.grantItem(monster.boneId, 1, silent, offlineSummary);
     }
 
     // Slayer Task check
@@ -2098,7 +2142,7 @@ export class GameState {
       this.state.slayerTask.remaining -= 1;
       const sc = Math.max(2, Math.round(monster.level * 0.8));
       this.state.slayerCoins += sc;
-      this.addXp('slayer', Math.max(10, monster.maxHp * 0.4), silent);
+      this.addXp('slayer', Math.max(10, monster.maxHp * 0.4), silent, offlineSummary);
       if (this.state.slayerTask.remaining <= 0) {
         const bonusSc = 15 + monster.level;
         this.state.slayerCoins += bonusSc;
@@ -2131,7 +2175,7 @@ export class GameState {
         // Dungeon cleared!
         this.state.dungeonCounts[dg.id] = (this.state.dungeonCounts[dg.id] || 0) + 1;
         this.state.stats.totalDungeons += 1;
-        if (dg.rewardItemId) this.addItem(dg.rewardItemId, 1, silent);
+        if (dg.rewardItemId) this.grantItem(dg.rewardItemId, 1, silent, offlineSummary);
         if (!silent) this.emit('toast', { text: `${dg.name} Cleared! Received ${ITEMS[dg.rewardItemId]?.name || 'Loot'}!`, kind: 'levelup' });
         // Restart dungeon loop automatically
         c.waveIdx = 0;
@@ -2152,71 +2196,82 @@ export class GameState {
     if (!silent) this.emit('enemy_defeated', { monster, gpEarned });
   }
 
-  save() {
-    if (!this.saveKey) return false;
-    this.state.lastSavedAt = Date.now();
-    try {
-      localStorage.setItem(this.saveKey, JSON.stringify(this.state));
-      return true;
-    } catch {
-      return false;
-    }
+  save(forceBackup = false) {
+    if (!this.store || this.loadingSave || (this.store.damaged && !forceBackup)) return false;
+    return this.store.write(this.state, forceBackup);
+  }
+
+  listBackups() {
+    return this.store?.backups() || [];
   }
 
   loadForAccount(account, saveKey) {
+    this.store?.close();
     this.saveKey = saveKey;
     this.accountRole = account?.role === 'admin' ? 'admin' : 'player';
-
-    let offlineSummary = null;
+    const store = this.store = new SaveStore(saveKey, (kind, message) =>
+      this.emit('save_status', {kind, message}));
+    const fresh = createInitialState();
+    fresh.accountCreated = true;
+    fresh.playerName = account.username;
+    fresh.difficulty = DIFFICULTY_MODES[account.difficulty] ? account.difficulty : 'medium';
+    this.state = fresh;
+    let summary = null;
     try {
-      const raw = localStorage.getItem(saveKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        offlineSummary = this.applyLoadedData(parsed);
-      } else {
-        const fresh = createInitialState();
-        fresh.accountCreated = true;
-        fresh.playerName = account.username;
-        fresh.difficulty = DIFFICULTY_MODES[account.difficulty] ? account.difficulty : 'medium';
-        fresh.isAdmin = false;
-        this.state = fresh;
+      store.raw = localStorage.getItem(saveKey);
+      const backups = this.listBackups();
+      if (store.raw !== null) {
+        try { store.previousTime = Math.min(Date.now(), parseSave(store.raw).lastSavedAt || 0); }
+        catch { store.damaged = true; }
+      }
+      if (store.raw === null && !backups.length) {
         this.save();
+      } else {
+        let restored = false;
+        for (const raw of [store.raw, ...backups.map(b => b.raw)]) {
+          if (raw === null) continue;
+          try {
+            this.loadingSave = true;
+            summary = this.applyLoadedData(parseSave(raw));
+            restored = true;
+            break;
+          } catch {
+            this.state = fresh;
+            store.damaged = true;
+          } finally {
+            this.loadingSave = false;
+          }
+        }
+        if (!restored) {
+          store.report('corrupt','Cannot read this save. The original is untouched. Import a valid save to resume saving.');
+        } else if (store.damaged || store.raw === null) {
+          if (this.save(true)) store.report('recovered','Recovered the latest readable backup.');
+        } else if (summary || this.state.lastSavedAt !== JSON.parse(store.raw).lastSavedAt) this.save();
+        else store.report('saved','Loaded on this device');
       }
     } catch {
-      const fresh = createInitialState();
-      fresh.accountCreated = true;
-      fresh.playerName = account.username;
-      fresh.difficulty = DIFFICULTY_MODES[account.difficulty] ? account.difficulty : 'medium';
-      this.state = fresh;
-      this.save();
-    }
-
-    if (!this.isAdminAuthorized()) {
-      this.state.isAdmin = false;
+      store.report('error','Browser storage is unavailable. Progress cannot be saved. Reload after restoring access.');
     }
     this.emit('equipment_changed');
     this.emit('state_changed');
-    return offlineSummary;
+    return summary;
   }
 
   unloadForLogout() {
     this.save();
+    this.store?.close();
+    this.store = null;
     this.saveKey = null;
     this.accountRole = 'player';
     this.state = createInitialState();
+    this.emit('save_status', {kind:'logout'});
     this.emit('equipment_changed');
     this.emit('state_changed');
   }
 
   load() {
-    try {
-      const raw = this.saveKey ? localStorage.getItem(this.saveKey) : null;
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return this.applyLoadedData(parsed);
-    } catch {
-      return null;
-    }
+    if (!this.store || this.store.blocked || this.store.damaged || !this.store.raw) return null;
+    return this.applyLoadedData(parseSave(this.store.raw));
   }
 
   applyLoadedData(parsed) {
@@ -2232,6 +2287,7 @@ export class GameState {
       mastery: { ...(parsed.mastery || {}) },
       masteryPool: { ...(parsed.masteryPool || {}) },
       bank: { ...(parsed.bank || {}) },
+      quiverQty: parsed.equipment?.quiver ? parsed.quiverQty || 1 : 0,
       equipment: { ...fresh.equipment, ...(parsed.equipment || {}) },
       upgrades: { ...fresh.upgrades, ...(parsed.upgrades || {}) },
       agilityCourse: fresh.agilityCourse.map((_, i) => parsed.agilityCourse?.[i] ?? null),
@@ -2254,26 +2310,31 @@ export class GameState {
         this.state.bank[id] = (this.state.bank[id] || 0) + 1;
       }
     }
-    const elapsedSec = Math.min(8 * 3600, Math.max(0, (now - (parsed.lastSavedAt || now)) / 1000));
-    // A planted bed is still growing if the player logs out between jobs.
+    const elapsed = (now - (parsed.lastSavedAt || now)) / 1000;
+    if (elapsed < 1) return null;
     const training = Boolean(this.state.activeActivity);
-    if (elapsedSec >= 15 && (training || this.state.farmingPlots.some(p => p.cropId && !p.ready))) {
-      const summary = { elapsedSec: Math.floor(elapsedSec), gp: 0, xp: 0, kills: 0, items: {} };
-      const step = 0.5;
-      const steps = Math.floor(elapsedSec / step);
-      try {
-        for (let i = 0; i < steps; i++) {
-          this.offlineAt = parsed.lastSavedAt + (i + 1) * step * 1000;
-          this.tick(step, true, summary);
-        }
-      } finally {
-        this.offlineAt = null;
+    const summary = this.catchUp(elapsed, parsed.lastSavedAt);
+    this.state.lastSavedAt = now;
+    return training && elapsed >= 15 ? summary : null;
+  }
+
+  // Use the same bounded simulation for a suspended tab and a restored account.
+  catchUp(seconds, start) {
+    const duration = Math.min(8 * 3600, Math.max(0, seconds));
+    const summary = { elapsedSec: Math.floor(duration), gp: 0, xp: 0, kills: 0, items: {} };
+    const pending = this.state.township.pendingGp;
+    try {
+      for (let elapsed = 0; elapsed < duration;) {
+        const step = Math.min(.5, duration - elapsed);
+        elapsed += step;
+        this.offlineAt = start + elapsed * 1000;
+        this.tick(step, true, summary);
       }
-      this.state.lastSavedAt = now;
-      this.save();
-      return training ? summary : null;
+    } finally {
+      this.offlineAt = null;
     }
-    return null;
+    summary.taxes = this.state.township.pendingGp - pending;
+    return summary;
   }
 
   exportSave() {
@@ -2281,27 +2342,35 @@ export class GameState {
     return JSON.stringify(this.state);
   }
 
-  importSave(jsonStr) {
-    const parsed = JSON.parse(jsonStr);
-    if (!parsed || typeof parsed !== 'object' || !parsed.skills) throw new Error('Invalid save');
-    this.applyLoadedData(parsed);
-    this.save();
+  replaceSave(parsed) {
+    const old = this.state;
+    if (old.tradeEscrow) throw new Error('Resolve the pending trade before replacing this save.');
+    parsed.tradeEscrow = null;
+    parsed.tradeReceipts = old.tradeReceipts || [];
+    try {
+      this.loadingSave = true;
+      this.applyLoadedData(parsed);
+      this.loadingSave = false;
+      if (this.store && !this.save(true)) throw new Error('Could not persist replacement');
+    } catch (error) {
+      this.state = old;
+      throw error;
+    } finally {
+      this.loadingSave = false;
+    }
     this.emit('equipment_changed');
     this.emit('state_changed');
+    return true;
+  }
+
+  importSave(jsonStr) {
+    return this.replaceSave(parseSave(jsonStr));
   }
 
   resetSave(newDifficulty = null) {
-    const keepName = this.state.playerName || 'Adventurer';
-    const diff = DIFFICULTY_MODES[newDifficulty] ? newDifficulty : (this.state.difficulty || 'medium');
-    if (this.saveKey) {
-      try { localStorage.removeItem(this.saveKey); } catch {}
-    }
-    this.state = createInitialState();
-    this.state.accountCreated = true;
-    this.state.playerName = keepName;
-    this.state.difficulty = diff;
-    this.save();
-    this.emit('equipment_changed');
-    this.emit('state_changed');
+    const fresh = createInitialState();
+    fresh.playerName = this.state.playerName || 'Adventurer';
+    fresh.difficulty = DIFFICULTY_MODES[newDifficulty] ? newDifficulty : this.state.difficulty || 'medium';
+    try { return this.replaceSave(fresh); } catch { return false; }
   }
 }

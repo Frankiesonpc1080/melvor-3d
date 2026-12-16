@@ -19,7 +19,7 @@ const positions = [
   'Front right',
 ];
 
-function record(game) {
+export function record(game) {
   const h = (game.state.holidays ??= {});
   if (!h.house || typeof h.house !== 'object' || Array.isArray(h.house)) h.house = {};
   const { house } = h;
@@ -51,7 +51,7 @@ export function holidayPrize(ui, type) {
   return table[id].name;
 }
 
-function cabinScene(canvas, onPick) {
+export function cabinScene(canvas, onPick, estate = false) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-5, 5, 5, -5, 0.1, 80);
@@ -160,7 +160,7 @@ function cabinScene(canvas, onPick) {
     }
     const ratio = w / h;
     zoom += ((preview ? 1 : 0) - zoom) * 0.19;
-    const r = T.MathUtils.lerp(Math.max(4.71, 5.52 / ratio), Math.max(2.01, 2.11 / ratio), zoom);
+    const r = T.MathUtils.lerp(Math.max(estate ? 5.32 : 4.71, (estate ? 6.18 : 5.52) / ratio), Math.max(2.01, 2.11 / ratio), zoom);
     camera.left = -r * ratio;
     camera.right = r * ratio;
     camera.top = r;
@@ -170,12 +170,14 @@ function cabinScene(canvas, onPick) {
     camera.updateProjectionMatrix();
     const t = reduced.matches ? 0 : time / 1000;
     flicker(t);
+    if (estate) estate.animate?.(t);
     if (friend) friend.animate(t, false, reduced.matches ? 0 : Math.max(0, (joy - time) / 1400));
     renderer.render(scene, camera);
   }
   frame = requestAnimationFrame(animate);
   return {
     draw,
+    room, ring, scene,
     greet() {
       joy = performance.now() + 1400;
     },
@@ -218,6 +220,7 @@ export function openCabin(ui, tab) {
     <div class="cabin-tabs">
       <button data-do="house">Decorate</button>
       <button data-do="pets">Companions</button>
+      ${ui.openEstate ? '<button data-do="estate">Estate</button>' : ''}
     </div>
     <div class="cabin-layout">
       <section class="cabin-view"><canvas aria-label="Cottage interior"></canvas><div class="floor-tools"></div></section>
@@ -303,6 +306,10 @@ export function openCabin(ui, tab) {
       case 'pets':
         tab = b.dataset.do;
         render();
+        break;
+      case 'estate':
+        dialog.close();
+        ui.openEstate();
         break;
       case 'place':
         previewItem = false;

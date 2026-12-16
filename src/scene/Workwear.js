@@ -60,7 +60,7 @@ export function headdress(p, type, tier) {
         p('box', s < 0 ? coat : trim, s * 0.087, 0.272, -0.361, 0.106, 0.439, 0.063, 0.24, 0, s * 0.3);
   } else if (['stars', 'horns', 'herbs', 'straw', 'bucket'].includes(style)) {
     const c = style === 'straw' ? trim : coat;
-    const wide = style === 'straw' ? .973 : style === 'bucket' ? 0.974 : 1.07;
+    const wide = style === 'straw' ? 0.973 : style === 'bucket' ? 0.974 : 1.07;
     band(c, 0.435, wide, 0.064, wide * 0.93);
     if (style === 'bucket' || style === 'straw') {
       band(c, 0.546, 0.781, 0.214);
@@ -163,7 +163,49 @@ export function smock(p, type, tier) {
     for (const s of sides) p('box', trim, s * 0.144, 0.49, 0.329, 0.048, 0.488, 0.049, 0, 0, -s * 0.55);
     p('gem', brass, 0, 0.383, 0.36, 0.166, 0.184, 0.052);
   }
-  if (robe) {
+  if (tier >= 5) {
+    // Pleats flare behind the legs. The max-level mantle adds a crystal clasp and rays.
+    const edge = tier === 6 ? 0x98f7fa : brass;
+    for (let j = -4; j <= 4; j++) {
+      const hem = 1.04 + (tier === 6 ? 0.12 : 0) - Math.abs(j) * 0.039;
+      const x = j * 0.09;
+      p(
+        'box',
+        Math.abs(j) === 4 ? edge : coat,
+        x,
+        0.73 - hem / 2,
+        -0.386,
+        0.105,
+        hem,
+        0.068,
+        0.23,
+        0,
+        j * 0.034,
+      );
+      p('gem', trim, x * 1.16, 0.76 - hem, -0.525, 0.115, 0.135, 0.065);
+    }
+    for (const s of sides) {
+      p('puff', edge, s * 0.286, 0.693, 0.265, 0.13, 0.13, 0.081);
+      p('box', trim, s * 0.127, 0.321, -0.46, 0.04, 0.371, 0.042, 0.23, 0, s * 0.73);
+      if (tier === 6) {
+        for (let i = 0; i < 3; i++)
+          p(
+            'gem',
+            i === 1 ? edge : brass,
+            s * (0.119 + 0.071 * i),
+            0.438 - i * 0.059,
+            -0.472,
+            0.076,
+            0.204,
+            0.041,
+            0,
+            0,
+            s * (0.51 + i * 0.24),
+          );
+      }
+    }
+    p('gem', edge, 0, 0.32, -0.473, 0.185, 0.28, 0.056);
+  } else if (robe) {
     for (let j = -3; j <= 3; j++)
       p(
         'box',

@@ -358,6 +358,12 @@ export class Playground {
     this.kids = rides.map((id, i) => {
       const h = child(gardenRoot, i);
       h.root.position.copy(point(bases[i]));
+      h.lesson=detail(h.leftArmPivot,p=>{
+        p('box',0x23584e,0,-.35,.06,.33,.38,.07);
+        p('box',0xffefc4,0,-.35,.1,.3,.34,.03);
+        for(let j=0;j<3;j++)p('box',0x754932,0,-.28-.07*j,.122,.23,.018,.012);
+      });
+      h.lesson.visible=false;
       h.distance = 0;
       h.mode = 'play';
       h.slide = 0.198;
@@ -471,8 +477,9 @@ export class Playground {
             ? 'butterflies'
             : null
         : null;
+    const lesson=env.hour>=9 && env.hour<10 && gear==='fair' && !occupied('seesaw');
     const modes = rides.map((id, i) =>
-      i > 1 && race
+      lesson ? 'lesson' : i > 1 && race
         ? race
         : storm
           ? 'shelter'
@@ -488,7 +495,8 @@ export class Playground {
       dress(h, gear);
       for (const joint of h.joints) joint.rotation.set(0, 0, 0);
       const mode = modes[i];
-      const coming = mode === 'shelter';
+      h.lesson.visible=false;
+      const coming = mode === 'shelter' || mode==='lesson';
       const chasing = mode === 'tag' || mode === 'butterflies';
       const goal = chasing
         ? grassGate
@@ -577,6 +585,12 @@ export class Playground {
         h.rightArmPivot.rotation.z = coming ? 0.131 : 1.538 + 0.637 * sin(k * 2);
         h.rightElbow.rotation.x = coming ? -1.192 : -0.22;
         h.leftElbow.rotation.x = coming ? -1.531 : -0.47;
+        if(mode==='lesson'){
+          h.lesson.visible=true;
+          h.headGroup.rotation.x=.35;
+          h.leftArmPivot.rotation.x=-1.15;
+          h.rightArmPivot.rotation.z=.28+1.84*Math.max(0,sin(t+i*1.6))**4;
+        }
       }
     });
     this.beads.visible = !!this.beads.count;

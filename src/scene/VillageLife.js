@@ -167,6 +167,11 @@ function pup(parent, owner, coat) {
 
 const groups = [
   {
+    hours: [17.1,18.2],
+    fire: [-3.8,5],
+    guests: [['herblore',-2.42,5.38],['smithing',-2.64,4.41]],
+  },
+  {
     hours: [10.6, 11.9],
     fire: [-7.2, 5.2],
     guests: [
@@ -240,4 +245,122 @@ export function villageLife(world) {
     for (const attend of guests) attend(t, e);
     for (const follow of dogs) follow(t, dt, e);
   };
+}
+
+const celebrations = ['Blossom tea','Sun fair','Harvest supper','Lantern feast'];
+const bannerColors = [0xdf7493,0xf9b834,0xd36a26,0x207f69];
+
+// Pull a produce cart along the town worker's actual commute.
+function delivery(world) {
+  const worker=world.residents.get('township');
+  if (!worker) return ()=>{};
+  const cart=detail(worker.root,p=>{
+    p('box',oak,0,.31,-1.04,.83,.17,.94);
+    for(const side of sides){
+      p('box',clay,.39*side,.47,-1.04,.07,.24,.94);
+      p('box',oak,.29*side,.44,-.32,.065,.07,.79,-.15);
+      p('box',oak,0,.47,-1.04+.44*side,.8,.24,.07);
+    }
+    for(let i=0;i<9;i++) p('stone',i%2?0x88a744:0xb63d2c,(i%3-1)*.23,.53,-1.04+(Math.floor(i/3)-1)*.25,.23,.24,.22);
+  });
+  const wheels=sides.map(side=>{
+    const wheel=detail(cart,p=>{
+      p('drum',coal,0,0,0,.49,.09,.49,0,0,PI/2);
+      for(let i=0;i<4;i++)p('box',brass,.05*side,0,0,.03,.04,.425,i*PI/4);
+    });
+    wheel.position.set(.46*side,.21,-1.04);
+    return wheel;
+  });
+  return dt=>{
+    cart.visible=worker.daily.place==='commute' && worker.daily.walk>.01;
+    if(cart.visible)for(const wheel of wheels)wheel.rotation.x-=dt*5;
+  };
+}
+
+export function villageEvents(sc,game,ui){
+  const world=sc.world;
+  const deliver=delivery(world);
+  const shop=world.interactables.find(o=>o.userData.interact?.skill==='shop');
+  const awning=shop?.children[1];
+  const partners=['herblore','smithing'].map((key,i)=>({key,dest:new T.Vector3(i-.5,.05,11)}));
+  const workPoint=new T.Vector3();
+  const tasks=['smithing','farming'].map(key=>({key,rig:world.residents.get(key),beat:-1}));
+  const show=[
+    ['crafting',0,-3.57,0],
+    ['fletching',-.94,-2.61,2.44],
+    ['bank',.94,-2.61,-2.44]
+  ].map(([key,x,z,yaw])=>({key,pos:new T.Vector3(x,.05,z),yaw}));
+  const prize=document.createElement('button');
+  prize.className='btn btn-primary';
+  prize.hidden=true;
+  prize.style.cssText='position:fixed;bottom:15%;left:50%;transform:translateX(-50%);z-index:23;display:none';
+  document.body.append(prize);
+  function available(){
+    if (sc.login || !sc.environment || sc.environment.storm>.1) return false;
+    const {x,z}=sc.hero.root.position;
+    return Math.hypot(x,z+3.57)<4 && game.state.holidays.lastFair!==stamp() && sc.environment.hour>=15 && sc.environment.hour<17;
+  }
+  const stamp=()=>Math.floor(Date.now()/86400000);
+  prize.onclick=()=>{
+    if(!available())return;
+    game.state.holidays.lastFair=stamp();
+    game.state.gp+=25;
+    game.save();
+    game.emit('state_changed');
+    ui.showToast('Village festival · 25 GP for joining in!','levelup');
+  };
+  return {update(dt){
+    const env=sc.environment || {}, hour=env.hour;
+    const season=game.state.township.seasonIdx;
+    const t=sc.elapsedTime;
+    deliver(dt);
+    for(const job of tasks){
+      const {key,rig}=job;
+      if(!(rig?.jobWeight>.6) || rig.daily.place!=='work' || !sc.effects)continue;
+      const forging=key==='smithing';
+      const beat=Math.floor((rig.jobTime*4+(forging?PI:0))/(2*PI));
+      if(job.beat===beat)continue;
+      job.beat=beat;
+      rig.workProp.localToWorld(workPoint.set(0,0,.34));
+      if(!forging)workPoint.y=.14;
+      sc.effects.spawnBurst(workPoint,forging?0xffac39:0x96cf4b,forging?7:4,forging?1.8:.85);
+    }
+    if(hour>=16.3 && hour<17.1 && !(env.storm>.1 || env.rain>.14)){
+      const phase=T.MathUtils.smoothstep(hour,16.74,17.08);
+      for(const [i,{key,dest}] of partners.entries()){
+        dest.z=11-4.4*phase;
+        world.storm.detours.request(key,dest,i?-1.57:1.57,'stroll');
+      }
+    }
+    if(awning?.material?.color){
+      const trading=hour>=8 && hour<18 && !(env.storm>.1);
+      awning.scale.z=T.MathUtils.damp(awning.scale.z,trading?1:.22,3,dt);
+      awning.material.color.setHex(trading?bannerColors[season]:0x5d3830);
+    }
+    if(!sc.login && hour>=15 && hour<17 && !(env.storm>.1)){
+      for(const [i,{key,pos,yaw}] of show.entries()){
+        const rig=world.residents.get(key);
+        if(!rig || !world.storm.detours.request(key,pos,yaw,'concert')) continue;
+        if(!i && sc.effects && Math.floor(t)!==rig.lastConfetti){
+          rig.lastConfetti=Math.floor(t);
+          workPoint.copy(pos).y=1.9;
+          sc.effects.spawnBurst(workPoint,bannerColors[season],9,2.8);
+        }
+        rig.right.rotation.x=-1.4+.43*sin(6*t+i);
+        rig.left.rotation.x=-1.4-.43*sin(6*t+i);
+        rig.right.rotation.z=i?.53+.36*sin(6*t):1.72+.64*sin(4*t);
+        rig.left.rotation.z=-rig.right.rotation.z;
+        rig.head.rotation.z=.15*sin(t*4+i);
+      }
+    }
+    const visible=available();
+    if(visible===prize.hidden){
+      prize.hidden=!visible;
+      prize.style.display=visible?'block':'none';
+    }
+    if(visible){
+      const text=celebrations[season]+' · Join for 25 GP';
+      if(prize.textContent!==text)prize.textContent=text;
+    }
+  }};
 }

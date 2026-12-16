@@ -1,3 +1,5 @@
+import { cloudPair, prepareCloudTrade, cancelCloudTrade, pollCloudTrade } from './CloudTrade.js';
+import { reserve, commit, settle, hasReceipt } from './TradeLedger.js';
 import { Turntable, inspect, itemButton, celebrateFinds } from './Turntable.js';
 import { openCabin, holidayPrize, updateCompanion } from './Cabin.js';
 import { milestones, professions, workTier } from '../data/workLevels.js';
@@ -57,6 +59,7 @@ export class UIManager {
     this.adminSubTab = 'stats';
     this.adminGearSlot = 'all';
     this.adminSpawnQty = 100;
+    if (mp) setInterval(() => this.retryTrade(), 1800);
     this.tradeSession = null;
     this.incomingTrade = null;
     this.activeModalKind = null;
@@ -234,8 +237,7 @@ export class UIManager {
     });
 
     document.getElementById('btn-save-now').addEventListener('click', () => {
-      this.game.save();
-      this.showToast('Game saved!', 'info');
+      if (this.game.save()) this.showToast('Game saved!', 'info');
     });
 
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
@@ -243,6 +245,7 @@ export class UIManager {
       toggleMenu(false);
       this.navFilter.value = '';
       this.filterNav();
+      this.flushCloud?.();
       if (this.hooks.onLogout) this.hooks.onLogout();
     });
     document.getElementById('btn-reset-account').addEventListener('click', () => this.openResetConfirmModal());
@@ -351,6 +354,8 @@ export class UIManager {
       if (!btn) return;
       const d = btn.dataset;
       switch (d.action) {
+        case 'journal-plus': this.openJournalPlus(); break;
+        case 'green': this.sceneCtrl.green.open(); break;
         case 'cabin': this.openCabin(d.id); break;
         case 'inspect': inspect(this, d.id); break;
         case 'goto': this.panelSearch = ''; this.setView(d.id); break;
@@ -892,6 +897,10 @@ export class UIManager {
         ${stats.map(([name, value]) => `<div><strong>${value}</strong>${name}</div>`).join('')}
       </div>
       <div class="cabin-handles">
+        <button data-action="green">Village Green · Games</button>
+        <button data-action="journal-plus">Journal · Training &amp; quests</button>
+      </div>
+      <div class="cabin-handles">
         <button data-action="cabin" data-id="house">${tradeIcon('township')} My cottage</button>
         <button data-action="cabin" data-id="pets">${tradeIcon('summoning')} Companions</button>
       </div>
@@ -1035,11 +1044,22 @@ export class UIManager {
   updateMultiplayerLists() {
     if (this.currentView !== 'multiplayer' || !this.mp) return;
     const peersEl = document.getElementById('mp-peers-list');
-    if (peersEl) peersEl.innerHTML = this.buildMpPeersHtml();
+    if (peersEl) {
+      const html = this.buildMpPeersHtml();
+      if (peersEl._lastMarkup !== html) {
+        peersEl.innerHTML = html;
+        peersEl._lastMarkup = html;
+      }
+    }
     const chatEl = document.getElementById('mp-chat-log');
     if (chatEl) {
-      chatEl.innerHTML = this.buildMpChatHtml();
-      chatEl.scrollTop = chatEl.scrollHeight;
+      const html = this.buildMpChatHtml();
+      if (chatEl._lastMarkup !== html) {
+        const pinned = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 24;
+        chatEl.innerHTML = html;
+        chatEl._lastMarkup = html;
+        if (pinned) chatEl.scrollTop = chatEl.scrollHeight;
+      }
     }
   }
 
@@ -1945,12 +1965,16 @@ export class UIManager {
       { id: 'food', label: 'Food' },
       { id: 'equipment', label: 'Gear' },
       { id: 'misc', label: 'Loot/Misc' },
+      { id: 'collection', label: 'Collection' },
     ];
 
-    const filtered = entries.filter(([id]) => {
+    const pending = Object.entries(this.game.state.overflow);
+    const log = Object.entries(this.game.state.collectionLog);
+    const collection = this.bankFilter === 'collection';
+    const filtered = (collection ? log : entries).filter(([id]) => {
       const it = ITEMS[id];
       if (!it || !this.matchesSearch(it.name)) return false;
-      if (this.bankFilter === 'all') return true;
+      if (collection || this.bankFilter === 'all') return true;
       if (this.bankFilter === 'ore') return it.category === 'ore' || it.category === 'bar';
       if (this.bankFilter === 'food') return it.category === 'food' || it.category === 'raw_fish';
       if (this.bankFilter === 'misc') return !['logs', 'ore', 'bar', 'food', 'raw_fish', 'equipment'].includes(it.category);
@@ -1959,15 +1983,22 @@ export class UIManager {
 
     this.panelBodyEl.innerHTML = `
       <button class="btn btn-primary gallery-open" data-action="gallery">Browse 3D items &amp; creatures</button>
+      ${pending.length ? `<details class="action-card"><summary>Overflow · ${pending.length} stacks</summary>
+        <p>These rewards move into your bank automatically when space opens.</p>
+        ${pending.map(([id,qty])=>`<div class="card-meta">${this.esc(ITEMS[id]?.name || id)} × ${Number(qty).toLocaleString()}</div>`).join('')}</details>` : ''}
       ${this.searchBoxHtml('Search bank items...')}
       <div class="subtabs">
         ${filters.map((f) => `<button class="subtab ${this.bankFilter === f.id ? 'active' : ''}" data-action="bank-filter" data-tab="${f.id}">${f.label}</button>`).join('')}
       </div>
+      ${collection ? `<div class="card-meta">Reward collection · ${log.length} unique items recorded since tracking began. Includes sold and spent items.</div>` : ''}
       ${filtered.length === 0
         ? '<div class="action-card"><div class="card-meta">No items match this filter.</div></div>'
         : `<div class="bank-grid">
             ${filtered.map(([id, qty]) => {
               const it = ITEMS[id];
+              if (collection) return `<div class="bank-item"><div class="bank-item-head">
+                ${itemButton(it)}<div class="card-title-col"><div class="card-name">${it.name}</div>
+                <div class="bank-qty">×${Number(qty).toLocaleString()} collected</div></div></div></div>`;
               return `
                 <div class="bank-item">
                   <div class="bank-item-head">
@@ -2107,7 +2138,7 @@ export class UIManager {
               <div class="card-top">
                 ${itemButton(it)}
                 <div class="card-title-col">
-                  <div class="card-name" style="font-size:11px">${it ? it.name : 'Empty'}</div>
+                  <div class="card-name" style="font-size:11px">${it ? it.name : 'Empty'}${it && s.key === 'quiver' ? ' ×' + (this.game.state.quiverQty || 1) : ''}</div>
                 </div>
               </div>
               ${it ? `<button class="btn btn-sm" data-action="unequip" data-slot="${s.key}">Unequip</button>` : ''}
@@ -2247,6 +2278,7 @@ export class UIManager {
       <div class="stat-summary">
         <div class="stat-row"><span>XP Gained</span><strong>+${summary.xp.toLocaleString()}</strong></div>
         <div class="stat-row"><span>GP Earned</span><strong>+${summary.gp.toLocaleString()}</strong></div>
+        <div class="stat-row"><span>Township taxes ready</span><strong>+${(summary.taxes || 0).toLocaleString()}</strong></div>
         <div class="stat-row"><span>Kills</span><strong>${summary.kills}</strong></div>
       </div>
       ${itemsList ? `<ul style="margin:0;padding-left:18px;font-size:13px;max-height:150px;overflow:auto">${itemsList}</ul>` : ''}
@@ -2281,6 +2313,7 @@ export class UIManager {
 
   showAuthScreen(defaultTab = 'login') {
     this.welcomeDiff = 'medium';
+    document.getElementById('cloud-email').value='';
     this.loginPassEl.value = '';
     this.regPassEl.value = '';
     this.regPass2El.value = '';
@@ -2302,7 +2335,8 @@ export class UIManager {
   async submitLogin() {
     if (!this.auth) return;
     try {
-      const account = await this.auth.login({
+      const email = document.getElementById('cloud-email').value.trim();
+      const account = email ? await this.cloudLogin(this.loginUserEl.value,email,this.loginPassEl.value) : await this.auth.login({
         username: this.loginUserEl.value,
         password: this.loginPassEl.value,
       });
@@ -2355,7 +2389,7 @@ export class UIManager {
     });
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
     document.getElementById('btn-confirm-reset').addEventListener('click', () => {
-      this.game.resetSave(chosenDiff);
+      if (!this.game.resetSave(chosenDiff)) return this.showToast('Resolve pending trades and save issues before resetting.', 'warn');
       this.closeModal();
       this.showToast(`Account reset! (${DIFFICULTY_MODES[chosenDiff].short})`, 'info');
     });
@@ -2398,6 +2432,8 @@ export class UIManager {
       </div>
       <details class="save-tools">
         <summary>Back up or restore a save</summary>
+        <p id="save-message" class="card-meta">${this.esc(this.game.saveMessage || '')}</p>
+        <div id="save-backups" class="modal-actions"></div>
         <p class="card-meta">Copy this save somewhere safe. To restore an earlier save, paste it here and choose Import.</p>
         <textarea id="save-json-area" aria-label="Save data" class="modal-textarea" spellcheck="false">${this.esc(saveJson)}</textarea>
         <div class="modal-actions">
@@ -2413,6 +2449,8 @@ export class UIManager {
     `;
     this.modalOverlayEl.classList.remove('hidden');
     this.refreshSoundButtons();
+    this.cloudSettings?.(this.modalCardEl.querySelector('.save-tools').parentElement);
+    this.displaySettings?.(this.modalCardEl);
     document.getElementById('read-lines').onchange = e => {
       this.sound.readAloud=e.target.checked;
       this.sound.save();
@@ -2435,6 +2473,16 @@ export class UIManager {
       this.openSettingsModal();
     });
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
+    for (const backup of this.game.listBackups()) {
+      const button = document.createElement('button');
+      button.className = 'btn btn-primary';
+      button.textContent = 'Preview ' + new Date(backup.lastSavedAt).toLocaleString();
+      button.onclick = () => {
+        document.getElementById('save-json-area').value = backup.raw;
+        this.showToast('Backup selected. Choose Import to restore it.', 'info');
+      };
+      document.getElementById('save-backups').append(button);
+    }
     document.getElementById('btn-copy-save').onclick = async () => {
       const field = document.getElementById('save-json-area');
       field.select();
@@ -2451,7 +2499,7 @@ export class UIManager {
         this.closeModal();
         this.showToast('Save imported!', 'info');
       } catch {
-        this.showToast('Invalid save JSON.', 'warn');
+        this.showToast('Import failed. Check the save, storage and pending trades.', 'warn');
       }
     });
     document.getElementById('btn-reset-save').addEventListener('click', () => {
@@ -2514,6 +2562,7 @@ export class UIManager {
     const revokeAdminBtn = document.getElementById('pa-revoke-admin-btn');
     if (revokeAdminBtn) revokeAdminBtn.addEventListener('click', () => this.sendSetAdmin(peerId, false));
     document.getElementById('modal-close-btn').addEventListener('click', () => this.closeModal());
+    this.sceneCtrl.islandSocial?.decorate(peerId);
   }
 
   sendSetAdmin(peerId, grant) {
@@ -2558,15 +2607,59 @@ export class UIManager {
     if (rawOffer?.items && typeof rawOffer.items === 'object') {
       for (const [id, q] of Object.entries(rawOffer.items)) {
         const qty = Math.max(0, Math.floor(Number(q) || 0));
-        if (qty > 0 && ITEMS[id]) items[id] = qty;
+        if (qty > 0 && Object.hasOwn(ITEMS, id)) items[id] = qty;
       }
     }
     return { gp, items };
   }
 
+  tradePartner(id) {
+    const name = this.mp.peers.get(id)?.username;
+    return typeof name === 'string' ? name.toLowerCase() : null;
+  }
+
+  retryTrade() {
+    const s = this.tradeSession;
+    if (this.incomingTrade && this.incomingTrade.owner !== this.game.saveKey) this.incomingTrade = null;
+    if (s && s.owner !== this.game.saveKey) this.tradeSession = null;
+    else if (s && Date.now() >= s.expires) this.cancelActiveTrade();
+    const hold = this.game.state.tradeEscrow;
+    if (hold?.cloud) {
+      if (this.tradeSession?.myConfirmed) this.sendConfirmation();
+      return pollCloudTrade(this);
+    }
+    if (hold && this.game.saveKey) {
+      const matches = [...this.mp.peers.keys()].filter(id => this.tradePartner(id) === hold.partner);
+      const peer = matches.length === 1 ? matches[0] : null;
+      if (peer) this.mp.sendDirect(peer, { type: 'trade_reserved', tradeId: hold.tradeId,
+        mySig: this.offerSignature(hold.myOffer), theirSig: this.offerSignature(hold.theirOffer) });
+    } else if (this.tradeSession?.myConfirmed) this.sendConfirmation();
+  }
+
+  sendConfirmation() {
+    const s = this.tradeSession;
+    this.mp.sendDirect(s.peerId, {
+      type: 'trade_confirm', tradeId: s.tradeId,
+      mySig: this.offerSignature(s.myOffer), theirSig: this.offerSignature(s.theirOffer),
+    });
+  }
+
+  finishTrade(ok) {
+    this.tradeSession = null;
+    if (this.activeModalKind === 'trade') this.closeModal();
+    this.game.emit('state_changed');
+    if (ok) this.sound?.play('buy');
+    const text = ok ? 'Trade completed.' : 'Trade cancelled. Nothing exchanged.';
+    this.pushOsrsMessage({ channel: 'trade', text });
+    this.showToast(text, ok ? 'levelup' : 'warn');
+  }
+
   initiateTrade(peerId) {
     if (!this.mp) return;
-    if (this.tradeSession) {
+    const partner = this.tradePartner(peerId);
+    if (!this.game.saveKey || !partner || partner === this.auth?.currentAccount?.usernameLower) return this.showToast('Waiting for player details.', 'warn');
+    if (this.game.state.tradeEscrow) return this.showToast('Reconnect with '+this.game.state.tradeEscrow.partner+' to settle the previous trade.', 'warn');
+    if (this.tradeSession || this.incomingTrade) {
       this.showToast('Finish or cancel your current trade first.', 'warn');
       return;
     }
@@ -2575,9 +2668,12 @@ export class UIManager {
       this.showToast('Player is no longer online.', 'warn');
       return;
     }
-    const tradeId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const cloud = cloudPair(this,peer);
+    if ((this.cloudClient?.() || peer.cloudOwner) && !cloud)
+      return this.showToast('Both players must sync distinct cloud accounts, or both use local mode.', 'warn');
+    const tradeId = crypto.randomUUID();
     this.tradeSession = {
-      tradeId,
+      tradeId, cloud, partner, coordinator: true, owner: this.game.saveKey, expires: Date.now()+120000,
       peerId,
       peerName: peer.name || 'Friend',
       status: 'pending',
@@ -2589,7 +2685,7 @@ export class UIManager {
       addQty: 1,
       completed: false,
     };
-    this.mp.sendDirect(peerId, { type: 'trade_invite', tradeId });
+    this.mp.sendDirect(peerId, { type: cloud ? 'trade_cloud' : 'trade_request_v2', tradeId });
     this.pushOsrsMessage({ channel: 'trade', text: `Sending trade offer to ${peer.name || 'Friend'}...` });
 
     this.activeModalKind = 'trade-invite';
@@ -2630,10 +2726,10 @@ export class UIManager {
 
     document.getElementById('trade-accept-btn').addEventListener('click', () => {
       const accepted = this.incomingTrade;
-      if (!accepted || !this.mp) return;
+      if (!accepted || !this.mp || accepted.owner !== this.game.saveKey) return;
       this.incomingTrade = null;
       this.tradeSession = {
-        tradeId: accepted.tradeId,
+        tradeId: accepted.tradeId, cloud: accepted.cloud, partner: accepted.partner, owner: accepted.owner, expires: Date.now()+120000,
         peerId: accepted.peerId,
         peerName: accepted.peerName,
         status: 'active',
@@ -2651,6 +2747,7 @@ export class UIManager {
   }
 
   cancelActiveTrade(notifyPeer = true) {
+    if(this.tradeSession?.cloud) cancelCloudTrade(this);
     if (notifyPeer && this.tradeSession && this.mp) {
       this.mp.sendDirect(this.tradeSession.peerId, {
         type: 'trade_cancel',
@@ -2659,6 +2756,7 @@ export class UIManager {
     }
     this.tradeSession = null;
     this.closeModal();
+    if (this.game.state.tradeEscrow) this.showToast('Trade settling. Reconnect with your partner if interrupted.', 'info');
   }
 
   pushTradeOfferUpdate() {
@@ -2669,7 +2767,7 @@ export class UIManager {
     this.mp.sendDirect(s.peerId, {
       type: 'trade_offer',
       tradeId: s.tradeId,
-      offer: s.myOffer,
+      offer: s.myOffer, revision: s.revision = (s.revision || 0) + 1,
     });
     this.refreshTradeModalParts();
   }
@@ -2687,37 +2785,24 @@ export class UIManager {
         return;
       }
     }
+    if (s.owner !== this.game.saveKey || s.myConfirmed) return;
     s.myConfirmed = true;
-    this.mp.sendDirect(s.peerId, {
-      type: 'trade_confirm',
-      tradeId: s.tradeId,
-      mySig: this.offerSignature(s.myOffer),
-      theirSig: this.offerSignature(s.theirOffer),
-    });
+    this.sendConfirmation();
     this.refreshTradeModalParts();
     this.tryFinalizeTrade();
   }
 
   tryFinalizeTrade() {
     const s = this.tradeSession;
-    if (!s || s.completed || !s.myConfirmed || !s.theirConfirmed) return;
-    s.completed = true;
-    const peerName = s.peerName;
-    const res = this.game.executeTrade({
-      giveItems: s.myOffer.items,
-      giveGp: s.myOffer.gp,
-      receiveItems: s.theirOffer.items,
-      receiveGp: s.theirOffer.gp,
-    });
-    this.tradeSession = null;
-    this.closeModal();
-    if (res.ok) {
-      this.sound?.play('buy');
-      this.pushOsrsMessage({ channel: 'trade', text: `Accepted trade with ${peerName}.` });
-      this.showToast(`Trade completed with ${peerName}!`, 'levelup');
-    } else {
-      this.showToast(res.error || 'Trade failed.', 'warn');
+    if (s?.cloud && s.myConfirmed && s.theirConfirmed) return prepareCloudTrade(this,s);
+    if (!s || s.coordinator || !s.myConfirmed || !s.theirConfirmed || s.completed || s.owner !== this.game.saveKey) return;
+    if (!reserve(this.game, s)) {
+      this.cancelActiveTrade();
+      return this.showToast('Could not reserve your offer. Check inventory and save status.', 'warn');
     }
+    s.completed = true;
+    this.game.emit('state_changed');
+    this.retryTrade();
   }
 
   renderTradeModal() {
@@ -2926,6 +3011,9 @@ export class UIManager {
       theirStatusEl.classList.toggle('confirmed', s.theirConfirmed);
     }
     if (confirmBtn) {
+      for (const control of this.modalCardEl.querySelectorAll('button,input')) {
+        if (!['trade-cancel-btn','trade-confirm-btn'].includes(control.id)) control.disabled = s.myConfirmed;
+      }
       confirmBtn.disabled = s.myConfirmed;
       confirmBtn.textContent = s.myConfirmed ? 'Waiting for Partner...' : 'Confirm Trade';
     }
@@ -2935,7 +3023,7 @@ export class UIManager {
     if (this.tradeSession && this.tradeSession.peerId === peerId) {
       this.tradeSession = null;
       this.closeModal();
-      this.showToast('Trade cancelled: player disconnected.', 'warn');
+      this.showToast(this.game.state.tradeEscrow ? 'Trade pending. Reconnect with your partner to settle it.' : 'Trade cancelled: player disconnected.', 'warn');
     }
     if (this.incomingTrade && this.incomingTrade.peerId === peerId) {
       this.incomingTrade = null;
@@ -2960,13 +3048,39 @@ export class UIManager {
       return;
     }
 
-    if (msg.type === 'trade_invite') {
-      if (this.tradeSession || this.incomingTrade) {
+    const partner = this.tradePartner(msg.from);
+    if (!partner || !this.game.saveKey || typeof msg.tradeId !== 'string' || msg.tradeId.length > 64) return;
+    const current = this.tradeSession;
+    if (current && current.owner !== this.game.saveKey) this.tradeSession = null;
+    const same = this.tradeSession && current.tradeId === msg.tradeId && current.partner === partner;
+    if ((same && current.cloud || this.game.state.tradeEscrow?.cloud) &&
+        ['trade_reserved','trade_commit','trade_abort'].includes(msg.type)) return;
+    if (msg.type === 'trade_reserved') {
+      let ok = hasReceipt(this.game, msg.tradeId, partner);
+      if (!ok && same && current.coordinator && current.myConfirmed && current.peerId === msg.from &&
+          msg.mySig === this.offerSignature(current.theirOffer) && msg.theirSig === this.offerSignature(current.myOffer)) {
+        ok = commit(this.game, current);
+      }
+      this.mp.sendDirect(msg.from, { type: ok ? 'trade_commit' : 'trade_abort', tradeId: msg.tradeId });
+      if (same && current.coordinator) this.finishTrade(!!ok);
+      return;
+    }
+    if (msg.type === 'trade_commit' || msg.type === 'trade_abort') {
+      const accepted = msg.type === 'trade_commit';
+      if (settle(this.game, msg.tradeId, partner, accepted)) this.finishTrade(accepted);
+      return;
+    }
+    if (msg.type === 'trade_request_v2' || msg.type === 'trade_invite' || msg.type === 'trade_cloud') {
+      const peer = this.mp.peers.get(msg.from);
+      const cloud = cloudPair(this,peer);
+      if (msg.type === 'trade_cloud' ? !cloud : this.cloudClient?.() || peer.cloudOwner)
+        return this.mp.sendDirect(msg.from, {type:'trade_decline',tradeId:msg.tradeId});
+      if (partner === this.auth?.currentAccount?.usernameLower || msg.type === 'trade_invite' || this.tradeSession || this.incomingTrade || this.game.state.tradeEscrow) {
         this.mp?.sendDirect(msg.from, { type: 'trade_decline', tradeId: msg.tradeId, reason: 'busy' });
         return;
       }
       this.incomingTrade = {
-        tradeId: msg.tradeId,
+        tradeId: msg.tradeId, cloud, partner, owner: this.game.saveKey,
         peerId: msg.from,
         peerName: msg.fromName || 'Friend',
       };
@@ -2977,6 +3091,7 @@ export class UIManager {
     }
 
     if (msg.type === 'trade_accept') {
+      if (this.tradeSession?.status !== 'pending') return;
       if (this.tradeSession && this.tradeSession.tradeId === msg.tradeId && this.tradeSession.peerId === msg.from) {
         this.tradeSession.status = 'active';
         this.renderTradeModal();
@@ -2997,6 +3112,9 @@ export class UIManager {
     if (msg.type === 'trade_offer') {
       const s = this.tradeSession;
       if (!s || s.tradeId !== msg.tradeId || s.peerId !== msg.from || s.completed) return;
+      if (s.preparing) return this.cancelActiveTrade();
+      if (!Number.isSafeInteger(msg.revision) || msg.revision <= (s.remoteRevision || 0)) return;
+      s.remoteRevision = msg.revision;
       s.theirOffer = this.sanitizeOffer(msg.offer);
       s.myConfirmed = false;
       s.theirConfirmed = false;
@@ -3016,6 +3134,8 @@ export class UIManager {
     }
 
     if (msg.type === 'trade_cancel') {
+      if(same && current.cloud) return this.cancelActiveTrade(false);
+      if (same && this.game.state.tradeEscrow) return this.retryTrade();
       if (this.tradeSession && this.tradeSession.tradeId === msg.tradeId && this.tradeSession.peerId === msg.from) {
         const name = this.tradeSession.peerName;
         this.tradeSession = null;

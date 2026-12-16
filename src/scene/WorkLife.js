@@ -315,9 +315,21 @@ export class WorkLife {
 
   celebrate(kind, id) {
     const sc = this.sc;
-    const hue = kind === 'perfect' ? 0xffdc73 : kind === 'mark' ? 0xf8a3ff : 0x7fffe7;
-    const word =
-      kind === 'perfect' ? 'Perfect!' : kind === 'mark' ? 'Mark discovered' : ITEMS[id]?.name || 'Rare find';
+    const mastery = kind === 'mastery';
+    const hue = mastery
+      ? professions[sc.hero.mode][2]
+      : kind === 'perfect'
+        ? 0xffdc73
+        : kind === 'mark'
+          ? 0xf8a3ff
+          : 0x7fffe7;
+    const word = mastery
+      ? 'Mastery ' + id
+      : kind === 'perfect'
+        ? 'Perfect!'
+        : kind === 'mark'
+          ? 'Mark discovered'
+          : ITEMS[id]?.name || 'Rare find';
     this.clearReward();
     const rare = kind === 'rare' && ITEMS[id];
     // Perfect crafts display the extra copy produced by the real double roll.
@@ -347,6 +359,15 @@ export class WorkLife {
     this.cycle = this.completed[mode] = (this.completed[mode] || 0) + 1;
     if (result.rare) this.celebrate('rare', result.rare);
     else if (result.perfect) this.celebrate('perfect');
+    else if (!result.burnt && result.targetId && professions[mode]) {
+      const xp = sc.account?.mastery?.[mode + ':' + result.targetId] || 0;
+      const rank = [99, 75, 50, 25].find((level) => xp >= xpForLevel(level));
+      // Higher recipe mastery brings the flourish back more often.
+      if (rank && this.cycle % (rank === 99 ? 5 : rank >= 75 ? 8 : 12) === 1) {
+        this.celebrate('mastery', rank);
+        this.flare.rank = rank;
+      }
+    }
     // One-off skills (planting, offerings, building) alternate across visits too.
     const variant = this.cycle % 9;
     if (!result.burnt && (variant % 3 === 0 || result.perfect || result.rare || result.goldenDust))
@@ -385,7 +406,7 @@ export class WorkLife {
   colleagues(h, dt, t) {
     const { environment, camera, controls, following } = this.sc;
     for (const r of this.apprentices.values()) {
-      r.root.visible = (environment?.night || 0) < 0.69 && !(environment?.storm > .2);
+      r.root.visible = (environment?.night || 0) < 0.69 && !(environment?.storm > 0.2);
       if (!r.root.visible) continue;
       r.root.rotation.y = r.yaw;
       villageMotion(r, r.role, t, 0, 0, 0.57 + 0.33 * sin(t * 1.44));
@@ -451,7 +472,12 @@ export class WorkLife {
     const w = sin(PI * u) ** 2;
     // The inspection follows the workpiece. Preserve tool contact during the
     // early strokes of a fast recipe and the entire mining swing.
-    const handsFree = !h.workpiece && !h.workshopActive && mode !== 'mining' && mode !== 'woodcutting' && mode !== 'astrology';
+    const handsFree =
+      !h.workpiece &&
+      !h.workshopActive &&
+      mode !== 'mining' &&
+      mode !== 'woodcutting' &&
+      mode !== 'astrology';
     if (variant === 6) {
       h.headGroup.rotation.x += 0.22 * w;
       this.sweat.visible = true;
@@ -582,6 +608,14 @@ export class WorkLife {
       star.position.x += radius * sin(a);
       star.position.z += radius * cos(a);
       star.position.y += perfect ? 0.18 * sin(a * 2) : u * (1.29 + (i % 4) * 0.12) - 0.31 + 0.25 * sin(a * 2);
+      if (kind === 'mastery') {
+        const theta = (i / this.stars.instanceMatrix.count) * 2 * PI + 2.6 * u;
+        const spread = 0.31 + 0.19 * sin(PI * u);
+        star.position.copy(h.root.position);
+        star.position.x += spread * cos(theta);
+        star.position.z += spread * sin(theta);
+        star.position.y += 2.51 + 0.26 * u + 0.086 * cos(theta * (this.flare.rank === 99 ? 6 : 4));
+      }
       star.scale.set(0.68, 1.61, 0.68).multiplyScalar(bright * (0.79 + 0.24 * sin(i + u * 23)));
       star.rotation.set(0, a, 0.22 * cos(a));
       star.updateMatrix();

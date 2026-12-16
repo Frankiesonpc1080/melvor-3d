@@ -6,6 +6,24 @@ A browser-based 3D Three.js idle RPG inspired by **Melvor Idle**, powered by the
 - **Live URL**: https://frankiesonpc1080.github.io/melvor-3d/
 - **Multiplayer Invite Link**: Append `?room=your-room-name` (or click **Multiplayer -> Copy Invite** in-game) and share the URL with friends to see each other live on the 3D island with overhead health bars, nametags, gear, and island chat.
 
+## Saves and recovery
+
+A new character starts on this device. To link it, open **Settings → Cloud saves**, register with an email and cloud password, confirm the email, then sign in there and choose **Upload & sync**. Only upload if this device has the progress you want to keep.
+
+On another device, choose **Sign in** and enter the same character name, cloud password and cloud email. Leave the email blank for a local character. Cloud credentials last for this session. A browser that restored a local session can log out and use cloud sign-in.
+
+- Linked characters sync every 30 seconds while active. Local backups stay available. Check cloud status before switching devices.
+- If another device updates your cloud save, syncing pauses. Export the local copy before choosing which version to keep.
+- In **Settings**, preview a dated backup before importing it. An unreadable save is preserved. A stale tab cannot replace a more recent save.
+- Both trade partners must use the same mode. Cloud trades settle against both players’ saved revisions in one database transaction. Resume interrupted trades on the original device. Local trades depend on the other player reconnecting.
+- Existing saves cannot reconstruct previously lost items. A legacy equipped quiver with no quantity starts with one item.
+
+## Exploring the update
+
+Use the island guide for **Village Green** games and the **Island journal**. The journal has a training plan, favourites, session rates, diary, quests and equipment presets. Queues pause after reload. The active skill can keep earning offline progress for up to eight hours.
+
+Open **My cottage** for the property, garden and party controls. Click another player to see friendship, whisper and party options. Party challenges count damage together while each player keeps their own encounter and loot. Challenge scores are reported by clients. Use **Settings → Graphics & accessibility** for mobile quality, text sizing, reduced motion and diagnostics.
+
 ## Local Development (Collaborator Quickstart)
 No Node.js or build step required — Three.js is vendored in `vendor/three/`.
 
@@ -24,3 +42,9 @@ To refresh `src/data/wikiData.js` from `wiki.melvoridle.com`:
 ```bash
 python scripts/sync_wiki_data.py
 ```
+
+## Verification and database setup
+
+The browser checks use Chrome and Playwright Core against a local server on port 8129. Run the JavaScript checks from the repo root with Node 24. The cloud browser test intercepts external requests. SQL checks use isolated fixtures inside a rolled-back transaction.
+
+For an independent deployment, apply the migrations in `supabase/migrations` in filename order, configure email confirmation and the site URL in Supabase Auth, and set the project URL and **publishable** key in `src/state/Cloud.js`. Never include a service-role key in the site. The private trade ledger is accessible only through the transaction function. Cloud storage and trade settlement do not validate locally earned XP or make combat server-authoritative.

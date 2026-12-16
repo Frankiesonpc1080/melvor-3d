@@ -232,6 +232,7 @@ export class MultiplayerClient {
     this.chatLog = [];
     this.seenChatKeys = new Set();
     this.seenDirectIds = new Set();
+    this.outbox = new Map();
     this.status = 'connecting';
     this.bc = null;
     this.mqtt = null;
@@ -388,7 +389,19 @@ export class MultiplayerClient {
       }
       this.pushChat(data.id, data.name, data.text, false, Boolean(data.isAdmin));
     } else if (kind === 'direct') {
-      if (data.to !== this.peerId) return;
+      if (data.to !== this.peerId || data.from !== data.id) return;
+      if (data.type === 'isle_ack') {
+        const pending = this.outbox.get(data.id);
+        if (pending?.[0]?.msgId === data.ack) {
+          clearTimeout(pending.timer);
+          pending.shift();
+          this.flushDirect(data.id);
+        }
+        return;
+      }
+      // Acknowledge even duplicate deliveries in case the first acknowledgement was lost.
+      if (data.reliable && typeof data.msgId === 'string' && data.msgId.length < 128)
+        this.publishDirect({id:this.peerId,from:this.peerId,to:data.id,type:'isle_ack',ack:data.msgId});
       const msgId = data.msgId || `${data.id}:${data.type}:${data.ts || 0}`;
       if (this.seenDirectIds.has(msgId)) return;
       this.seenDirectIds.add(msgId);
@@ -412,6 +425,25 @@ export class MultiplayerClient {
       ts: Date.now(),
       ...payload,
     };
+    if (this.peers.get(targetPeerId)?.reliableDirect && payload.action !== 'move') {
+      const queue = this.outbox.get(targetPeerId) || [];
+      if (queue.length >= 64) return;
+      this.outbox.set(targetPeerId,queue);
+      queue.push({...packet,reliable:true});
+      if (queue.length === 1) this.flushDirect(targetPeerId);
+    } else this.publishDirect(packet);
+  }
+
+  flushDirect(id) {
+    const queue = this.outbox.get(id);
+    if (!queue) return;
+    while (queue.length && Date.now() - queue[0].ts >= 4500) queue.shift();
+    if (!queue.length) return this.outbox.delete(id);
+    queue.timer = setTimeout(() => this.flushDirect(id), 500);
+    this.publishDirect(queue[0]);
+  }
+
+  publishDirect(packet) {
     const json = JSON.stringify(packet);
     if (this.bc) {
       try { this.bc.postMessage({ kind: 'direct', data: packet }); } catch {}
@@ -422,7 +454,7 @@ export class MultiplayerClient {
   }
 
   broadcastState(payload) {
-    const packet = { id: this.peerId, name: this.name, ...payload, stateSeq: ++this.stateSeq };
+    const packet = { id: this.peerId, name: this.name, ...payload, reliableDirect:true, stateSeq: ++this.stateSeq };
     this.lastPayload = payload;
     const json = JSON.stringify(packet);
     if (this.bc) {
@@ -454,6 +486,8 @@ export class MultiplayerClient {
   }
 
   leave() {
+    for(const pending of this.outbox.values()) clearTimeout(pending.timer);
+    this.outbox.clear();
     const pkt = { id: this.peerId, type: 'leave' };
     if (this.bc) {
       try { this.bc.postMessage({ kind: 'state', data: pkt }); } catch {}

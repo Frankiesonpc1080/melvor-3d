@@ -188,12 +188,12 @@
 .sound-mix strong { font:700 17px var(--title-face) }
 #modal-card .sound-mix .voice-option { font-size:12px; border-top:1px solid #ffefc841; padding-top:8px }
 #modal-card .style-pill { padding:9px 5px; font-size:12px }
-.save-tools {
+.save-tools, .extra-tools {
   border:1px solid #c49a5d; color:#18473f;
   border-radius:12px; padding:9px 11px;
   font-size:13px; background:#fff8e2;
 }
-.save-tools summary { cursor:pointer; font-weight:700 }
+.save-tools summary, .extra-tools summary { cursor:pointer; font-weight:700 }
 .save-tools .modal-actions { gap:8px; margin:6px 0 4px }
 .gallery::backdrop { background:#051b22b8 }
 .gallery header button { border-color:#eac27d; background:#ffedc6; color:#55321f; border-radius:50% }
@@ -214,3 +214,13 @@
   #modal-card .vj-head h2 { font-size:20px }
   #modal-card .vj-head .vj-close { flex:none }
 }
+
+.extra-tools[open] { display:block; padding:12px; }
+.extra-tools summary { margin-bottom:6px; }
+.extra-tools input:not([type="checkbox"]), .extra-tools select {
+  box-sizing:border-box; padding:8px; border:1px solid #bd9054; border-radius:8px;
+  background:#fffbeb; color:#153f39; max-width:100%; margin:4px;
+}
+.extra-tools input:not([type="checkbox"]) {width:calc(100% - 8px)}
+.extra-tools button { margin:3px }
+.extra-tools label {line-height:2}

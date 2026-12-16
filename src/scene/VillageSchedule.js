@@ -85,6 +85,8 @@ export function schedule(rig, skill, index, homes) {
     rig.root.rotation.y =
       u < 0.5 ? turn(yaw, heading, Math.min(1, u * 5)) : turn(heading, nextYaw, Math.max(0, u * 5 - 4));
     if (timed && day.work < 1) rig.root.rotation.y = turn(day.yaw, rig.root.rotation.y, day.work);
+    rig.jobWeight = work * day.work;
+    rig.jobTime = t + index * 2.41;
     villageMotion(rig, skill, t + index * 2.41, walk, (d * length * Math.PI) / step, work * day.work);
     weather(t, env, place);
   };

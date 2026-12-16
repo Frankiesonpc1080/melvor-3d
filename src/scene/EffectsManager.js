@@ -4,15 +4,23 @@ export class EffectsManager {
   constructor(scene) {
     this.scene = scene;
     this.particles = [];
+    this.free = [];
+    this.limit = 240;
     this.popups = [];
     this.boxGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
   }
 
   spawnBurst(pos, colorHex, count = 10, speed = 3.6) {
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-    mat.userData.remaining = count;
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.boxGeo, mat);
+    const available = Math.min(count, this.limit - this.particles.length);
+    for (let i = 0; i < available; i++) {
+      const particle = this.free.pop() || {
+        mesh: new THREE.Mesh(this.boxGeo, new THREE.MeshBasicMaterial()),
+        vel: new THREE.Vector3(), maxLife: 1,
+      };
+      const { mesh, vel } = particle;
+      mesh.material.color.set(colorHex);
+      mesh.scale.setScalar(1);
+      particle.life = .75 + Math.random() * .35;
       mesh.position.set(
         pos.x + (Math.random() - 0.5) * 0.5,
         pos.y + 0.8 + Math.random() * 0.5,
@@ -20,9 +28,9 @@ export class EffectsManager {
       );
       const ang = Math.random() * Math.PI * 2;
       const spd = (0.4 + Math.random() * 0.6) * speed;
-      const vel = new THREE.Vector3(Math.cos(ang) * spd, 1.8 + Math.random() * 2.5, Math.sin(ang) * spd);
+      vel.set(Math.cos(ang) * spd, 1.8 + Math.random() * 2.5, Math.sin(ang) * spd);
       this.scene.add(mesh);
-      this.particles.push({ mesh, vel, life: 0.75 + Math.random() * 0.35, maxLife: 1.0 });
+      this.particles.push(particle);
     }
   }
 
@@ -61,7 +69,7 @@ export class EffectsManager {
       p.life -= dt;
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
-        if (--p.mesh.material.userData.remaining === 0) p.mesh.material.dispose();
+        this.free.push(p);
         this.particles.splice(i, 1);
         continue;
       }

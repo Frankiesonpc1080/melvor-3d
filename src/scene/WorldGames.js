@@ -1,3 +1,4 @@
+import { detail } from './Art.js';
 import * as T from 'three';
 import { CharacterBuilder } from './CharacterBuilder.js';
 import { pose, moves } from '../ui/Social.js';
@@ -14,6 +15,133 @@ function box(parent, color, x, y, z, w, h, d) {
   return part;
 }
 
+const GX = -45,
+  GZ = -15;
+function greenGround(scene) {
+  const bulbs = detail(scene, (add) => {
+    for (const side of [-1, 1]) {
+      const z = GZ + side * 5.8;
+      for (const col of [-6, 0, 6]) {
+        const x = GX + col + 2.32;
+        add('box', 0xffdf89, x, 3.18, z, 0.48, 0.64, 0.48);
+        if (side === -1 && col < 6)
+          for (let i = 1; i < 12; i++) {
+            add(
+              'stone',
+              [0xffc24a, 0xf64b63, 0x64fbc0][i % 3],
+              x + i * 0.5,
+              3.03 - 0.6 * Math.sin((Math.PI * i) / 12),
+              z,
+              0.16,
+              0.23,
+              0.16,
+            );
+          }
+      }
+    }
+  });
+  bulbs.material.dispose();
+  bulbs.material = new T.MeshBasicMaterial({ vertexColors: true });
+  detail(scene, (add) => {
+    const plank = 0xa26337,
+      trim = 0xf6bd60;
+    add('box', 0x674333, GX, -1.25, GZ, 19.4, 2.4, 15.4);
+    add('box', 0x548045, GX, -0.07, GZ, 19, 0.3, 15);
+    for (let i = 0; i < 16; i++)
+      add('box', i % 2 ? plank : 0x925b35, -28.1 - i * 0.48, 0.03, GZ, 0.46, 0.16, 2.4);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++)
+        add('box', plank, -28.3 - i * 1.79, 0.04, GZ + side * 1.14, 0.23, 1.95, 0.24);
+      add('box', trim, -31.85, 0.84, GZ + side * 1.14, 7.4, 0.12, 0.13);
+      add('box', 0xc49758, GX, 0.09, GZ + side * 5.8, 18, 0.05, 1.74);
+      for (const col of [-6, 0, 6]) {
+        const x = GX + col,
+          z = GZ + side * 5.8;
+        for (const k of [-1, 1]) {
+          add('box', 0x673025, x + k * 1.34, 0.39, z, 0.21, 0.72, 0.66);
+          add('box', 0x673025, x + k * 1.34, 0.82, z + side * 0.32, 0.17, 1.18, 0.15);
+        }
+        add('box', plank, x, 0.7, z, 3.44, 0.17, 0.82);
+        add('box', 0x964123, x, 1.2, z + side * 0.38, 3.45, 0.33, 0.13);
+        add('box', trim, x, 1.39, z + side * 0.38, 3.48, 0.07, 0.13);
+        add('drum', plank, x + 2.32, 1.55, z, 0.18, 3.05, 0.18);
+        if (side === -1 && col < 6)
+          for (let i = 0; i < 12; i++) {
+            const u = (i + 0.5) / 12;
+            add(
+              'box',
+              0x422a27,
+              x + 2.32 + u * 6,
+              3.14 - 0.6 * Math.sin(Math.PI * u),
+              z,
+              0.55,
+              0.044,
+              0.04,
+              0,
+              0,
+              -0.31 * Math.cos(Math.PI * u),
+            );
+          }
+        add('cone', 0x254341, x + 2.32, 3.7, z, 0.95, 0.52, 0.95);
+      }
+      for (let i = 0; i < 17; i++) {
+        const x = GX - 9 + i * 1.1,
+          z = GZ + side * 7.32;
+        add('stone', 0x486552, x, 0.19, z, 1.5, 1.01, 1.1);
+        add('stone', 0xfff8de, x, 0.42, z, 1.38, 0.77, 1.05);
+        if (i % 4 === 0) {
+          add('drum', plank, x, 1, z, 0.35, 1.9, 0.35);
+          for (let j = 0; j < 3; j++)
+            add(
+              'cone',
+              j === 2 ? 0xf2faff : 0x1d5646,
+              x,
+              1.6 + j * 0.7,
+              z,
+              2.13 - j * 0.45,
+              1.83,
+              2.13 - j * 0.45,
+            );
+        }
+      }
+    }
+    for (let i = 0; i < 2; i++)
+      for (let j = -1; j <= 1; j++) {
+        const x = GX + j * 6,
+          z = GZ + (i ? 2.3 : -2.3);
+        add('drum', trim, x, 0.09, z, 3.83, 0.04, 3.83);
+        add('drum', 0x225a52, x, 0.12, z, 3.63, 0.04, 3.63);
+        for (let k = 0; k < 8; k++)
+          add(
+            'box',
+            trim,
+            x + 0.81 * Math.sin((k * Math.PI) / 4),
+            0.15,
+            z + 0.81 * Math.cos((k * Math.PI) / 4),
+            0.21,
+            0.03,
+            1.15,
+            0,
+            (k * Math.PI) / 4,
+          );
+      }
+  });
+}
+
+export function walkGreen(pos, next) {
+  const onLand = (p) => Math.abs(p.x - GX) < 9.15 && Math.abs(p.z - GZ) < 5.05;
+  const onPier = (p) => p.x >= -36.2 && p.x < -27 && Math.abs(p.z - GZ) < 0.91;
+  if (onLand(next) || onPier(next)) {
+    next.y = 0.14;
+    return true;
+  }
+  if ((onLand(pos) || onPier(pos)) && Math.hypot(next.x, next.z) > 32.25) {
+    next.copy(pos);
+    return true;
+  }
+  return false;
+}
+
 // The public stage uses its own rigs. Neither participant leaves an active job.
 class Stage {
   constructor(sc, ids, users, match, slot) {
@@ -22,9 +150,13 @@ class Stage {
     this.kind = match.kind;
     this.group = new T.Group();
     sc.scene.add(this.group);
-    const lane = slot % 2 ? (slot + 1) / 2 : -slot / 2;
-    // Leave clearance for the smith's bench on the east side of the plaza.
-    this.group.position.set(lane * 6.1 - 0.42, slot ? 3.8 : 0.32, 4.6);
+    const row = Math.floor((slot % 6) / 3);
+    this.group.position.set(
+      GX + [0, -6, 6][slot % 3] - Math.floor(slot / 6) * 19,
+      0.39,
+      GZ + (row ? 2.3 : -2.3),
+    );
+    if (slot >= 6) box(this.group, 0x70412c, 0, -1.5, 0, 6.6, 2.5, 4.6);
     this.group.scale.setScalar(0.82);
     this.center = this.group.position.clone().add(new T.Vector3(0, 1.1, 0));
     const dance = this.kind === 'dance';
@@ -146,6 +278,8 @@ class Stage {
 export class WorldGames {
   constructor(sc) {
     this.sc = sc;
+    greenGround(sc.scene);
+    this.offstage = new Set();
     this.stages = new Map();
     this.byPeer = new Map();
   }
@@ -213,6 +347,17 @@ export class WorldGames {
     visit(local, own, 0);
     for (const [id, e] of sc.remotePlayers)
       visit(id, e.data.match, Math.min(0.45, sc.elapsedTime - e.received));
+    // Use just the stage avatar for idle participants. A working avatar
+    // stays visible at the actual workstation while its task continues.
+    for (const rig of this.offstage) rig.root.visible = rig !== sc.hero || !sc.login;
+    this.offstage.clear();
+    for (const id of this.byPeer.keys()) {
+      const rig = id === local ? sc.hero : sc.remotePlayers.get(id)?.char;
+      if (rig?.mode === 'idle' && !rig.isMoving && rig.root.visible) {
+        rig.root.visible = false;
+        this.offstage.add(rig);
+      }
+    }
     for (const [key, stage] of this.stages)
       if (!live.has(key)) {
         stage.dispose();

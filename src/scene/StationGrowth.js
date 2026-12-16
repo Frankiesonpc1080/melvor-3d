@@ -205,7 +205,23 @@ function makeRack(id, rank, parent) {
   const lamp =
     rank >= 3 ? detail(parent, (a) => a('box', 0xffc37b, 0.578, 1.318, 0.227, 0.173, 0.269, 0.177)) : null;
   if (lamp) lamp.material.emissive.setHex(0xffa449);
-  return { casing, stock, lamp, perSlot, rank };
+  // At mastery the workshop earns a hanging guild pennant and a lit finial.
+  const pennant =
+    rank >= 5
+      ? detail(parent, (a) => {
+          a('box', gold, -0.54, 2.03, -0.23, 0.052, 1.18, 0.052);
+          a('box', gold, -0.33, 2.59, -0.23, 0.53, 0.046, 0.049);
+          a('box', cloth, -0.31, 2.427, -0.23, 0.366, 0.293, 0.045);
+          a('gem', trim, -0.31, 2.43, -0.196, 0.139, 0.206, 0.042);
+          for (const side of sides) a('gem', gold, -0.31 + side * 0.119, 2.269, -0.23, 0.12, 0.155, 0.046);
+          if (rank === 6) {
+            for (let j = -1; j <= 1; j++)
+              a('gem', j ? gold : 0x9affec, -0.54 + j * 0.084, 2.735, -0.23, 0.083, 0.231, 0.084, -j * 0.51);
+          }
+        })
+      : null;
+  if (pennant) pennant.material.emissive.setHex(rank === 6 ? 0x288375 : 0x72421b);
+  return { casing, stock, lamp, perSlot, rank, pennant };
 }
 
 export class StationGrowth {
@@ -254,7 +270,9 @@ export class StationGrowth {
     rack.stock.geometry.setDrawRange(0, rack.perSlot * n);
   }
   update(night) {
-    for (const { lamp } of this.yards.values())
+    for (const { lamp, pennant } of this.yards.values()) {
       if (lamp) lamp.material.emissiveIntensity = 0.2 + 1.43 * (night || 0);
+      if (pennant) pennant.material.emissiveIntensity = 0.18 + 0.76 * (night || 0);
+    }
   }
 }

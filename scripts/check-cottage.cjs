@@ -107,7 +107,7 @@ const assert = require('node:assert/strict');
       check(new Set(meshes).size === helmets.length, 'helmet preview variants');
       game.startWoodcutting(TREES[0].id);
       check(
-        document.querySelector('[data-nav="woodcutting"] .nav-icon').getAnimations().length,
+        document.querySelector('[data-nav="woodcutting"].training .osrs-skill-ico')?.getAnimations().some(a => a.animationName === 'skill-strike'),
         'skill icon',
       );
       game.stopActivity();

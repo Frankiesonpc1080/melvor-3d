@@ -34,8 +34,8 @@
 @media(prefers-reduced-motion:no-preference){
   .find-banner { animation:finds 3.7s both }
   .find-banner>span::before { animation:find-rays 10s linear infinite }
-  .nav-item:has(.nav-active-dot) .nav-icon, #pill-icon[data-icon]:not([data-icon="overview"]),.action-card.active .card-icon { animation:skill-sway 1.55s ease-in-out infinite; transform-origin:bottom }
-  .nav-item:is([data-nav="woodcutting"],[data-nav="mining"],[data-nav="smithing"]):has(.nav-active-dot) .nav-icon { animation-name:skill-strike }
+  .osrs-skill-tile.training .osrs-skill-ico, .nav-item:has(.nav-active-dot) .nav-icon, #pill-icon[data-icon]:not([data-icon="overview"]),.action-card.active .card-icon { animation:skill-sway 1.55s ease-in-out infinite; transform-origin:bottom }
+  .osrs-skill-tile.training:is([data-nav="woodcutting"],[data-nav="mining"],[data-nav="smithing"]) .osrs-skill-ico, .nav-item:is([data-nav="woodcutting"],[data-nav="mining"],[data-nav="smithing"]):has(.nav-active-dot) .nav-icon { animation-name:skill-strike }
   .bank-item:hover .inspect-item>* , .inspect-item:focus-visible>*, .equip-slot:hover .inspect-item>* { animation:collect-turn 1.45s ease-in-out infinite }
   .bank-item .inspect-item>* , .equip-slot .inspect-item>* { animation:collect-bob 3.1s ease-in-out infinite }
   .bank-item:nth-child(3n+1) .inspect-item>* { animation-delay:-1s }

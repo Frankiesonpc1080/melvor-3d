@@ -1,4 +1,4 @@
-import { WorldGames } from './WorldGames.js';
+import { WorldGames, walkGreen } from './WorldGames.js';
 import { updatePeerCombat, clearPeerCombat } from './PeerCombat.js';
 import { PeerSkills } from './PeerSkills.js';
 import { fairRoute, fairHeight, onFairground } from './Fairground.js';
@@ -487,7 +487,8 @@ export class SceneController {
       .normalize()
       .multiplyScalar(6 * Math.min(0.08, dt))
       .add(pos);
-    if (!onFairground(pos, next)) walkTown(pos, next, this.world.districts, this.world.occupied);
+    const onGreen = walkGreen(pos, next);
+    if (!onGreen && !onFairground(pos, next)) walkTown(pos, next, this.world.districts, this.world.occupied);
     this.world.playground.avoid(pos, next);
     this.world.streams.avoid(pos, next);
     const radius = Math.hypot(next.x, next.z);
@@ -503,7 +504,8 @@ export class SceneController {
     }
     const summit = Math.hypot(next.x, next.z + 25.5);
     const raised = observatoryHeight(next.x, next.z) ?? agilityHeight(next.x, next.z);
-    if (next.x > 31 && next.z < 14 && next.z > -13) next.y = fairHeight(next.x, next.z);
+    if (onGreen) next.y = .15;
+    else if (next.x > 31 && next.z < 14 && next.z > -13) next.y = fairHeight(next.x, next.z);
     else if (raised != null) next.y = raised;
     else if (summit < 7.5) next.y = 1.1 * THREE.MathUtils.smoothstep(7.5 - summit, 0, 2);
     else if (Math.hypot(next.x + 18, next.z + 14) < 11) next.y = 0.275;
@@ -926,7 +928,7 @@ export class SceneController {
     }
   }
 
-  onCombatHit({ attacker, damage, combatType }) {
+  onCombatHit({ attacker, damage, combatType, critical }) {
     const player = attacker === 'player';
     const mode = player ? combatType : this.enemy.monster?.attackStyle || 'melee';
     const target = player ? ENEMY_SPAWN_POS : HERO_COMBAT_POS;
@@ -939,8 +941,13 @@ export class SceneController {
       if (damage) this.hero.triggerHitRecoil();
     }
     const fx = player ? this.combatFx.hero : this.combatFx.enemy;
+    if (critical) {
+      this.combatFx.critical();
+      if (this.camera && this.following && !this.reducedMotion && !this.spectate?.peerId)
+        this.impactPulse = .24;
+    }
     fx.strike(mode, !damage, target.x, Math.min(2.6, Math.max(0.68, height * 0.51)));
-    const label = damage ? '−' + damage : player ? 'Miss' : 'Blocked';
+    const label = damage ? (critical ? 'Max! −' : '−') + damage : player ? 'Miss' : 'Blocked';
     const color = damage ? (player ? '#fff3b6' : '#ff9077') : '#a9ebff';
     const at = target.clone();
     at.x += player ? 0.55 : -0.55;
@@ -949,6 +956,7 @@ export class SceneController {
   }
 
   onEnemyDefeated(payload) {
+    this.combatFx.victory(payload.gpEarned);
     this.enemy.setRespawning(true);
     this.effects.spawnBurst(ENEMY_SPAWN_POS, 0xfbbf24, 14, 4.5);
     this.effects.spawnText(ENEMY_SPAWN_POS, `+${payload.gpEarned} GP`, '#fde047', 1.15);
@@ -1151,6 +1159,11 @@ export class SceneController {
   glide(target, goal, dt, follow) {
     const { lerp, clamp } = THREE.MathUtils;
     const center = this.controls.target;
+    if (this.reducedMotion && (!follow || !this.userOrbit)) {
+      center.copy(target);
+      this.camera.position.setFromSpherical(goal).add(center);
+      return;
+    }
     const orbit = this.orbit.setFromVector3(this.view.subVectors(this.camera.position, center));
     if (!follow || !this.userOrbit) {
       const arc = goal.theta - orbit.theta;
@@ -1412,7 +1425,7 @@ export class SceneController {
       ? Math.min(0.999, (this.cue.elapsed + dt) / this.cue.duration)
       : action?.duration > 0
         ? (this.hero.mode === 'woodcutting'
-          ? ((action.elapsed / action.duration) * Math.max(2, Math.round(action.duration / 1.1))) % 1
+          ? ((action.elapsed / action.duration) * Math.max(1, Math.round(action.duration / 2.2))) % 1
           : (action.elapsed / action.duration) % 1)
         : (this.elapsedTime / 2) % 1;
     const depleted =
@@ -1461,6 +1474,12 @@ export class SceneController {
     this.advancePreview(dt);
     for (const entry of this.remotePlayers.values()) {
       const h = entry.char;
+      entry.frameDebt = (entry.frameDebt || 0) + dt;
+      if (this.peerRange && !entry.events.length && h !== this.spectate?.character &&
+          h.root.position.distanceToSquared(this.camera.position) > this.peerRange ** 2 &&
+          entry.frameDebt < .1) continue;
+      const peerDt = entry.frameDebt;
+      entry.frameDebt = 0;
       h.step.rotation.set(0, 0, 0);
       const data = entry.data;
       if (!data.play) stow(h);
@@ -1470,9 +1489,9 @@ export class SceneController {
       const advance = !data.moving && data.duration > 0 ? age / data.duration : 0;
       const phase = data.phase + advance;
       h.skillPhase = Number.isFinite(phase) ? (data.cue ? Math.min(1, phase) : phase % 1) : undefined;
-      updatePeerCombat(this, entry, dt);
-      h.update(entry.clock, dt);
-      entry.skills.update(dt);
+      updatePeerCombat(this, entry, peerDt);
+      h.update(entry.clock, peerDt);
+      entry.skills.update(peerDt);
       entry.events.length = 0;
       const play = entry.data.play;
       if (play && Object.hasOwn(times, play.id) && Number.isFinite(play.p)) {
@@ -1510,11 +1529,23 @@ export class SceneController {
     }
     this.updateFootShadows();
     this.festival.update(dt);
+    const zoom = this.camera.zoom;
+    if (this.impactPulse > 0) {
+      this.impactPulse = Math.max(0, this.impactPulse - dt);
+      if (!this.reducedMotion && this.combat && !this.lens && !this.spectate?.peerId) {
+        this.camera.zoom *= 1 + .028 * Math.sin(Math.PI * this.impactPulse / .24);
+        this.camera.updateProjectionMatrix();
+      }
+    }
     if (this.lens) this.renderLandscape();
     else {
       if (this.spectate?.matchTarget) this.worldGames.renderMatch(this.spectate.matchTarget);
       else this.renderer.render(this.scene, this.camera);
       this.festival.render(this.renderer, this.chatBounds);
+    }
+    if (zoom !== this.camera.zoom) {
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
     }
     if (!this.rendered) {
       document.body.classList.remove('booting');

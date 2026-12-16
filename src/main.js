@@ -1,3 +1,11 @@
+import { displaySettings } from './ui/DisplaySettings.js';
+import { cloudSaves } from './state/Cloud.js';
+import { green } from './ui/Green.js';
+import { villageEvents } from './scene/VillageLife.js';
+import { journalPlus } from './ui/JournalPlus.js';
+import { homes } from './ui/Homes.js';
+import { islandSocial } from './ui/IslandSocial.js';
+import { saveHealth } from './ui/SaveHealth.js';
 import { professions, workTier } from './data/workLevels.js';
 import { peerDetail } from './ui/PeerDetails.js';
 import { social } from './ui/Social.js';
@@ -63,7 +71,7 @@ const chat = sceneCtrl.chat = new VillageChat(sceneCtrl, sound);
 
 function enterAccount(account, isNew = false) {
   sceneCtrl.showTitle(false);
-  const offlineSummary = game.loadForAccount(account, auth.getSaveKey(account.usernameLower));
+  const offlineSummary = game.loadForAccount(account, account.cloudKey || auth.getSaveKey(account.usernameLower));
   mp.setName(game.state.playerName || account.username);
   if (!mp.mqtt) mp.connectRoom(mp.room);
   sceneCtrl.syncState(game);
@@ -99,6 +107,13 @@ const winter = winterMenu(sceneCtrl,game,ui,sound,mp);
 sceneCtrl.spectate = spectate(sceneCtrl);
 sceneCtrl.localPeerId = mp.peerId;
 sceneCtrl.social = social(sceneCtrl,game,ui,mp);
+journalPlus(game,ui);
+const displayTick = displaySettings(sceneCtrl,ui);
+ui.cloudSettings = cloudSaves(game,ui);
+sceneCtrl.green = green(game,ui,sceneCtrl,mp);
+const village = villageEvents(sceneCtrl,game,ui);
+const estates = homes(game,ui,sceneCtrl,mp);
+const island = islandSocial(game,ui,sceneCtrl,mp);
 sceneCtrl.onWalk = () => {
   if (game.state.activeActivity || game.state.combat) {
     game.stopActivity();
@@ -152,6 +167,11 @@ function buildLocalMpSnapshot() {
     maxHp,
     combatLvl: cStats.combatLevel,
     match,
+    cloudOwner: ui.cloudClient?.()?.owner,
+    cloudSlot: ui.cloudClient?.()?.slot,
+    home: estates.snapshot(),
+    green: sceneCtrl.green.snapshot(),
+    socialInfo: island.snapshot(),
     activity: playing || (cue?.fair ? "Frostfair" : actName),
     x: Number(pos.x.toFixed(2)),
     y: Number(pos.y.toFixed(2)),
@@ -168,7 +188,7 @@ function buildLocalMpSnapshot() {
     heroMode: sceneCtrl.hero.mode,
     look: sceneCtrl.hero.lookTarget.toArray(),
     clock: sceneCtrl.elapsedTime,
-    duration: mode === 'woodcutting' ? duration / Math.max(2, Math.round(duration / 1.1)) : duration,
+    duration: mode === 'woodcutting' ? duration / Math.max(1, Math.round(duration / 2.2)) : duration,
     act: pose || act,
     cue: pose,
     combat: !cue ? game.state.combat : null,
@@ -198,6 +218,7 @@ function syncNameplateAndBroadcast(pushNetwork = false) {
   }
 }
 
+saveHealth(game);
 const sessionAccount = auth.restoreSession();
 if (sessionAccount) {
   enterAccount(sessionAccount, false);
@@ -306,9 +327,10 @@ game.on('toast', (payload) => {
 });
 
 // Multiplayer events
+let peersDirty = false, peersRefresh = 0;
 mp.on('peer_update', (peer) => {
   sceneCtrl.syncRemotePeer(peer);
-  if (ui.currentView === 'multiplayer') ui.updateMultiplayerLists();
+  peersDirty = true;
 });
 
 mp.on('peer_left', (peerId) => {
@@ -319,7 +341,7 @@ mp.on('peer_left', (peerId) => {
 });
 
 mp.on('direct_message', (msg) => {
-  if (msg.type === 'winter_snowball' || msg.type === 'isle_social') return;
+  if (msg.type === 'green_challenge' || msg.type === 'home_visit' || msg.type === 'island_club' || msg.type === 'winter_snowball' || msg.type === 'isle_social') return;
   ui.handleDirectMessage(msg);
 });
 
@@ -353,21 +375,35 @@ mp.on('chat_message', (msg) => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') game.save();
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    game.save();
+  } else if (hiddenAt) {
+    const seconds = (Date.now() - hiddenAt) / 1000;
+    hiddenAt = 0;
+    lastTime = performance.now();
+    if (!sceneCtrl.login && seconds > 0) {
+      const summary = game.tick(seconds);
+      if (summary?.elapsedSec >= 15) ui.showToast('While away · +' + summary.xp + ' XP · +' + summary.taxes + ' township GP', 'info');
+    }
+  }
 });
-window.addEventListener('beforeunload', () => game.save());
+window.addEventListener('beforeunload', () => { if (!hiddenAt) game.save(); });
 
-let lastTime = performance.now();
+let lastTime = performance.now(), hiddenAt = document.hidden ? Date.now() : 0;
 let mpBroadcastAccum = 0, lastBoost = -1;
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = sceneCtrl.rendered ? Math.min(0.1, (now - lastTime) / 1000) : 0;
+  if (hiddenAt) return;
+  const elapsed = sceneCtrl.rendered ? Math.max(0, (now - lastTime) / 1000) : 0;
+  let dt = elapsed;
   lastTime = now;
 
   if (!sceneCtrl.login) {
     game.tick(dt);
   }
+  dt = Math.min(.1,dt);
   const remaining=Math.max(0,Math.ceil((game.state.animalBoostUntil-Date.now())/1000));
   if(remaining!==lastBoost){
     lastBoost=remaining;
@@ -377,10 +413,20 @@ function animate(now) {
   }
   sceneCtrl.showTitle(!document.getElementById('auth-overlay').classList.contains('hidden'));
   winter.update();
+  estates.update(dt);
+  island.update(dt);
   sceneCtrl.update(dt);
+  displayTick(elapsed);
+  village.update(dt);
+  sceneCtrl.green.update(dt);
   ui.updateCabin(dt);
   sound.update(sceneCtrl, ui.currentView);
 
+  if (peersDirty && ui.currentView === 'multiplayer' && now >= peersRefresh) {
+    peersDirty = false;
+    peersRefresh = now + 500;
+    ui.updateMultiplayerLists();
+  }
   mpBroadcastAccum += dt;
   if (eventPending || mpBroadcastAccum >= (sceneCtrl.hero.isMoving ? 0.08 : 0.18)) {
     mpBroadcastAccum = 0;

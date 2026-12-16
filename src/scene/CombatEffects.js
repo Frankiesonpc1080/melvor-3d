@@ -1,4 +1,10 @@
 import * as T from 'three';
+import { DUNGEONS } from '../data/gameData.js';
+
+const bosses = new Set(DUNGEONS.map((d) => d.monsterIds.at(-1)));
+const coin = new T.CylinderGeometry(0.13, 0.13, 0.045, 10);
+const column = new T.CylinderGeometry(0.27, 0.34, 1.55, 7);
+const crown = new T.CylinderGeometry(0.37, 0.37, 0.13, 7);
 
 const tau = Math.PI * 2;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -203,6 +209,7 @@ function channel(scene, dir) {
 
 export class CombatEffects {
   constructor(scene) {
+    this.scene = scene;
     this.hero = channel(scene, 1);
     this.enemy = channel(scene, -1);
     this.plate = document.createElement('canvas');
@@ -224,12 +231,103 @@ export class CombatEffects {
     this.tag.visible = false;
     scene.add(this.tag);
   }
+  critical() {
+    this.crit = 0.42;
+  }
+  victory(gp) {
+    this.reward = 1.15;
+    this.coins = gp > 0 ? Math.min(8, Math.ceil(Math.log2(gp + 1))) : 0;
+  }
+  prepareArena() {
+    const root = (this.arena = new T.Group());
+    root.position.set(20.5, 0.21, 16);
+    this.scene.add(root);
+    this.warning = shape(root, ring, 0xff8458);
+    this.warning.rotation.x = -Math.PI / 2;
+    this.warning.position.x = -5;
+    this.portal = shape(root, ring, 0x89e1ff);
+    this.portal.rotation.x = -Math.PI / 2;
+    this.impact = shape(root, ring, 0xffec9b);
+    this.impact.rotation.x = -Math.PI / 3;
+    this.dungeon = new T.Group();
+    root.add(this.dungeon);
+    this.lamps = [-5.9, -3.7, -1.5, 0.7].map((x) => {
+      shape(this.dungeon, column, 0x413751).position.set(x, 0.65, -1.9);
+      shape(this.dungeon, crown, 0xb17c3d).position.set(x, 1.4, -1.9);
+      const lamp = shape(this.dungeon, spark, 0x87e7ec);
+      lamp.position.set(x, 1.77, -1.9);
+      return lamp;
+    });
+    this.drops = Array.from({ length: 22 }, (_, i) =>
+      shape(root, i < 8 ? coin : spark, i < 8 ? 0xffc747 : 0x9de6ff),
+    );
+  }
+  choreography(dt, t, enemy, combat, active, h) {
+    if (!combat || !enemy.monster) {
+      if (this.arena) this.arena.visible = false;
+      this.lastMonster = null;
+      this.crit = this.reward = 0;
+      return;
+    }
+    if (!this.arena) this.prepareArena();
+    this.arena.visible = true;
+    if (active && this.lastMonster !== enemy.monster) this.arrival = 0.55;
+    this.lastMonster = active ? enemy.monster : null;
+    const quiet = reduced.matches;
+    const boss = bosses.has(enemy.monster.id);
+    const fraction = combat.enemyHp / Math.max(1, combat.enemyMaxHp);
+    this.phase = boss ? (fraction > 0.66 ? 1 : fraction > 0.33 ? 2 : 3) : 0;
+    this.dungeon.visible = !!combat.dungeonId;
+    if (this.dungeon.visible)
+      this.lamps.forEach((lamp, i) => {
+        lamp.material.color.setHex([0x87e7ec, 0xefa348, 0xc483fd, 0xff615a][this.phase]);
+        lamp.scale.set(0.17, quiet ? 0.27 : 0.28 + 0.065 * Math.sin(t * 6 + i), 0.17);
+      });
+    const lead = enemy.monster.attackSpeed - combat.enemyTimer;
+    const warn = 1 - T.MathUtils.clamp(lead / 0.85, 0, 1);
+    this.warning.visible = !!active && warn > 0;
+    this.warning.material.opacity = 0.35 + 0.65 * warn;
+    this.warning.scale.setScalar(quiet ? 1 : 1.44 - 0.77 * warn);
+    this.warning.material.color.setHex(this.phase >= 2 ? 0xff4545 : 0xff9950);
+    const u = Math.max(0, (this.arrival || 0) / 0.55);
+    this.arrival = Math.max(0, (this.arrival || 0) - dt);
+    this.portal.visible = !!active && u > 0;
+    this.portal.scale.setScalar(0.45 + 1.08 * (1 - u));
+    this.portal.material.opacity = u;
+    if (active && u && !quiet) {
+      enemy.root.scale.multiplyScalar(1 - 0.76 * u * u);
+      enemy.root.position.y += Math.sin(u * Math.PI) * 0.44;
+    }
+    const flash = (this.crit || 0) / 0.42;
+    this.crit = Math.max(0, (this.crit || 0) - dt);
+    this.impact.visible = flash > 0;
+    this.impact.material.opacity = flash;
+    this.impact.scale.setScalar(quiet ? 0.76 : 1.53 - 1.41 * flash);
+    this.impact.position.set(enemy.root.position.x - 20.5, h, 0);
+    this.reward = Math.max(0, (this.reward || 0) - dt);
+    const f = 1 - this.reward / 1.15;
+    this.drops.forEach((drop, i) => {
+      const money = i < 8;
+      drop.visible = f < 1 && (money ? i < this.coins : !quiet);
+      if (!drop.visible) return;
+      const angle = i * 2.39996;
+      const r = quiet ? 0 : Math.sin(f * Math.PI) * (0.44 + 0.15 * (i % 4));
+      drop.position.set(
+        Math.cos(angle) * r - (money ? 5 * f * f : 0),
+        money ? 0.38 + 1.73 * Math.sin(f * Math.PI) : h * (0.24 + (i % 5) * 0.32) + f * 1.42,
+        Math.sin(angle) * r,
+      );
+      drop.rotation.set(quiet ? 1 : f * 8, angle, quiet ? 0 : f * 5);
+      drop.scale.setScalar(money ? 1 : 0.125 * (1 - f));
+      drop.material.opacity = 1 - f * f;
+    });
+  }
   status(enemy, combat) {
     this.tag.visible = !!enemy.monster && !!combat && !enemy.dead;
     if (!this.tag.visible) return;
     this.tag.position.set(enemy.root.position.x, enemy.height + 0.86, 16);
     const { enemyHp: hp, enemyMaxHp: max } = combat,
-      name = enemy.monster.name;
+      name = enemy.monster.name + (this.phase ? ' · ' + ['', 'I', 'II', 'III'][this.phase] : '');
     const key = name + ':' + hp + ':' + max;
     if (key === this.key) return;
     this.key = key;
@@ -278,6 +376,7 @@ export class CombatEffects {
     );
     this.hero.update(dt);
     this.enemy.update(dt);
+    this.choreography(dt, t, enemy, combat, active, h);
     this.status(enemy, combat);
   }
 }

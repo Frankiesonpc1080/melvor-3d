@@ -40,12 +40,19 @@ const assert = require('node:assert/strict');
       const p = new T.Vector3();
       let dogSteps = 0;
       const sky = { day: 0, wind: 0.12, rain: 0, snow: 0 };
+      const { villageEvents } = await import('./src/scene/VillageLife.js');
+      const { GameState } = await import('./src/state/gameState.js');
+      const game = new GameState();
+      const controller = {world:w,hero:{root:{position:new T.Vector3(0,0,-3.5)}},environment:sky};
+      const events = villageEvents(controller,game,{showToast(){}});
       for (let tick = 1540; tick < 6980; tick++) {
         const t = tick * 0.1;
         sky.hour = t / 30;
         w.animateVillagers(t, sky);
         w.storm.update(t, 0.1, sky);
         w.animateLife(t, 0.1, sky);
+        controller.elapsedTime=t;
+        events.update(.1);
         for (const [key, rig] of w.residents) {
           const { home, root, daily } = rig;
           const open = home.door.rotation.y > 1.33;
@@ -80,7 +87,7 @@ const assert = require('node:assert/strict');
         ['Delivery', 'Market basket', 'smithing hand prop'].every((k) => loads.has(k)),
         'arm props',
       );
-      check(meals.size === 6, 'fire circle ' + [...meals]);
+      check(meals.size === 8 && meals.has('smithing') && meals.has('herblore'), 'fire circle ' + [...meals]);
       let tags = 0,
         pursuit = 0;
       sky.hour = 10;

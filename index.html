@@ -33,12 +33,22 @@
   <link rel="stylesheet" href="./styles.css?v=20261216aa" />
   <link rel="stylesheet" href="./cozy.css?v=20261216aa" />
   <link rel="stylesheet" href="./cozy-panels.css?v=20261216aa" />
-  <link rel="stylesheet" href="./cozy-overlays.css?v=20261216aa" />
+  <link rel="stylesheet" href="./cozy-overlays.css?v=20261216ah" />
   <link rel="stylesheet" href="./village.css?v=20261216aa" />
   <link rel="stylesheet" href="./isle.css?v=20261216af" />
   <script type="importmap">
     {
       "imports": {
+        "./src/state/Cloud.js": "./src/state/Cloud.js?v=20261216ah",
+        "./src/state/SaveStore.js": "./src/state/SaveStore.js?v=20261216ah",
+        "./src/ui/DisplaySettings.js": "./src/ui/DisplaySettings.js?v=20261216ah",
+        "./src/ui/Green.js": "./src/ui/Green.js?v=20261216ah",
+        "./src/ui/Homes.js": "./src/ui/Homes.js?v=20261216ah",
+        "./src/ui/IslandSocial.js": "./src/ui/IslandSocial.js?v=20261216ah",
+        "./src/ui/JournalPlus.js": "./src/ui/JournalPlus.js?v=20261216ah",
+        "./src/ui/SaveHealth.js": "./src/ui/SaveHealth.js?v=20261216ah",
+        "./src/ui/TradeLedger.js": "./src/ui/TradeLedger.js?v=20261216ah",
+        "./src/ui/CloudTrade.js": "./src/ui/CloudTrade.js?v=20261216ah",
         "./src/ui/IconRenderer.js": "./src/ui/IconRenderer.js?v=20261216af",
         "./src/data/VillageDialogue.js": "./src/data/VillageDialogue.js?v=20261216aa",
         "./src/scene/VillageChat.js": "./src/scene/VillageChat.js?v=20261216aa",
@@ -57,7 +67,7 @@
         "./src/data/VillageWeatherLines.js": "./src/data/VillageWeatherLines.js?v=20261216aa",
         "./src/scene/Villagers.js": "./src/scene/Villagers.js?v=20261216aa",
         "./src/scene/VillageMotion.js": "./src/scene/VillageMotion.js?v=20261216aa",
-        "./src/scene/VillageSchedule.js": "./src/scene/VillageSchedule.js?v=20261216aa",
+        "./src/scene/VillageSchedule.js": "./src/scene/VillageSchedule.js?v=20261216ah",
         "./src/scene/VillageProps.js": "./src/scene/VillageProps.js?v=20261216aa",
         "./src/scene/VillageRoutes.js": "./src/scene/VillageRoutes.js?v=20261216aa",
         "./src/scene/Meadow.js": "./src/scene/Meadow.js?v=20261216aa",
@@ -92,19 +102,19 @@
         "./src/audio/WeaponSounds.js": "./src/audio/WeaponSounds.js?v=20261216aa",
         "./src/audio/SpellSounds.js": "./src/audio/SpellSounds.js?v=20261216aa",
         "./src/audio/SoundEngine.js": "./src/audio/SoundEngine.js?v=20261216aa",
-        "./src/scene/EffectsManager.js": "./src/scene/EffectsManager.js?v=20261216aa",
+        "./src/scene/EffectsManager.js": "./src/scene/EffectsManager.js?v=20261216ah",
         "./src/scene/LevelFestival.js": "./src/scene/LevelFestival.js?v=20261216aa",
         "./src/scene/Relics.js": "./src/scene/Relics.js?v=20261216aa",
         "./src/scene/AnimalDetails.js": "./src/scene/AnimalDetails.js?v=20261216aa",
         "./src/scene/AnimalMotion.js": "./src/scene/AnimalMotion.js?v=20261216aa",
         "./src/scene/ArenaArt.js": "./src/scene/ArenaArt.js?v=20261216aa",
         "./src/scene/Artisan.js": "./src/scene/Artisan.js?v=20261216aa",
-        "./src/scene/CombatEffects.js": "./src/scene/CombatEffects.js?v=20261216aa",
+        "./src/scene/CombatEffects.js": "./src/scene/CombatEffects.js?v=20261216ah",
         "./src/scene/EquipmentDetails.js": "./src/scene/EquipmentDetails.js?v=20261216aa",
         "./src/scene/HumanoidMotion.js": "./src/scene/HumanoidMotion.js?v=20261216aa",
         "./src/scene/PlayerMotion.js": "./src/scene/PlayerMotion.js?v=20261216aa",
         "./src/scene/Regalia.js": "./src/scene/Regalia.js?v=20261216aa",
-        "./src/scene/SkillMotion.js": "./src/scene/SkillMotion.js?v=20261216ab",
+        "./src/scene/SkillMotion.js": "./src/scene/SkillMotion.js?v=20261216ah",
         "./src/scene/TownHomesteads.js": "./src/scene/TownHomesteads.js?v=20261216aa",
         "./src/scene/TownIndustries.js": "./src/scene/TownIndustries.js?v=20261216aa",
         "./src/scene/TownGuilds.js": "./src/scene/TownGuilds.js?v=20261216aa",
@@ -125,15 +135,15 @@
         "./src/scene/Observatory.js": "./src/scene/Observatory.js?v=20261216aa",
         "./src/scene/Paving.js": "./src/scene/Paving.js?v=20261216aa",
         "./src/scene/Rituals.js": "./src/scene/Rituals.js?v=20261216aa",
-        "./src/scene/StationGrowth.js": "./src/scene/StationGrowth.js?v=20261216aa",
+        "./src/scene/StationGrowth.js": "./src/scene/StationGrowth.js?v=20261216ah",
         "./src/scene/TradeBenches.js": "./src/scene/TradeBenches.js?v=20261216aa",
         "./src/scene/Trades.js": "./src/scene/Trades.js?v=20261216aa",
-        "./src/scene/WorkLife.js": "./src/scene/WorkLife.js?v=20261216aa",
-        "./src/scene/Workwear.js": "./src/scene/Workwear.js?v=20261216aa",
+        "./src/scene/WorkLife.js": "./src/scene/WorkLife.js?v=20261216ah",
+        "./src/scene/Workwear.js": "./src/scene/Workwear.js?v=20261216ah",
         "./src/scene/StationUpgrades.js": "./src/scene/StationUpgrades.js?v=20261216aa",
         "./src/scene/ParkArt.js": "./src/scene/ParkArt.js?v=20261216aa",
         "./src/scene/ParkChildren.js": "./src/scene/ParkChildren.js?v=20261216aa",
-        "./src/scene/Playground.js": "./src/scene/Playground.js?v=20261216aa",
+        "./src/scene/Playground.js": "./src/scene/Playground.js?v=20261216ah",
         "./src/scene/SnowDay.js": "./src/scene/SnowDay.js?v=20261216aa",
         "./src/scene/SolsticeTree.js": "./src/scene/SolsticeTree.js?v=20261216aa",
         "./src/scene/Storm.js": "./src/scene/Storm.js?v=20261216aa",
@@ -143,11 +153,11 @@
         "./src/scene/Fairground.js": "./src/scene/Fairground.js?v=20261216aa",
         "./src/scene/ImpactMarks.js": "./src/scene/ImpactMarks.js?v=20261216aa",
         "./src/scene/SkillCamera.js": "./src/scene/SkillCamera.js?v=20261216aa",
-        "./src/scene/VillageLife.js": "./src/scene/VillageLife.js?v=20261216aa",
+        "./src/scene/VillageLife.js": "./src/scene/VillageLife.js?v=20261216ah",
         "./src/scene/Waterways.js": "./src/scene/Waterways.js?v=20261216aa",
         "./src/scene/WeatherGround.js": "./src/scene/WeatherGround.js?v=20261216aa",
         "./src/scene/WinterSports.js": "./src/scene/WinterSports.js?v=20261216aa",
-        "./src/ui/Cabin.js": "./src/ui/Cabin.js?v=20261216aa",
+        "./src/ui/Cabin.js": "./src/ui/Cabin.js?v=20261216ah",
         "./src/ui/CottageArt.js": "./src/ui/CottageArt.js?v=20261216aa",
         "./src/ui/CottagePets.js": "./src/ui/CottagePets.js?v=20261216aa",
         "./src/ui/Cursors.js": "./src/ui/Cursors.js?v=20261216aa",
@@ -157,24 +167,24 @@
         "./src/ui/Turntable.js": "./src/ui/Turntable.js?v=20261216aa",
         "./src/scene/PeerSkills.js": "./src/scene/PeerSkills.js?v=20261216ac",
         "./src/scene/PeerCombat.js": "./src/scene/PeerCombat.js?v=20261216ac",
-        "./src/scene/WorldGames.js": "./src/scene/WorldGames.js?v=20261216ae",
+        "./src/scene/WorldGames.js": "./src/scene/WorldGames.js?v=20261216ah",
         "./src/scene/Spectate.js": "./src/scene/Spectate.js?v=20261216ae",
         "./src/ui/PeerDetails.js": "./src/ui/PeerDetails.js?v=20261216aa",
         "./src/ui/Tabletop.js": "./src/ui/Tabletop.js?v=20261216ae",
         "./src/ui/Social.js": "./src/ui/Social.js?v=20261216ae",
         "three": "./vendor/three/three.module.js",
         "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
-        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216ag",
-        "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216ae",
-        "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216ac",
-        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216ac",
-        "./src/state/gameState.js": "./src/state/gameState.js?v=20261216ag",
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216ah",
+        "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216ah",
+        "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216ah",
+        "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216ah",
+        "./src/state/gameState.js": "./src/state/gameState.js?v=20261216ah",
         "./src/state/authManager.js": "./src/state/authManager.js?v=20261216aa"
       }
     }
   </script>
   <link rel="stylesheet" href="./winter-play.css?v=20261216aa" />
-  <link rel="stylesheet" href="./cottage.css?v=20261216aa" />
+  <link rel="stylesheet" href="./cottage.css?v=20261216ah" />
   <link rel="stylesheet" href="./frostfair.css?v=20261216aa" />
 </head>
 <body class="booting">
@@ -395,6 +405,10 @@
             <label for="login-password" class="welcome-label">Password</label>
             <input id="login-password" class="search-input welcome-input" type="password" placeholder="Your password" autocomplete="current-password" />
           </div>
+          <div class="welcome-field">
+            <label class="welcome-label" for="cloud-email">Cloud email · leave blank for local saves</label>
+            <input class="search-input welcome-input" type="email" id="cloud-email" autocomplete="off" placeholder="Use your cloud password above" />
+          </div>
           <button type="submit" id="btn-auth-login" class="btn btn-primary welcome-start-btn">Return to the isle</button>
         </form>
 
@@ -437,7 +451,7 @@
 
           <button type="submit" id="btn-auth-register" class="btn btn-primary welcome-start-btn">Create character &amp; play</button>
         </form>
-        <div class="welcome-sub">Your adventurer and progress stay in this browser.</div>
+        <div class="welcome-sub">Start locally. Link your character in Settings → Cloud saves.</div>
       </div>
       </section>
       <div class="festoon" aria-hidden="true">
@@ -447,6 +461,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261216ag"></script>
+  <script type="module" src="./src/main.js?v=20261216ah"></script>
 </body>
 </html>

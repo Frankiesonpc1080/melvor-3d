@@ -45,6 +45,7 @@ const { chromium } = require('playwright-core');
         for (const [id, rack] of growth.yards) {
           const count = rack.casing.geometry.attributes.position.count;
           check(count > (old[id] || 0) && rack.rank === i + 1, id + ' upgrade ' + level);
+          check(Boolean(rack.pennant) === level >= 99, id + ' pennant ' + level);
           old[id] = count;
           const mesh = rack.upgrade;
           if (!i) check(!mesh, id + ' base station');
@@ -134,6 +135,11 @@ const { chromium } = require('playwright-core');
         workLife.reward.visible && workLife.reward.children[0]?.name === sc.handwork.product.name,
         'perfect bonus model',
       );
+      state.mastery['fletching:' + id] = d.xpForLevel(99);
+      workLife.completed.fletching = 5;
+      workLife.complete({ skill: 'fletching', targetId: id });
+      tick(3);
+      check(workLife.flare?.rank === 99 && workLife.stars.visible, 'mastery halo');
       sc.world.animateVillagers = animate;
       game.stopActivity();
       tick(2);
