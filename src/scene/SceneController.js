@@ -1,3 +1,4 @@
+import { SkillEffects } from './SkillEffects.js';
 import { CombatEffects } from './CombatEffects.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -56,6 +57,7 @@ export class SceneController {
     this.hero = new CharacterBuilder(this.scene, false);
     this.enemy = new EnemyBuilder(this.scene);
     this.effects = new EffectsManager(this.scene);
+    this.skillFx = new SkillEffects(this.scene);
     this.combatFx = new CombatEffects(this.scene);
     this.remotePlayers = new Map();
 
@@ -244,6 +246,7 @@ export class SceneController {
   syncState(game) {
     const s = game.state;
     const act = s.activeActivity;
+    this.activity = act;
     this.combat = act?.type === 'combat' ? s.combat : null;
     this.combatStats = this.combat ? game.getCombatStats() : null;
 
@@ -470,8 +473,10 @@ export class SceneController {
     this.world.update(this.elapsedTime, dt);
     const active = this.combat && !this.combat.respawning ? this.enemy.monster : null;
     this.hero.windup = active ? Math.max(0,1-(this.combatStats.attackSpeed-this.combat.playerTimer)/.36) : 0;
-    this.hero.attackStyle = this.combatStats?.combatType;
+    const action = this.activity?.trees?.[0] ?? this.activity;
+    this.hero.skillPhase = action?.duration > 0 ? (action.elapsed / action.duration) % 1 : (this.elapsedTime / 2) % 1;
     this.hero.update(this.elapsedTime, dt);
+    this.skillFx.update(this.hero, this.elapsedTime, dt, this.hero.skillPhase, this.hero.isMoving ? 'idle' : this.hero.mode);
     for (const entry of this.remotePlayers.values()) {
       entry.char.update(this.elapsedTime, dt);
     }

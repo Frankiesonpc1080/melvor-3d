@@ -1,3 +1,6 @@
+import { playerMotion } from './PlayerMotion.js';
+import { skillMotion } from './SkillMotion.js';
+import { ITEMS } from '../data/gameData.js';
 import { adventurer } from './Art.js';
 import * as THREE from 'three';
 import { outfit, clearGear } from './GearArt.js';
@@ -30,6 +33,9 @@ export class CharacterBuilder {
     this.nameplateKey = '';
 
     this.buildBody();
+    this.joints = [this.headGroup, this.torsoGroup, this.leftLeg, this.rightLeg,
+      this.leftKnee, this.rightKnee, this.leftArmPivot, this.rightArmPivot, this.leftElbow,
+      this.rightElbow, this.leftWrist, this.rightWrist];
     adventurer(this);
     this.buildGearSlots();
     // Keep footwork local to the rig, without moving the network position.
@@ -123,6 +129,8 @@ export class CharacterBuilder {
   }
 
   syncAppearance(equipment, activeActivity, toolColors, combatStyle = 'attack') {
+    this.weapon = ITEMS[equipment.weapon] || null;
+    this.combatStyle = combatStyle;
     outfit(this, equipment, activeActivity?.type || 'idle', toolColors, combatStyle);
   }
 
@@ -141,12 +149,16 @@ export class CharacterBuilder {
   }
 
   update(t, dt) {
-    this.step.position.set(0,0,0);
+    for (const joint of this.joints) joint.rotation.set(0, 0, 0);
+    this.step.position.set(0, 0, 0);
+    if (this.mode !== 'combat') this.swingImpulse = 0;
+    this.recoilImpulse = Math.max(0, this.recoilImpulse - dt * 4.5);
     const dx = this.targetPos.x - this.root.position.x;
     const dz = this.targetPos.z - this.root.position.z;
     const dist = Math.hypot(dx, dz);
 
     if (dist > 0.14) {
+      this.swingImpulse = 0;
       this.isMoving = true;
       const speed = Math.min(dist / dt, 13.0);
       const step = Math.min(dist, speed * dt);
@@ -172,10 +184,7 @@ export class CharacterBuilder {
     }
 
     this.isMoving = false;
-    const jumpY = this.mode === 'agility' ? Math.abs(Math.sin(t * 5.5)) * 0.65 : 0;
-    this.root.position.y = THREE.MathUtils.lerp(this.root.position.y, this.targetPos.y + jumpY, Math.min(1, dt * 12));
-    this.leftLeg.rotation.x = THREE.MathUtils.lerp(this.leftLeg.rotation.x, 0, dt * 10);
-    this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, 0, dt * 10);
+    this.root.position.y = THREE.MathUtils.lerp(this.root.position.y, this.targetPos.y, Math.min(1, dt * 12));
 
     const ldx = this.lookTarget.x - this.root.position.x;
     const ldz = this.lookTarget.z - this.root.position.z;
@@ -187,11 +196,19 @@ export class CharacterBuilder {
       this.root.rotation.y += diff * Math.min(1, dt * 10);
     }
 
-    if (this.swingImpulse > 0) this.swingImpulse = Math.max(0, this.swingImpulse - dt * 4.0);
-    if (this.recoilImpulse > 0) this.recoilImpulse = Math.max(0, this.recoilImpulse - dt * 4.5);
+    this.torsoGroup.position.y = .72;
+    if (this.mode === 'combat') {
+      const phase = this.isRemote ? (t % 2.4) / .9
+        : this.swingImpulse > 0 ? 1 - .62 * this.swingImpulse
+        : this.windup > 0 ? .38 * this.windup : -1;
+      playerMotion(this, t, phase, this.weapon, this.combatStyle);
+      this.swingImpulse = Math.max(0, this.swingImpulse - dt / .52);
+      return;
+    }
+    if (this.mode !== 'idle' && skillMotion(this, t, this.skillPhase ?? (t / 2) % 1, this.mode)) return;
 
     const breath = Math.sin(t * 2.5);
-    this.leftKnee.rotation.x = this.rightKnee.rotation.x = .06 + jumpY;
+    this.leftKnee.rotation.x = this.rightKnee.rotation.x = .06;
     this.rightArmPivot.rotation.z = this.leftArmPivot.rotation.z = 0;
     this.leftElbow.rotation.x = -.21 + breath * .05;
     this.rightElbow.rotation.x = -.24 - breath * .05;
@@ -201,64 +218,8 @@ export class CharacterBuilder {
     this.torsoGroup.rotation.x = -this.recoilImpulse * 0.25;
     this.torsoGroup.position.y = 0.72 + Math.sin(t * 2.5) * 0.025;
 
-    if (this.mode === 'woodcutting' || this.mode === 'mining' || this.mode === 'smithing' || this.mode === 'crafting') {
-      const swing = Math.sin(t * 8.0);
-      this.rightArmPivot.rotation.x = -.61 + swing * .55;
-      this.rightElbow.rotation.x = -.55 + swing * .36;
-      this.rightWrist.rotation.x = .5 + swing * .11;
-      this.torsoGroup.rotation.x += .17 + swing * .13;
-      this.headGroup.rotation.x = .12;
-      this.rightArmPivot.rotation.z = -0.25;
-      this.leftArmPivot.rotation.x = -0.35;
-      this.torsoGroup.rotation.y = swing * 0.15;
-    } else if (this.mode === 'fishing') {
-      this.rightArmPivot.rotation.x = -.36;
-      this.leftArmPivot.rotation.x = -.17;
-      this.leftElbow.rotation.x = -.76;
-      this.rightElbow.rotation.x = -.62 + breath * .085;
-      this.rightWrist.rotation.x = .93;
-      this.headGroup.rotation.x = .17;
-    } else if (this.mode === 'combat') {
-      const draw = this.windup || 0;
-      const follow = this.swingImpulse;
-      const magic = this.attackStyle === 'magic';
-      const ranged = this.attackStyle === 'ranged';
-      const stride = follow || draw ** 3;
-      this.step.position.z = (magic || ranged ? .17 : 1.19)*stride;
-      this.step.position.y = .18 + Math.sin(stride*Math.PI)*.083;
-      this.leftLeg.rotation.x = -.28*stride;
-      this.rightLeg.rotation.x = .26*stride;
-      this.torsoGroup.rotation.x += .19*follow - .11*draw;
-      this.rightArmPivot.rotation.x = magic ? -.52-1.6*draw-.92*follow : -.46-1.31*draw-.71*follow;
-      this.rightElbow.rotation.x = -.68-.59*draw+.55*follow;
-      this.leftElbow.rotation.x = ranged ? -.34 : -.65;
-      this.rightWrist.rotation.x = .55 + .88*follow;
-      this.rightArmPivot.rotation.z = -.39*draw + .17*follow;
-      this.leftArmPivot.rotation.x = -.67 - (magic||ranged ? .81*(draw+follow) : 0);
-      this.torsoGroup.rotation.y = -.46*draw+.47*follow;
-    } else if (this.mode === 'astrology' || this.mode === 'runecrafting' || this.mode === 'summoning') {
-      this.rightWrist.rotation.x = .77;
-      this.rightArmPivot.rotation.x = -1.35 + Math.sin(t * 3.5) * 0.2;
-      this.leftArmPivot.rotation.x = -1.1 + Math.cos(t * 3.5) * 0.2;
-      this.torsoGroup.rotation.y = 0;
-    } else if (this.mode === 'agility') {
-      this.rightArmPivot.rotation.x = Math.sin(t * 11) * 0.8;
-      this.leftArmPivot.rotation.x = -Math.sin(t * 11) * 0.8;
-      this.leftLeg.rotation.x = -Math.sin(t * 11) * 0.7;
-      this.rightLeg.rotation.x = Math.sin(t * 11) * 0.7;
-    } else if (this.mode !== 'idle') {
-      this.rightElbow.rotation.x = -.57 + .16 * Math.cos(t * 4.5);
-      this.leftElbow.rotation.x = -.75;
-      this.rightWrist.rotation.x = 1.08;
-      this.headGroup.rotation.x = .24;
-      this.rightArmPivot.rotation.x = -0.75 + Math.sin(t * 4.5) * 0.22;
-      this.leftArmPivot.rotation.x = -0.3;
-      this.torsoGroup.rotation.y = Math.sin(t * 2.5) * 0.1;
-    } else {
-      this.rightArmPivot.rotation.x = Math.sin(t * 2.5) * 0.06;
-      this.leftArmPivot.rotation.x = -Math.sin(t * 2.5) * 0.06;
-      this.torsoGroup.rotation.y = 0;
-    }
+    this.rightArmPivot.rotation.x = breath * .06;
+    this.leftArmPivot.rotation.x = -breath * .06;
   }
 
   buildNameplate() {

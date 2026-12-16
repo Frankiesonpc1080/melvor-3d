@@ -173,7 +173,7 @@ export function outfit(hero, equipment, type, tools, style) {
       if (s > 0 && gear.ring) p('gem', color('ring'), 0.16, 0, 0.036, 0.11, 0.114, 0.102);
     });
   }
-  if (gear.shield)
+  if (gear.shield && ['idle', 'combat'].includes(type))
     attach(hero, hero.shieldGroup, (p) => {
       fitting(p, gear.shield, -0.255, 0, 0, 0.137, 'y');
       for (const [x, r, c] of [
@@ -196,7 +196,7 @@ export function outfit(hero, equipment, type, tools, style) {
           0.061,
         );
     });
-  attach(hero, hero.handItemGroup, (p) => held(p, type, tools, style, gear.weapon));
+  attach(hero, hero.handItemGroup, (p) => held(p, type, tools, style, ['idle', 'combat'].includes(type) ? gear.weapon : null));
   hero.gearKey = key;
 }
 
@@ -222,7 +222,24 @@ function held(p, type, tools, style, item) {
     shaft(gold, -0.24, 0.111, 0.06);
     shaft(gold, 0.128, 0.11, 0.05);
   }
-  if (type === 'fishing') {
+  if (type === 'cooking') {
+    grip(.42);
+    p('puff', wood, 0, 0, .52, .23, .075, .31);
+    p('puff', 0xe49341, 0, .04, .52, .18, .05, .23);
+  } else if (type === 'astrology') {
+    for (let i = 0; i < 3; i++) {
+      const r = .14 + i * .045;
+      shaft(0x36477b, i * .22, r, .22);
+      shaft(gold, i * .22 + .1, r + .03, .044);
+    }
+    shaft(0x87eeff, .57, .19, .025);
+  } else if (type === 'firemaking') {
+    shaft(wood, .12, .13, .55);
+    shaft(0xff9837, .4, .12, .05);
+  } else if (type === 'farming') {
+    grip(.34);
+    p('tip', c, 0, 0, .47, .25, .32, .08, axis);
+  } else if (type === 'fishing') {
     grip(0.33);
     p('tip', tools?.rod || wood, 0, 0.29, 1.003, 0.089, 1.51, 0.089, 1.174);
     p('band', gold, 0, -0.082, 0.22, 0.174, 0.088, 0.174, 0, 0, axis);
@@ -234,7 +251,7 @@ function held(p, type, tools, style, item) {
     for (const s of sides)
       p('tip', tools?.pickaxe || c, s * 0.196, 0, 0.644, 0.167, 0.45, 0.161, 0, s * 0.31, -s * axis);
     shaft(gold, 0.712, 0.172, 0.067);
-  } else if (type === 'crafting' || type === 'smithing') {
+  } else if (type === 'crafting' || type === 'smithing' || type === 'township') {
     grip(0.61);
     p('box', dark, 0, 0, 0.542, 0.231, 0.422, 0.25);
     for (const s of sides) p('box', c, 0, s * 0.207, 0.542, 0.247, 0.068, 0.266);
