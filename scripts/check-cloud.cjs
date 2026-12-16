@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
  try {
-  let row,profile,verified=false;
+  let busy=false,row,profile,verified=false;
   const errors=[];
   let dropResponse=false;
   async function device(){
@@ -17,6 +17,7 @@ const assert=require('node:assert/strict');
     });
     await p.route('https://*.supabase.co/**',async route=>{
       const req=route.request(),u=new URL(req.url());
+      if(u.pathname==='/rest/v1/rpc/island_play_session')return route.fulfill({json:!busy});
       if(u.pathname==='/rest/v1/rpc/island_devices'){
         const rows=[{id:'here',current:true,agent:'Chrome Windows',started:new Date().toISOString()}];
         if(!req.postDataJSON().sign_out)rows.push({id:'there',current:false,agent:'Safari iPhone',started:new Date().toISOString()});
@@ -121,6 +122,12 @@ const assert=require('node:assert/strict');
   await q.check('#remember-cloud');
   await q.fill('#login-password','cloud-example');
   await q.fill('#cloud-email','tester@example.invalid');
+  busy=true;
+  await q.click('#btn-auth-login');
+  await q.waitForFunction(()=>document.querySelector('#auth-error').textContent.includes('Already playing'));
+  assert.ok(await q.isVisible('#auth-overlay'));
+  busy=false;
+  await q.fill('#login-password','cloud-example');
   await q.click('#btn-auth-login');
   await q.waitForSelector('#auth-overlay',{state:'hidden'});
   assert.equal(await q.evaluate(()=>game.state.gp),472);

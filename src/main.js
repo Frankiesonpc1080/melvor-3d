@@ -264,7 +264,7 @@ if (sessionAccount) {
       enterAccount(account,false);
     }).catch(error=>{
       if(error.expired && ui.rememberedCloud()===remembered) ui.forgetCloud();
-      hint.textContent='Please sign in again to continue.';
+      hint.textContent=error.busy ? error.message : 'Please sign in again to continue.';
     }).finally(()=>{ui.authBusy=false});
   } else if (recovery) ui.showPasswordReset(recovery);
   else if (confirmedLink) {
@@ -427,15 +427,18 @@ mp.on('chat_message', (msg) => {
   }
 });
 
-document.addEventListener('visibilitychange', () => {
+document.addEventListener('visibilitychange', async () => {
   if (document.hidden) {
     hiddenAt = Date.now();
     game.save();
   } else if (hiddenAt) {
-    const seconds = (Date.now() - hiddenAt) / 1000;
+    const since=hiddenAt;
+    const current=await ui.checkPlaySession();
+    if(document.hidden || hiddenAt!==since)return;
+    const seconds = (Date.now() - since) / 1000;
     hiddenAt = 0;
     lastTime = performance.now();
-    if (!sceneCtrl.login && seconds > 0) {
+    if (current && !sceneCtrl.login && seconds > 0) {
       const summary = game.tick(seconds);
       if (summary?.elapsedSec >= 15) ui.showToast('While away · +' + summary.xp + ' XP · +' + summary.taxes + ' township GP', 'info');
     }
@@ -453,7 +456,7 @@ function animate(now) {
   let dt = elapsed;
   lastTime = now;
 
-  if (!sceneCtrl.login) {
+  if (!sceneCtrl.login && !ui.savingLogout) {
     game.tick(dt);
   }
   dt = Math.min(.1,dt);

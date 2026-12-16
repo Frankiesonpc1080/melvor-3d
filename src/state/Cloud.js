@@ -10,6 +10,7 @@ export class CloudSlot {
   }
   async request(path, method, body) {
     const headers = { apikey: this.project.key, 'Content-Type':'application/json' };
+    if(this.playId && path.startsWith('/rest/'))headers['X-Client-Info']='isle/'+this.playId;
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     if (path.startsWith('/rest/')) headers.Prefer = 'return=representation';
     const json=JSON.stringify(body);
@@ -59,12 +60,24 @@ export class CloudSlot {
     }
     return this.open(auth);
   }
+  async play(action,previous_id=null){
+    return this.request('/rest/v1/rpc/island_play_session','POST',{action,player_id:this.playId,previous_id});
+  }
   async open(auth) {
     this.profile=auth.user.user_metadata || {};
     this.owner = auth.user.id;
     this.token = auth.access_token;
     this.refresh = auth.refresh_token;
     this.expires = Date.now() + auth.expires_in*1000;
+    this.playId=crypto.randomUUID();
+    const key='isle-play:'+this.owner;
+    const previous=performance.getEntriesByType('navigation')[0]?.type==='reload' ? sessionStorage.getItem(key) : null;
+    if(await this.play('claim',previous)!==true){
+      if(!this.restoring)await this.request('/auth/v1/logout?scope=local','POST').catch(()=>{});
+      throw Object.assign(Error('Already playing on another device or tab. Log out there first, or wait one minute after closing it and try again.'),{busy:true});
+    }
+    sessionStorage.setItem(key,this.playId);
+    this.renewed=Date.now();
     if(!this.slot){
       const slots=await this.request('/rest/v1/island_saves?select=slot&order=updated_at.desc','GET');
       const prefix='melvor3d_save_acct_';
@@ -130,6 +143,8 @@ export function cloudSaves(game,ui) {
     if(ui.rememberedCloud()===oldToken) localStorage.setItem(sessionKey,newToken);
   }
   function disconnect() {
+    const old=client;
+    if(old?.renewed) old.play('release').catch(()=>{});
     client=latest=null;
     enabled=false;
     status('Disconnected');
@@ -140,6 +155,34 @@ export function cloudSaves(game,ui) {
       ui.forgetCloud(); disconnect(); }
     else if (['conflict','error','corrupt'].includes(e.kind)) enabled=false;
   });
+  let renewal;
+  function renew(){
+    if (!renewal) renewal=renewSession().finally(()=>{renewal=null});
+    return renewal;
+  }
+  async function renewSession(){
+    const slot=client;
+    if(!slot?.renewed || document.hidden)return;
+    try{
+      const start=Date.now();
+      await slot.ensureFresh();
+      if(await slot.play('renew')===true){slot.renewed=start;return}
+    }catch(e){
+      if(!e.expired && Date.now()-slot.renewed<55000)return;
+    }
+    if(client!==slot)return;
+    disconnect();
+    ui.closeModal();
+    ui.hooks.onLogout();
+    ui.showAuthError('Cloud play session ended. Sign in again to load your latest save.');
+  }
+  setInterval(renew,15000);
+  ui.checkPlaySession=async()=>{
+    const slot=client;
+    if(!slot?.renewed || Date.now()-slot.renewed<30000)return true;
+    await renew();
+    return client===slot;
+  };
   async function upload() {
     if (writing || !client || game.saveKey!==client.deviceKey) return;
     const session=client;
@@ -192,6 +235,19 @@ export function cloudSaves(game,ui) {
     else sync();
   });
   ui.flushCloud=sync;
+  ui.finishCloudSession=async()=>{
+    if(!client)return true;
+    if(game.state.tradeEscrow || ui.tradeSession?.preparing){
+      ui.showToast('Wait for the trade to settle before logging out.','warn');
+      return false;
+    }
+    if(!enabled)return true;
+    if(writing || !await upload()){
+      ui.showToast('Save not confirmed. Please retry Log Out after syncing.','warn');
+      return false;
+    }
+    return true;
+  };
   ui.saveNow=async()=>{
     if (!enabled || game.state.tradeEscrow) {
       if (game.save()) ui.showToast('Saved on this device.', 'info');
@@ -199,6 +255,7 @@ export function cloudSaves(game,ui) {
     else if (await upload()) ui.showToast('Saved to the cloud.', 'info');
   };
   ui.pauseCloud=()=>{enabled=false;status('Cloud changed. Reconnect and compare saves.')};
+  ui.hasCloudSession=()=>!!client?.token || !!ui.auth.currentAccount?.cloudKey;
   ui.cloudClient=()=>client?.token && client.deviceKey===game.saveKey &&
     (enabled || game.state.tradeEscrow?.cloud) ? client : null;
   ui.sendAccountMail=(email,recover)=>new CloudSlot('').request(
@@ -235,7 +292,7 @@ export function cloudSaves(game,ui) {
     const session=await slot.request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:token});
     if(ui.rememberedCloud()!==token) throw Error('Session changed.');
     rotate(token,session.refresh_token);
-    return openCharacter('',next=>next.open(session),true);
+    return openCharacter('',next=>{next.restoring=true;return next.open(session)},true);
   };
   ui.cloudLogin=(username,email,password,difficulty,remember)=>{
     const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
@@ -243,6 +300,14 @@ export function cloudSaves(game,ui) {
   };
   async function openCharacter(username,connect,remember=false){
     const next=new CloudSlot(username ? ui.auth.getSaveKey(username.trim().toLowerCase()) : '');
+    try{
+      return await loadCharacter(next,username,connect,remember);
+    }catch(error){
+      if(next.renewed)await next.play('release').catch(()=>{});
+      throw error;
+    }
+  }
+  async function loadCharacter(next,username,connect,remember){
     let row=await connect(next);
     username=next.character || username;
     const clean=username.trim().toLowerCase();
@@ -303,6 +368,14 @@ export function cloudSaves(game,ui) {
         ui.renderAll();
         return 'Character renamed.';
       });
+    }
+    if(ui.auth.currentAccount?.cloudKey){
+      const info=document.createElement('p');
+      info.id='cloud-status';
+      info.className='card-meta';
+      info.textContent=message;
+      parent.querySelector('.save-tools').before(info);
+      return;
     }
     const section=document.createElement('details');
     section.className='extra-tools';

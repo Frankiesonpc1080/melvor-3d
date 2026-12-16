@@ -265,11 +265,16 @@ export class UIManager {
     });
 
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
-    document.getElementById('btn-logout').addEventListener('click', () => {
+    document.getElementById('btn-logout').addEventListener('click', async e => {
+      const button=e.currentTarget;
+      button.disabled=true;
+      this.savingLogout=true;
+      try {
+        if(this.finishCloudSession && !await this.finishCloudSession())return;
+      } finally { this.savingLogout=false; button.disabled=false; }
       toggleMenu(false);
       this.navFilter.value = '';
       this.filterNav();
-      this.flushCloud?.();
       if (this.hooks.onLogout) this.hooks.onLogout();
     });
     document.getElementById('btn-reset-account').addEventListener('click', () => this.openResetConfirmModal());
@@ -2810,7 +2815,7 @@ export class UIManager {
       return;
     }
     const cloud = cloudPair(this,peer);
-    if ((this.cloudClient?.() || peer.cloudOwner) && !cloud)
+    if ((this.hasCloudSession?.() || this.cloudClient?.() || peer.cloudOwner) && !cloud)
       return this.showToast('Both players must sync distinct cloud accounts, or both use local mode.', 'warn');
     const tradeId = crypto.randomUUID();
     this.tradeSession = {
@@ -3214,7 +3219,7 @@ export class UIManager {
     if (msg.type === 'trade_request_v2' || msg.type === 'trade_invite' || msg.type === 'trade_cloud') {
       const peer = this.mp.peers.get(msg.from);
       const cloud = cloudPair(this,peer);
-      if (msg.type === 'trade_cloud' ? !cloud : this.cloudClient?.() || peer.cloudOwner)
+      if (msg.type === 'trade_cloud' ? !cloud : this.hasCloudSession?.() || this.cloudClient?.() || peer.cloudOwner)
         return this.mp.sendDirect(msg.from, {type:'trade_decline',tradeId:msg.tradeId});
       if (partner === this.auth?.currentAccount?.usernameLower || msg.type === 'trade_invite' || this.tradeSession || this.incomingTrade || this.game.state.tradeEscrow) {
         this.mp?.sendDirect(msg.from, { type: 'trade_decline', tradeId: msg.tradeId, reason: 'busy' });
