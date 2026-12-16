@@ -1279,7 +1279,7 @@ export class UIManager {
               <div class="card-top">
                 <div class="card-title-col">
                   <div class="card-name">${o.name}</div>
-                  <div class="card-meta">Lv ${o.level} • ${o.interval}s • ${o.xp} XP • ${o.gp} GP</div>
+                  <div class="card-meta">Lv ${o.level} • ${o.interval}s • ${o.xp} XP • ${o.gp + this.game.perk('agility', 'race')} GP</div>
                 </div>
                 ${built
                   ? '<span class="badge badge-green">Built</span>'
@@ -1612,7 +1612,7 @@ export class UIManager {
                     <div class="card-icon" style="width:28px;height:28px">${itemIconHtml(it, 24)}</div>
                     <div class="card-title-col">
                       <div class="card-name" style="font-size:12px">${it.name}</div>
-                      <div class="bank-qty">×${qty.toLocaleString()} • ${it.value} GP</div>
+                      <div class="bank-qty">×${qty.toLocaleString()} • ${this.game.saleValue(it)} GP</div>
                     </div>
                   </div>
                   <div class="bank-actions">
@@ -1685,8 +1685,8 @@ export class UIManager {
         ${SHOP_UPGRADES.materials.map((m) => `
           <div class="action-card">
             <div class="card-top">
-              <div class="card-icon">${itemIconHtml(ITEMS[m.itemId], 24)}</div><div class="card-title-col"><div class="card-name">${m.qty}× ${ITEMS[m.itemId]?.name || m.itemId}</div><div class="card-meta">${m.desc}</div></div>
-              <button class="btn btn-primary btn-sm" data-action="buy-mat" data-id="${m.itemId}" ${this.game.state.gp >= m.cost ? '' : 'disabled'}>${m.cost} GP</button>
+              <div class="card-icon">${itemIconHtml(ITEMS[m.itemId], 24)}</div><div class="card-title-col"><div class="card-name">${this.game.packQuantity(m)}× ${ITEMS[m.itemId]?.name || m.itemId}</div><div class="card-meta">${m.desc}</div></div>
+              <button class="btn btn-primary btn-sm" data-action="buy-mat" data-id="${m.itemId}" ${this.game.state.gp >= this.game.packCost(m) ? '' : 'disabled'}>${this.game.packCost(m)} GP</button>
             </div>
           </div>
         `).join('')}

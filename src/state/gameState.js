@@ -1,3 +1,6 @@
+import { errands } from '../data/VillageErrands.js';
+import { tastes, giftPoints } from '../data/VillageGifts.js';
+import { perks } from '../data/VillagePerks.js';
 import { quests } from '../data/VillageQuests.js';
 import { stories } from '../data/VillageStories.js';
 import {
@@ -41,23 +44,39 @@ const SAVE_KEY = 'melvor3d_save_v2';
 const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 
 const questGivers = Object.create(null);
-for (const [skill, quest] of Object.entries(quests)) (questGivers[quest.task] ??= []).push(skill);
+const chains = Object.create(null);
+for (const [skill, first] of Object.entries(quests)) {
+  chains[skill] = [first, ...errands[skill]];
+  for (const {task} of chains[skill]) (questGivers[task] ??= new Set()).add(skill);
+}
 
-// Store decisions and quest milestones only. Friendship is derived, never farmed by replay.
+function points(f) {
+  const done = f.questIndex + Number(f.status === 'claimed');
+  return Math.min(100, f.giftPoints + 20 * f.choices.length + (done ? 40 + 10 * (done - 1) : 0));
+}
+
 function loadFriends(saved) {
   const friends = {};
-  for (const [skill, quest] of Object.entries(quests)) {
+  for (const [skill, chain] of Object.entries(chains)) {
     const raw = saved?.[skill];
-    const status = ['active', 'ready', 'claimed'].includes(raw?.status) ? raw.status : 'new';
-    const progress = status === 'new' ? 0 : status === 'active'
-      ? Math.min(quest.count - 1, Math.max(0, Math.floor(Number(raw.progress) || 0))) : quest.count;
+    const integer = v => Number.isSafeInteger(v) && v > 0 ? v : 0;
+    let questIndex = Math.min(chain.length - 1, integer(raw?.questIndex));
+    let status = ['active', 'ready', 'claimed'].includes(raw?.status) ? raw.status : 'new';
+    // Legacy saves recorded the first quest as claimed without a chain index.
+    if (status === 'claimed' && questIndex < chain.length - 1) {
+      questIndex++;
+      status = 'new';
+    }
+    const {count} = chain[questIndex];
+    const progress = status === 'new' ? 0 : status === 'active' ? Math.min(count - 1, integer(raw.progress)) : count;
     const choices = [];
     for (const topic of stories[skill]) {
       const pick = raw?.choices?.[choices.length];
-      if (!Number.isInteger(pick) || !topic.choices[pick] || (choices.length === 2 && status !== 'claimed')) break;
+      if (!Number.isInteger(pick) || !topic.choices[pick] || (choices.length === 2 && !questIndex)) break;
       choices.push(pick);
     }
-    friends[skill] = { status, progress, choices };
+    const gifts = integer(raw?.gifts);
+    friends[skill] = { status, progress, choices, questIndex, gifts, giftPoints:Math.min(100, gifts*10, integer(raw?.giftPoints)) };
   }
   return friends;
 }
@@ -194,10 +213,52 @@ export class GameState {
   friend(skill) {
     if (!Object.hasOwn(quests, skill)) return null;
     const f = this.state.friendships[skill];
-    return { ...f, choices: [...f.choices], points: 20 * f.choices.length + (f.status === 'claimed' ? 40 : 0) };
+    return { ...f, choices: [...f.choices], points: points(f) };
   }
 
-  saveFriendship() {
+  quests(skill) {
+    return chains[skill];
+  }
+
+  quest(skill) {
+    return chains[skill][this.state.friendships[skill].questIndex];
+  }
+
+  perk(skill, effect) {
+    const list = perks[skill];
+    if (!list) return 0;
+    const bonus = list.find(entry => entry.effect === effect);
+    return bonus && points(this.state.friendships[skill]) >= bonus.points ? bonus.value : 0;
+  }
+
+  giftTaste(skill, itemId) {
+    const t = tastes[skill];
+    if (t.loves.includes(itemId)) return 'loved';
+    if (t.likes.includes(itemId)) return 'liked';
+    if (t.dislikes.includes(itemId)) return 'disliked';
+    return 'neutral';
+  }
+
+  giveGift(skill, itemId) {
+    const before = this.friend(skill);
+    if (!before || typeof itemId !== 'string' || !Object.hasOwn(ITEMS, itemId) ||
+        !(this.state.bank[itemId] >= 1) || !this.removeItem(itemId, 1)) {
+      return {ok:false, message:'Choose an item you have in the bank.'};
+    }
+    const taste = this.giftTaste(skill, itemId);
+    const f = this.state.friendships[skill];
+    f.gifts++;
+    f.giftPoints += Math.min(100 - before.points, giftPoints[taste]);
+    this.saveFriendship(skill, before.points);
+    return {ok:true, message:tastes[skill][taste]};
+  }
+
+  saveFriendship(skill, previous) {
+    const current = points(this.state.friendships[skill]);
+    for (const bonus of perks[skill]) {
+      if (previous < bonus.points && current >= bonus.points)
+        this.emit('toast', { text: 'Friendship perk unlocked · ' + bonus.name, kind: 'levelup' });
+    }
     this.save();
     this.emit('state_changed');
     return true;
@@ -207,22 +268,24 @@ export class GameState {
     const f = this.friend(skill);
     if (!f || !Number.isInteger(index)) return false;
     const topic = stories[skill][f.choices.length];
-    if (!topic?.choices[index] || f.points < [0, 20, 60][f.choices.length]) return false;
+    if ((f.choices.length === 2 && !f.questIndex) || !topic?.choices[index] || f.points < [0, 20, 60][f.choices.length]) return false;
     this.state.friendships[skill].choices.push(index);
-    return this.saveFriendship();
+    return this.saveFriendship(skill, f.points);
   }
 
   acceptQuest(skill) {
-    if (this.friend(skill)?.status !== 'new') return false;
+    const f = this.friend(skill);
+    if (f?.status !== 'new' || f.points < [0,60,80][f.questIndex]) return false;
     this.state.friendships[skill].status = 'active';
-    return this.saveFriendship();
+    return this.saveFriendship(skill, f.points);
   }
 
   advanceQuest(task, amount = 1, silent = false) {
     for (const skill of questGivers[task] || []) {
       const f = this.state.friendships[skill];
       if (f.status !== 'active') continue;
-      const quest = quests[skill];
+      const quest = this.quest(skill);
+      if (quest.task !== task) continue;
       f.progress = Math.min(quest.count, f.progress + amount);
       if (f.progress === quest.count) {
         f.status = 'ready';
@@ -233,12 +296,18 @@ export class GameState {
   }
 
   claimQuest(skill) {
-    if (this.friend(skill)?.status !== 'ready') return false;
-    const { item, qty, gp } = quests[skill];
+    const f = this.friend(skill);
+    if (f?.status !== 'ready') return false;
+    const { item, qty, gp } = this.quest(skill);
     if (!this.addItem(item, qty)) return false;
-    this.state.friendships[skill].status = 'claimed';
+    const record = this.state.friendships[skill];
+    if (record.questIndex + 1 < chains[skill].length) {
+      record.questIndex++;
+      record.status = 'new';
+      record.progress = 0;
+    } else record.status = 'claimed';
     this.state.gp += gp;
-    return this.saveFriendship();
+    return this.saveFriendship(skill, f.points);
   }
 
   completeAction(action, silent) {
@@ -464,7 +533,7 @@ export class GameState {
       atkBonus, strBonus, defBonus, rngBonus, magBonus,
       damageReduction: Math.min(0.75, damageReduction),
       attackSpeed,
-      accuracyRating,
+      accuracyRating: accuracyRating * (1 + this.perk('combat', 'accuracy')),
       defenceRating,
       maxHit,
       combatLevel,
@@ -477,7 +546,7 @@ export class GameState {
     const astro = this.getAstrologyBonusCount();
     let chance = (pool.c25 ? 0.05 : 0) + Math.min(0.10, astro.std * 0.005);
     if (this.state.activePotion?.itemId?.includes('preservation')) chance += 0.10;
-    return Math.min(0.80, chance);
+    return Math.min(0.80, chance + this.perk(skillId, 'save'));
   }
 
   getDoubleChance(skillId, targetId) {
@@ -488,7 +557,7 @@ export class GameState {
       const rod = SHOP_UPGRADES.rods[this.state.upgrades.rodTier - 1];
       if (rod) chance += rod.doubleChance;
     }
-    return Math.min(0.80, chance);
+    return Math.min(0.80, chance + this.perk(skillId, 'double'));
   }
 
   getActionDuration(skillId, targetId) {
@@ -533,6 +602,7 @@ export class GameState {
     } else if (skillId === 'astrology') {
       base = ASTROLOGY_CONSTELLATIONS.find((c) => c.id === targetId)?.interval || 3.0;
     }
+    base *= 1 - (skillId === 'woodcutting' ? this.perk('township', 'timber') : this.perk(skillId, 'speed'));
     return Math.max(0.7, base * Math.max(0.30, speedMult));
   }
 
@@ -543,7 +613,7 @@ export class GameState {
     const fireReduce = fire ? fire.burnReduce : 0;
     const levelDelta = Math.max(0, cookLvl - recipe.level) * 0.004;
     const masteryReduce = mastery * 0.006;
-    return Math.max(0, recipe.baseBurn - fireReduce - levelDelta - masteryReduce);
+    return Math.max(0, recipe.baseBurn - this.perk('cooking', 'burn') - fireReduce - levelDelta - masteryReduce);
   }
 
   hasIngredients(ingredients) {
@@ -763,7 +833,7 @@ export class GameState {
   addXp(skillId, amount, silent = false) {
     if (amount <= 0) return 0;
     const mult = this.getDifficultyConfig().xpMult;
-    const scaled = Math.max(1, Math.round(amount * mult));
+    const scaled = Math.max(1, Math.round(amount * mult * (1 + this.perk(skillId, 'xp'))));
     const oldLevel = this.getSkillLevel(skillId);
     this.state.skills[skillId] = (this.state.skills[skillId] || 0) + scaled;
     const newLevel = this.getSkillLevel(skillId);
@@ -783,7 +853,7 @@ export class GameState {
   }
 
   addMasteryXp(skillId, targetId, amount) {
-    const scaled = Math.max(1, Math.round(amount * this.getDifficultyConfig().masteryMult));
+    const scaled = Math.max(1, Math.round(amount * this.getDifficultyConfig().masteryMult * (1 + this.perk(skillId, 'mastery'))));
     const key = `${skillId}:${targetId}`;
     this.state.mastery[key] = (this.state.mastery[key] || 0) + scaled;
     const poolInfo = this.getMasteryPoolInfo(skillId);
@@ -929,8 +999,8 @@ export class GameState {
     this.removeItem(log.itemId, 10);
     this.state.bonfire = {
       logId,
-      remaining: log.bonfireDuration * 4,
-      duration: log.bonfireDuration * 4,
+      remaining: log.bonfireDuration * 4 * (1 + this.perk('firemaking', 'bonfire')),
+      duration: log.bonfireDuration * 4 * (1 + this.perk('firemaking', 'bonfire')),
       bonus: log.bonfireBonus,
     };
     this.emit('toast', { text: `Lit ${log.name} Bonfire (+${Math.round(log.bonfireBonus * 100)}% FM XP)!`, kind: 'info' });
@@ -1130,7 +1200,7 @@ export class GameState {
     this.advanceQuest('plant');
     plot.cropId = crop.id;
     plot.elapsed = 0;
-    plot.duration = crop.growSec;
+    plot.duration = crop.growSec * (1 - this.perk('farming', 'grow'));
     this.emit('skill_cue', 'farming');
     plot.ready = false;
     this.emit('state_changed');
@@ -1141,9 +1211,10 @@ export class GameState {
     if (!plot || !plot.cropId || !plot.ready) return;
     const crop = FARMING_CROPS.find((c) => c.id === plot.cropId);
     if (crop) {
-      const qty = 3 + Math.floor(this.getSkillLevel('farming') / 15);
+      const qty = 3 + this.perk('farming', 'harvest') + Math.floor(this.getSkillLevel('farming') / 15);
       this.addItem(crop.produceId, qty);
       this.addXp('farming', crop.xp);
+      this.advanceQuest('harvest');
       this.emit('skill_cue', 'farming');
       this.addMasteryXp('farming', crop.id, 15 + crop.level);
       this.emit('toast', { text: `Harvested ${qty}× ${crop.name}!`, kind: 'info' });
@@ -1272,7 +1343,7 @@ export class GameState {
     const count = Math.min(have, qty);
     if (!item || !item.prayerPoints || count <= 0) return;
     this.removeItem(itemId, count);
-    const pts = item.prayerPoints * count;
+    const pts = (item.prayerPoints + this.perk('prayer', 'bones')) * count;
     this.state.prayerPoints += pts;
     this.addXp('prayer', pts * 3);
     this.advanceQuest('prayer');
@@ -1296,6 +1367,7 @@ export class GameState {
         this.addItem(reward.id, 1);
       }
     }
+    totalGp += Math.round(totalGp * this.perk('bank', 'chest'));
     this.state.gp += totalGp;
     this.emit('toast', { text: `Opened ${count}× ${item.name} (+${totalGp.toLocaleString()} GP)!`, kind: 'gp' });
     this.emit('state_changed');
@@ -1413,15 +1485,28 @@ export class GameState {
     this.emit('state_changed');
   }
 
+  saleValue(item, count = 1) {
+    const base = item.value * count;
+    return base + Math.floor(base * this.perk('bank', 'sale'));
+  }
+
+  packQuantity(pack) {
+    return pack.qty + this.perk('shop', 'pack');
+  }
+
+  packCost(pack) {
+    return Math.max(1, Math.round(pack.cost * (1 - this.perk('shop', 'discount'))));
+  }
+
   sellItem(itemId, qty = 1) {
     const item = ITEMS[itemId];
     const have = this.state.bank[itemId] || 0;
     const count = Math.min(have, qty);
     if (!item || count <= 0) return;
     this.removeItem(itemId, count);
-    const earned = count * item.value;
+    const earned = this.saleValue(item, count);
     this.state.gp += earned;
-    this.advanceQuest('sell');
+    this.advanceQuest('sell', count);
     this.emit('toast', { text: `Sold ${count}× ${item.name} for ${earned.toLocaleString()} GP.`, kind: 'gp' });
     this.emit('state_changed');
   }
@@ -1453,14 +1538,14 @@ export class GameState {
   buyMaterialPack(itemId) {
     const pack = SHOP_UPGRADES.materials.find((m) => m.itemId === itemId);
     if (!pack) return;
-    if (this.state.gp < pack.cost) {
+    if (this.state.gp < this.packCost(pack)) {
       this.emit('toast', { text: 'Not enough GP.', kind: 'warn' });
       return;
     }
-    if (!this.addItem(pack.itemId, pack.qty)) return;
-    this.state.gp -= pack.cost;
+    if (!this.addItem(pack.itemId, this.packQuantity(pack))) return;
+    this.state.gp -= this.packCost(pack);
     this.advanceQuest('buy');
-    this.emit('toast', { text: `Bought ${pack.qty}× ${ITEMS[pack.itemId]?.name || pack.itemId}!`, kind: 'gp' });
+    this.emit('toast', { text: `Bought ${this.packQuantity(pack)}× ${ITEMS[pack.itemId]?.name || pack.itemId}!`, kind: 'gp' });
     this.emit('state_changed');
   }
 
@@ -1561,7 +1646,7 @@ export class GameState {
     if (town.taxTimer >= 10) {
       town.taxTimer -= 10;
       const gpTick = Math.max(2, Math.round(town.population * (town.happiness / 100) * 0.4));
-      town.pendingGp += gpTick;
+      town.pendingGp += gpTick + this.perk('township', 'tax');
       dirty = true;
     }
     town.seasonTimer += dt;
@@ -1731,7 +1816,7 @@ export class GameState {
             act.elapsed -= act.duration;
             this.consumeIngredients(rec.ingredients, act.type);
             const mult = Math.random() < this.getDoubleChance(act.type, rec.id) ? 2 : 1;
-            const qty = (rec.qty || 1) * mult;
+            const qty = (rec.qty || 1) * mult + this.perk(act.type, 'rune');
             this.addItem(rec.itemId, qty, silent);
             const gainedXp = this.addXp(act.type, rec.xp, silent);
             this.addMasteryXp(act.type, rec.id, 14 + rec.level);
@@ -1751,10 +1836,10 @@ export class GameState {
         act.elapsed += dt;
         if (act.elapsed >= act.duration) {
           act.elapsed -= act.duration;
-          const stealth = this.getSkillLevel('thieving') * 4 + this.getMasteryLevel(`thieving:${npc.id}`) * 2 + 100;
+          const stealth = this.perk('thieving', 'stealth') + this.getSkillLevel('thieving') * 4 + this.getMasteryLevel(`thieving:${npc.id}`) * 2 + 100;
           const successRate = Math.max(0.35, Math.min(0.98, stealth / (stealth + npc.perception * 0.45)));
           if (Math.random() < successRate) {
-            const gp = npc.gpMin + Math.floor(Math.random() * (npc.gpMax - npc.gpMin + 1));
+            const gp = this.perk('thieving', 'loot') + npc.gpMin + Math.floor(Math.random() * (npc.gpMax - npc.gpMin + 1));
             this.state.gp += gp;
             if (npc.uniqueDrop && Math.random() < 0.08) this.addItem(npc.uniqueDrop, 1, silent);
             const gainedXp = this.addXp('thieving', npc.xp, silent);
@@ -1776,7 +1861,7 @@ export class GameState {
           act.elapsed -= act.duration;
           const gainedXp = this.addXp('astrology', c.xp, silent);
           this.addMasteryXp('astrology', c.id, 12 + c.level);
-          if (Math.random() < 0.35) this.state.stardust += 2;
+          if (Math.random() < 0.35) this.state.stardust += 2 + this.perk('astrology', 'dust');
           if (Math.random() < 0.12) this.state.goldenStardust += 1;
           this.maybeDiscoverMark('Astrology', silent);
           dirty = true;
@@ -1788,10 +1873,11 @@ export class GameState {
         if (act.elapsed >= act.duration) {
           act.elapsed -= act.duration;
           if (obs) {
-            this.state.gp += obs.gp;
+            const raceGp = obs.gp + this.perk('agility', 'race');
+            this.state.gp += raceGp;
             const gainedXp = this.addXp('agility', obs.xp, silent);
             this.addMasteryXp('agility', obs.id, 12 + obs.level);
-            this.completeAction({ skill: 'agility', targetId: obs.id, qty: obs.gp, xp: gainedXp }, silent);
+            this.completeAction({ skill: 'agility', targetId: obs.id, qty: raceGp, xp: gainedXp }, silent);
           }
           const built = this.state.agilityCourse.filter(Boolean);
           if (built.length > 0) {
@@ -1929,7 +2015,7 @@ export class GameState {
 
     const agi = this.getAgilityBonuses();
     const rawGp = monster.gpMin + Math.floor(Math.random() * (Math.max(0, monster.gpMax - monster.gpMin) + 1));
-    const gpEarned = Math.round(rawGp * (1 + agi.gpMult));
+    const gpEarned = this.perk('combat', 'bounty') + Math.round(rawGp * (1 + agi.gpMult));
     this.state.gp += gpEarned;
 
     if (monster.boneId && ITEMS[monster.boneId]) {
