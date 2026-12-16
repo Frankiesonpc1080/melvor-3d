@@ -60,10 +60,28 @@ const assert = require('node:assert/strict');
       sc.updateClimate.force('Clear');step(4);
       ui.openPlayerActionModal(id);
       check(!document.querySelector('#pa-snowball-btn'),'dry snowball');
-      click('#pa-locate-btn');
+      ui.closeModal();
       other.game.startCombat(d.MONSTERS[0].id);
       for(let i=0;i<160;i++)other.sc.update(.05);
       await send();
+      const peer = sc.remotePlayers.get(id);
+      check(!sc.spectate.peerId && peer.fight?.enemy.currentMonsterId === d.MONSTERS[0].id, 'unwatched monster');
+      const labels = [];
+      const original = sc.effects.spawnText;
+      sc.effects.spawnText = function(pos, label, ...rest) {
+        labels.push(label);
+        return original.call(this, pos, label, ...rest);
+      };
+      const hp = game.state.playerHp;
+      other.game.emit('combat_hit', {attacker:'player', damage:17, combatType:'magic'});
+      other.game.emit('combat_hit', {attacker:'enemy', damage:8});
+      other.syncNameplateAndBroadcast(true);
+      other.syncNameplateAndBroadcast(true);
+      await wait(); step();
+      check(peer.char.swingImpulse > 0 && peer.char.recoilImpulse > 0, 'combat poses');
+      check(labels.join() === '−17,−8' && game.state.playerHp === hp, 'damage '+labels);
+      ui.openPlayerActionModal(id);
+      click('#pa-locate-btn');
       const watch=document.querySelector('#watch-player');
       check(!watch.hidden&&watch.textContent.includes(d.MONSTERS[0].name),'enemy '+watch.textContent);
       other.game.stopActivity();
@@ -84,6 +102,11 @@ const assert = require('node:assert/strict');
       }
       click('#watch-player button');
       check(watch.hidden&&!sc.spectate.peerId,'unfollow');
+      check(!peer.fight && peer.char.mode==='fishing','cleanup');
+      other.game.emit('action_complete', {skill:'fishing', qty:1, xp:11});
+      await send();
+      check(labels.filter(s=>s.includes('11 XP')).length===1,'unwatched fishing '+labels);
+      sc.effects.spawnText = original;
       async function ask(){
         ui.openPlayerActionModal(id);click('#pa-dance-btn');await wait();
         check(!card(other).hidden && !card(other).querySelector('canvas'),'invitation');
@@ -104,8 +127,34 @@ const assert = require('node:assert/strict');
       const winners=[window,other].map(w=>card(w).querySelector('strong').textContent);
       check(winners.filter(s=>s==='You win!').length===1,'winner '+winners);
       check(other.game.state.activeActivity.type==='fishing','training changed');
+      // Drive each renderer through the actual state transport without modifying a save.
+      const activities = {
+        mining:{oreId:d.MINING_ORES[0].id},
+        woodcutting:{trees:[{id:d.TREES[0].id}]},
+        firemaking:{logId:d.FIREMAKING_LOGS[0].id},
+        thieving:{npcId:d.THIEVING_NPCS[0].id},
+        astrology:{constId:d.ASTROLOGY_CONSTELLATIONS[0].id},
+        agility:{obsId:d.AGILITY_OBSTACLES[0].id},
+        farming:{plotIdx:0,plant:true,propId:d.FARMING_CROPS[0].seedId},
+        prayer:{propId:'bones'},
+        township:{building:true,lot:0,buildingId:d.TOWNSHIP_BUILDINGS[0].id},
+      };
+      for(const skill of ['cooking','smithing','crafting','fletching','runecrafting','herblore','summoning']){
+        const recipes = d[skill.toUpperCase()+'_RECIPES'] ||
+          (skill==='herblore' ? d.HERBLORE_POTIONS : d.SUMMONING_FAMILIARS);
+        activities[skill]={recipeId:recipes[0].id};
+      }
+      for (const [mode,args] of Object.entries(activities)) {
+        const act={type:mode,duration:1,elapsed:.25,...args};
+        other.mp.broadcastState({mode,heroMode:mode,act,clock:10,phase:.25,duration:1,x:2,y:0,z:3});
+        await wait(50);
+        step(10);
+        check(peer.skills.active && peer.skills.act.type===mode && peer.char.skillPhase>.25, mode);
+      }
+      sc.removeRemotePeer(id);
+      check(!sc.remotePlayers.has(id),'remove');
       frame.remove();
-      return 'Follow, WASD, decline, expiry, consent, shared winner OK';
+      return 'Remote hits, 17 skill renderers, follow, WASD, decline, expiry, consent, shared winner OK';
     });
     assert.deepEqual(errors,[]);
     console.log(result);

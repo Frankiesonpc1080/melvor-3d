@@ -1,3 +1,5 @@
+import { updatePeerCombat, clearPeerCombat } from './PeerCombat.js';
+import { PeerSkills } from './PeerSkills.js';
 import { fairRoute, fairHeight, onFairground } from './Fairground.js';
 import { perform as playSport, stow, times } from './WinterSports.js';
 import { direct } from './SkillCamera.js';
@@ -962,33 +964,61 @@ export class SceneController {
     if (!entry) {
       const char = new CharacterBuilder(this.scene, true);
       char.root.position.set(peer.x ?? 0, peer.y ?? 0, peer.z ?? 8.5);
-      entry = { char, appearKey: '', data: peer };
+      entry = { char, appearKey: '', data: peer, events: [], lastSeq: 0 };
+      entry.skills = new PeerSkills(this, entry);
       this.remotePlayers.set(peer.id, entry);
     }
     entry.data = peer;
+    entry.received = this.elapsedTime;
+    entry.char.liveCombat = Number.isFinite(peer.clock);
+    // Snapshots repeat recent events to recover dropped packets. Consume each once.
+    if (Array.isArray(peer.events)) {
+      for (const event of peer.events) {
+        if (!Number.isSafeInteger(event?.seq) || event.seq <= entry.lastSeq) continue;
+        entry.lastSeq = event.seq;
+        if (event.age >= 0 && event.age < 2 && entry.events.length < 64) entry.events.push(event);
+      }
+    }
 
     // Slight separation if standing on exact same coordinates as local hero
     let tx = Number(peer.x ?? 0);
     const ty = Number(peer.y ?? 0);
     let tz = Number(peer.z ?? 8.5);
     const hPos = this.hero.root.position;
-    if (!peer.play && Math.hypot(tx - hPos.x, tz - hPos.z) < 0.9) {
-      tx += 1.15;
-      tz += 0.35;
+    const fighting = peer.mode === 'combat' && !peer.moving;
+    if (fighting) {
+      // Keep simultaneous fights in stable parallel lanes, reserving center for local combat.
+      if (!entry.lane) {
+        const taken = new Set(Array.from(this.remotePlayers.values(), e => e.lane));
+        let lane = 1;
+        while (taken.has(lane)) lane = lane > 0 ? -lane : 1 - lane;
+        entry.lane = lane;
+      }
+      tz += 2.4 * entry.lane;
+    } else {
+      entry.lane = 0;
+      if (!peer.play && Math.hypot(tx - hPos.x, tz - hPos.z) < 0.9) {
+        tx += 1.15;
+        tz += 0.35;
+      }
     }
-
     const yaw = Number(peer.yaw ?? 0);
     const look = new THREE.Vector3(tx + Math.sin(yaw) * 3, ty, tz + Math.cos(yaw) * 3);
-    entry.char.setTarget(new THREE.Vector3(tx, ty, tz), look, peer.mode || 'idle');
+    if (!fighting && Array.isArray(peer.look) && peer.look.length === 3 && peer.look.every(Number.isFinite))
+      look.fromArray(peer.look);
+    const pos = new THREE.Vector3(tx, ty, tz);
+    if (!peer.moving && (fighting || entry.char.root.position.distanceTo(pos) > 3))
+      entry.char.root.position.copy(pos);
+    entry.char.setTarget(pos, look, peer.heroMode || peer.mode || 'idle');
 
     const eq = peer.equipment || {};
     const toolCols = peer.toolColors || { axe: '#cd7f32', pickaxe: '#cd7f32' };
-    const appearKey = JSON.stringify([eq, peer.mode, peer.combatStyle, toolCols]);
+    const appearKey = JSON.stringify([eq, entry.char.mode, peer.act?.plant, peer.combatStyle, toolCols]);
     if (appearKey !== entry.appearKey) {
       entry.appearKey = appearKey;
       entry.char.syncAppearance(
         eq,
-        peer.mode && peer.mode !== 'idle' ? { type: peer.mode } : null,
+        entry.char.mode !== 'idle' ? { ...peer.act, type: entry.char.mode } : null,
         toolCols,
         peer.combatStyle || 'attack',
       );
@@ -1011,17 +1041,14 @@ export class SceneController {
     if (!entry) return;
     this.messages.get(entry.char)?.dispose();
     this.messages.delete(entry.char);
+    clearPeerCombat(entry);
+    entry.skills.dispose();
     entry.char.dispose();
     this.remotePlayers.delete(peerId);
   }
 
   clearRemotePeers() {
-    for (const entry of this.remotePlayers.values()) {
-      this.messages.get(entry.char)?.dispose();
-      this.messages.delete(entry.char);
-      entry.char.dispose();
-    }
-    this.remotePlayers.clear();
+    for (const id of this.remotePlayers.keys()) this.removeRemotePeer(id);
   }
 
   showPeerChat(peerId, text, isSelf = false) {
@@ -1404,7 +1431,9 @@ export class SceneController {
     this.handwork.update(this.activity, this.elapsedTime, dt);
     this.world.trades.update(this.hero, this.activity, this.handwork, this.elapsedTime, dt);
     this.world.rituals.update(this.activity, this.hero, this.handwork, this.elapsedTime, dt);
-    this.world.observatory.update(
+    if (this.activity?.type === 'astrology' || !Array.from(this.remotePlayers.values()).some(
+      e => e.data.mode === 'astrology' && !e.data.moving && !e.char.isMoving
+    )) this.world.observatory.update(
       this.hero,
       this.activity,
       this.elapsedTime,
@@ -1429,8 +1458,18 @@ export class SceneController {
     for (const entry of this.remotePlayers.values()) {
       const h = entry.char;
       h.step.rotation.set(0, 0, 0);
-      h.skillPhase = Number.isFinite(entry.data.phase) ? THREE.MathUtils.clamp(entry.data.phase,0,1) : undefined;
-      h.update(this.elapsedTime, dt);
+      const data = entry.data;
+      if (!data.play) stow(h);
+      const age = Math.min(0.45, this.elapsedTime - entry.received);
+      entry.clock = Number.isFinite(data.clock) ? data.clock + age : this.elapsedTime;
+      h.skillImpact = data.skillImpact;
+      const advance = !data.moving && data.duration > 0 ? age / data.duration : 0;
+      const phase = data.phase + advance;
+      h.skillPhase = Number.isFinite(phase) ? (data.cue ? Math.min(1, phase) : phase % 1) : undefined;
+      updatePeerCombat(this, entry, dt);
+      h.update(entry.clock, dt);
+      entry.skills.update(dt);
+      entry.events.length = 0;
       const play = entry.data.play;
       if (play && Object.hasOwn(times, play.id) && Number.isFinite(play.p)) {
         playSport(
@@ -1445,7 +1484,7 @@ export class SceneController {
         const phase = THREE.MathUtils.clamp(play.p, 0, 1);
         if (Object.hasOwn(rides, play.id)) this.world.playground.ride(h, play.id, phase);
         else this.snowDay.remote(h, play.id, phase);
-      } else stow(h);
+      }
     }
     this.enemy.update(this.elapsedTime, dt, active ? active.attackSpeed - this.combat.enemyTimer : Infinity);
     this.spectate?.update(dt);

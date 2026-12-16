@@ -229,7 +229,7 @@ export class CharacterBuilder {
     }
     this.strideWeight = 0;
     if (this.mode === 'combat') {
-      const phase = this.isRemote ? (t % 2.4) / .9
+      const phase = this.isRemote && !this.liveCombat ? (t % 2.4) / .9
         : this.swingImpulse > 0 ? 1 - .62 * this.swingImpulse
         : this.windup > 0 ? .38 * this.windup : -1;
       playerMotion(this, t, phase, this.weapon, this.combatStyle);
