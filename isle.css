@@ -600,7 +600,7 @@ body[data-view=overview] #panel-header {
 }
 
 /* Navigation, status, and map controls */
-#sidebar,.action-panel,#status-pill,.camera-hint,#btn-fun,#menu-toggle {
+#sidebar,.action-panel,#status-pill,.camera-hint,#btn-fun,#btn-char-lock,#menu-toggle {
   border: 1px solid #d5a669;
   box-shadow: var(--binding);
 }
@@ -695,6 +695,22 @@ body[data-view=overview] #panel-header {
 #btn-fun svg { filter:drop-shadow(0 1px #651b26) }
 #btn-fun:hover { filter:brightness(1.13); transform:translateY(-1px) }
 #btn-fun:active { transform:translateY(2px) }
+#btn-char-lock {
+  background: linear-gradient(135deg, #1b4c45f5, #0a2e2ef5);
+  color: #ffedcb; border-radius: 16px;
+  height: 56px; padding: 0 13px; flex: none;
+  display: flex; gap: 7px; align-items: center; pointer-events: auto; cursor: pointer;
+  font: 700 13px var(--title-face); text-shadow: 0 1px #09231e;
+  transition: filter 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+}
+#btn-char-lock:hover { filter: brightness(1.13); transform: translateY(-1px); }
+#btn-char-lock:active { transform: translateY(2px); }
+#btn-char-lock[aria-pressed="true"] {
+  background: linear-gradient(135deg, #2d7a5b, #1d5742);
+  border-color: #ffdc89;
+  color: #fff8df;
+  box-shadow: inset 0 0 0 2px #ffdc89, 0 0 16px rgba(255, 220, 137, 0.35), var(--binding);
+}
 #btn-admin-toggle { border-radius:11px; padding:7px; font-size:11px }
 .camera-hint {
   background: #0d312fef; color:#efe3c7; border-radius:12px;
@@ -708,8 +724,8 @@ body[data-view=overview] #panel-header {
 #island-clock { color:#ffdb8b; font-weight:700; font-size:12px }
 #menu-toggle { border-radius:12px }
 @media(max-width:1250px) {
-  #btn-fun span, .camera-hint span:not(#island-clock) { display:none }
-  #btn-fun { width:52px; justify-content:center; padding:0 }
+  #btn-fun span, #btn-char-lock .char-lock-label, .camera-hint span:not(#island-clock) { display:none }
+  #btn-fun, #btn-char-lock { width:52px; justify-content:center; padding:0 }
 }
 @media(max-width:1100px) {
   #top-hud-bar { gap:8px }
@@ -723,8 +739,8 @@ body[data-view=overview] #panel-header {
 }
 @media(max-width:920px) {
   #top-hud-bar { left:96px; right:10px; gap:9px }
-  #status-pill,#btn-fun { min-height:43px; height:43px; border-radius:12px }
-  #btn-fun { width:43px }
+  #status-pill,#btn-fun,#btn-char-lock { min-height:43px; height:43px; border-radius:12px }
+  #btn-fun,#btn-char-lock { width:43px }
   #status-pill { padding:5px 8px }
   #status-pill :is(.pill-meta,.pill-subtitle) { font-size:10px; margin-top:1px }
   #status-pill .pill-title { font-size:13px }

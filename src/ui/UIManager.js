@@ -141,9 +141,25 @@ export class UIManager {
     document.getElementById('btn-sound').addEventListener('click', () => this.toggleSound());
 
     document.getElementById('btn-camera-reset').addEventListener('click', () => {
+      if (this.sceneCtrl.characterLock) {
+        this.sceneCtrl.setCharacterLock(false, { flyOverview: true });
+        return;
+      }
       this.sceneCtrl.setFollow(!this.sceneCtrl.following);
       if (!this.sceneCtrl.following) this.sceneCtrl.flyToPreset('overview');
     });
+
+    const charLockBtn = document.getElementById('btn-char-lock');
+    if (charLockBtn) {
+      this.sceneCtrl.syncCharacterLockUI();
+      charLockBtn.addEventListener('click', () => {
+        const locked = this.sceneCtrl.setCharacterLock(!this.sceneCtrl.characterLock);
+        this.showToast(
+          locked ? 'Character Lock ON — Camera follows WASD' : 'Character Lock OFF — Free camera',
+          'info'
+        );
+      });
+    }
 
     document.getElementById('btn-save-now').addEventListener('click', () => {
       this.game.save();

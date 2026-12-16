@@ -112,9 +112,16 @@ export class SceneController {
     this.pointer = new THREE.Vector2();
     this.pointerDownPos = { x: 0, y: 0 };
     this.elapsedTime = 0;
+    try {
+      this.characterLock = localStorage.getItem('melvor3d_char_lock') === '1';
+    } catch {
+      this.characterLock = false;
+    }
+    this.controls.enablePan = !this.characterLock;
 
     this.updateViewOffset();
     this.bindEvents();
+    this.syncCharacterLockUI();
   }
 
   // Center the 3D focal point in the visible gap between left sidebar & right panel!
@@ -381,15 +388,47 @@ export class SceneController {
     return target.clone().add(new THREE.Vector3(pet ? 3 : 4, pet ? 3 : 7, pet ? -1 : -2));
   }
 
+  syncCharacterLockUI() {
+    const btn = document.getElementById('btn-char-lock');
+    if (!btn) return;
+    const on = Boolean(this.characterLock);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.classList.toggle('active', on);
+    btn.title = on
+      ? 'Character Lock: ON — Camera stays locked on your character for WASD walking'
+      : 'Character Lock: OFF — Click to lock camera on your character for WASD walking';
+    const labelEl = btn.querySelector('.char-lock-label');
+    if (labelEl) labelEl.textContent = on ? 'Character Lock: ON' : 'Character Lock';
+  }
+
+  setCharacterLock(enabled, { flyOverview = false } = {}) {
+    this.characterLock = Boolean(enabled);
+    try {
+      localStorage.setItem('melvor3d_char_lock', this.characterLock ? '1' : '0');
+    } catch {}
+    this.controls.enablePan = !this.characterLock;
+    this.syncCharacterLockUI();
+    if (this.characterLock) {
+      if (!this.login) this.setFollow(true);
+    } else {
+      this.setFollow(false);
+      if (flyOverview && !this.login) this.flyToPreset('overview');
+    }
+    return this.characterLock;
+  }
+
   setFollow(enabled) {
-    this.following = enabled;
-    this.controls.minDistance = enabled ? 4.5 : 8;
+    const wantFollow = Boolean(enabled) || (this.characterLock && !this.login && !this.cue?.pet);
+    this.following = wantFollow;
+    this.controls.minDistance = wantFollow ? 4.5 : 8;
     this.framed = null;
     const button = document.getElementById('btn-camera-reset');
-    button.title = enabled ? 'Island overview' : 'Follow character · WASD to walk';
-    button.setAttribute('aria-label', button.title);
-    button.setAttribute('aria-pressed', String(enabled));
-    if (enabled) {
+    if (button) {
+      button.title = wantFollow ? 'Island overview' : 'Follow character · WASD to walk';
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-pressed', String(wantFollow));
+    }
+    if (wantFollow) {
       this.town.clear();
       this.atGate = false;
       this.camFlight = null;
@@ -473,7 +512,8 @@ export class SceneController {
   }
 
   visitHome(skill) {
-    this.setFollow(false);
+    if (this.characterLock) this.setCharacterLock(false);
+    else this.setFollow(false);
     const cottage = this.world.residents.get(skill).home.root;
     this.atGate = false;
     this.camFlight = {
@@ -484,6 +524,7 @@ export class SceneController {
 
   flyToPreset(presetKey) {
     if (this.cue?.pet) return;
+    if (this.characterLock && !this.login) return;
     if (this.following) {
       if (this.cue || presetKey === this.activity?.type || !CAMERA_PRESETS[presetKey]) return;
       this.setFollow(false);
@@ -651,7 +692,7 @@ export class SceneController {
       cue.pet.waiting = false;
       this.hero.nameSprite.visible = true;
       this.controls.minDistance = 8;
-      if (cue.restore.follow) this.setFollow(true);
+      if (cue.restore.follow || this.characterLock) this.setFollow(true);
       else this.camFlight = cue.restore;
     }
   }
@@ -718,6 +759,9 @@ export class SceneController {
         this.roaming = true;
         if (this.following && !this.hero.isMoving) this.framed = 'idle';
       }
+    }
+    if (this.characterLock && !this.login && !this.following && !this.cue?.pet) {
+      this.setFollow(true);
     }
     if (this.account !== s) {
       this.roaming = false;
@@ -996,7 +1040,8 @@ export class SceneController {
   flyToPeer(peerId) {
     const entry = this.remotePlayers.get(peerId);
     if (!entry) return;
-    this.setFollow(false);
+    if (this.characterLock) this.setCharacterLock(false);
+    else this.setFollow(false);
     const p = entry.char.root.position;
     this.camFlight = {
       pos: new THREE.Vector3(p.x - 5, p.y + 8, p.z + 11),
@@ -1159,9 +1204,11 @@ export class SceneController {
     const moving = manual || distance > 0.15;
     const progress = manual ? 0 : 1 - THREE.MathUtils.smoothstep(distance, 0.34, 10.8);
     const turn = orbit.theta - heading;
-    const theta = manual
-      ? this.controls.getAzimuthalAngle()
-      : heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * progress;
+    const theta =
+      manual || (this.characterLock && mode === 'idle')
+        ? this.controls.getAzimuthalAngle()
+        : heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * progress;
+    if (this.characterLock && mode === 'idle') this.shot.orbit.theta = theta;
     const preview = moving
       ? (1 - THREE.MathUtils.smoothstep(this.shot.age, 0, 0.54)) * Math.min(6, length * 0.32)
       : 0;
@@ -1257,9 +1304,10 @@ export class SceneController {
     } else {
       this.tour?.stop();
       this.hero.root.visible = true;
-      this.controls.minDistance = 8;
+      this.controls.minDistance = this.characterLock ? 4.5 : 8;
       this.updateClimate.force(null);
-      if (!this.following && !this.camFlight) this.flyToPreset('overview');
+      if (this.characterLock) this.setFollow(true);
+      else if (!this.following && !this.camFlight) this.flyToPreset('overview');
     }
   }
 
