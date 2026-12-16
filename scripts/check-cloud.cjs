@@ -22,6 +22,19 @@ const assert=require('node:assert/strict');
         profile=req.postDataJSON().data;
         return route.fulfill({json:{id:'fake'}});
       }
+      if(['/auth/v1/resend','/auth/v1/recover'].includes(u.pathname)){
+        assert.equal(req.postDataJSON().email,'tester@example.invalid');
+        return route.fulfill({json:{}});
+      }
+      if(u.pathname==='/auth/v1/verify'){
+        assert.deepEqual(req.postDataJSON(),{type:'recovery',token_hash:'test-reset'});
+        return route.fulfill({json:{access_token:'recovery-session'}});
+      }
+      if(u.pathname==='/auth/v1/user'){
+        assert.equal(req.headers().authorization,'Bearer recovery-session');
+        assert.equal(req.method(),'PUT');
+        return route.fulfill({json:{email:'tester@example.invalid'}});
+      }
       if(profile && !verified)return route.fulfill({status:400,json:{error_code:'email_not_confirmed'}});
       if(u.searchParams.get('grant_type')==='pkce'){
         const {auth_code,code_verifier}=req.postDataJSON();
@@ -52,6 +65,23 @@ const assert=require('node:assert/strict');
   await fresh.click('#btn-auth-login');
   await fresh.waitForSelector('#auth-error');
   assert.equal(row,undefined);
+  await fresh.click('#resend-confirmation');
+  await fresh.waitForFunction(()=>document.querySelector('#confirm-mail').textContent.includes('new link'));
+  await fresh.click('#forgot-password');
+  await fresh.waitForFunction(()=>document.querySelector('#confirm-mail').textContent.includes('reset link'));
+  const recovery=await device();
+  await recovery.goto(new URL('?mail=1#recovery=test-reset',recovery.url()).href);
+  await recovery.waitForSelector('#reset-pass');
+  assert.equal(new URL(recovery.url()).hash,'');
+  await recovery.fill('#reset-pass','updated-password');
+  await recovery.fill('#reset-repeat','wrong-password');
+  await recovery.click('#reset-form button');
+  await recovery.waitForSelector('#auth-error');
+  await recovery.fill('#reset-repeat','updated-password');
+  await recovery.click('#reset-form button');
+  await recovery.waitForSelector('#btn-auth-login');
+  assert.equal(await recovery.inputValue('#cloud-email'),'tester@example.invalid');
+  await recovery.close();
   verified=true;
   await fresh.setViewportSize({width:390,height:844});
   await fresh.goto(new URL('?code=demo',fresh.url()).href);

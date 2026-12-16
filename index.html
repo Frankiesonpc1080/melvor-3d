@@ -39,7 +39,7 @@
   <script type="importmap">
     {
       "imports": {
-        "./src/state/Cloud.js": "./src/state/Cloud.js?v=20261216ak",
+        "./src/state/Cloud.js": "./src/state/Cloud.js?v=20261216al",
         "./src/state/SaveStore.js": "./src/state/SaveStore.js?v=20261216ah",
         "./src/ui/DisplaySettings.js": "./src/ui/DisplaySettings.js?v=20261216ah",
         "./src/ui/Green.js": "./src/ui/Green.js?v=20261216ah",
@@ -174,12 +174,12 @@
         "./src/ui/Social.js": "./src/ui/Social.js?v=20261216ae",
         "three": "./vendor/three/three.module.js",
         "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
-        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216ak",
+        "./src/ui/UIManager.js": "./src/ui/UIManager.js?v=20261216al",
         "./src/scene/SceneController.js": "./src/scene/SceneController.js?v=20261216ah",
         "./src/scene/CharacterBuilder.js": "./src/scene/CharacterBuilder.js?v=20261216ah",
         "./src/net/MultiplayerClient.js": "./src/net/MultiplayerClient.js?v=20261216ah",
         "./src/state/gameState.js": "./src/state/gameState.js?v=20261216ah",
-        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216ak"
+        "./src/state/authManager.js": "./src/state/authManager.js?v=20261216al"
       }
     }
   </script>
@@ -410,7 +410,20 @@
             <label class="welcome-label" for="cloud-email">Email</label>
             <input class="search-input welcome-input" type="email" id="cloud-email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="Your cloud email" />
           </div>
+          <div id="mail-actions" style="display:flex;flex-wrap:wrap;gap:6px">
+            <button type="button" class="btn" id="forgot-password">Forgot password?</button>
+            <button type="button" class="btn" id="resend-confirmation">Resend confirmation email</button>
+          </div>
           <button type="submit" id="btn-auth-login" class="btn btn-primary welcome-start-btn">Return to the isle</button>
+        </form>
+
+        <form id="reset-form" class="auth-form hidden">
+          <label class="welcome-label" for="reset-pass">New cloud password</label>
+          <input class="search-input welcome-input" id="reset-pass" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"/>
+          <label class="welcome-label" for="reset-repeat">Confirm new password</label>
+          <input class="search-input welcome-input" id="reset-repeat" type="password" autocomplete="new-password" minlength="8" required/>
+          <button class="btn btn-primary welcome-start-btn">Save new password</button>
+          <button type="button" class="btn" id="reset-cancel">Back to sign in</button>
         </form>
 
         <form id="auth-register-form" class="auth-form" onsubmit="return false">
@@ -466,6 +479,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261216ak"></script>
+  <script type="module" src="./src/main.js?v=20261216al"></script>
 </body>
 </html>

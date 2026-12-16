@@ -221,11 +221,15 @@ function syncNameplateAndBroadcast(pushNetwork = false) {
 saveHealth(game);
 const arrival = new URL(location.href);
 const signupCode = arrival.searchParams.get('code');
-const failedLink = new URLSearchParams(arrival.hash.slice(1)).has('error');
-const confirmedLink = signupCode || failedLink;
-if (failedLink) arrival.hash='';
+const mailLink = new URLSearchParams(arrival.hash.slice(1));
+const recovery = mailLink.get('recovery');
+const signupHash = mailLink.get('signup');
+const failedLink = mailLink.has('error');
+const confirmedLink = signupCode || signupHash || recovery || failedLink;
+if (failedLink || recovery || signupHash) { arrival.hash=''; mailLink.delete('recovery'); mailLink.delete('signup'); }
 if (confirmedLink) {
   arrival.searchParams.delete('code');
+  arrival.searchParams.delete('mail');
   history.replaceState(null,'',arrival);
 }
 const sessionAccount = !confirmedLink && auth.restoreSession();
@@ -241,16 +245,17 @@ if (sessionAccount) {
   const returning = confirmedLink || hasLocalAccts || hasCloudLogin;
   const preferCloud = !!confirmedLink || hasCloudLogin || !hasLocalAccts;
   ui.showAuthScreen(returning ? 'login' : 'register', { preferCloud });
-  if (confirmedLink) {
+  if (recovery) ui.showPasswordReset(recovery);
+  else if (confirmedLink) {
     const hint = document.getElementById('confirm-mail');
     hint.textContent='Opening your cloud character…';
     ui.authBusy=true;
-    (signupCode ? ui.confirmSignup(signupCode) : Promise.reject()).then(account=>{
+    (signupCode || signupHash ? ui.confirmSignup(signupCode,signupHash) : Promise.reject()).then(account=>{
       ui.hideAuthScreen();
       enterAccount(account,false);
       ui.showToast('Email confirmed. Cloud saves active.', 'info');
     }).catch(()=>{
-      hint.textContent=failedLink ? 'This link expired or was already used. Try signing in.' :
+      hint.textContent=failedLink || signupHash ? 'This link expired or was already used. Try signing in.' :
         'Sign in with your character name, email and password to continue.';
     }).finally(()=>{ui.authBusy=false});
     hint.classList.remove('hidden');

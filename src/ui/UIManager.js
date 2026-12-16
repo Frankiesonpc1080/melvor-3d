@@ -270,7 +270,10 @@ export class UIManager {
     });
 
     this.localOnly = document.getElementById('local-only');
+    document.getElementById('forgot-password').onclick=()=>this.requestAccountMail(true);
+    document.getElementById('resend-confirmation').onclick=()=>this.requestAccountMail(false);
     this.localOnly.onchange = () => {
+      document.getElementById('mail-actions').classList.toggle('hidden',this.localOnly.checked);
       const local = this.localOnly.checked;
       for (const id of ['reg-email','cloud-email']) {
         const input = document.getElementById(id);
@@ -2357,6 +2360,62 @@ export class UIManager {
   showAuthError(msg) {
     this.authErrorEl.textContent = msg;
     this.authErrorEl.classList.remove('hidden');
+  }
+
+  async requestAccountMail(recover) {
+    if(this.authBusy || this.localOnly.checked) return;
+    const input=document.getElementById('cloud-email');
+    if(!input.reportValidity()) return;
+    const notice=document.getElementById('confirm-mail');
+    this.authErrorEl.classList.add('hidden');
+    notice.classList.remove('hidden');
+    notice.textContent='Requesting email…';
+    this.authBusy=true;
+    try {
+      await this.sendAccountMail(input.value.trim(),recover);
+      notice.textContent=recover ? 'If you have a cloud account, check your inbox for a password reset link.' :
+        'If your email still needs confirming, check your inbox for a new link.';
+    } catch(e) {
+      notice.classList.add('hidden');
+      this.showAuthError(e.message);
+    } finally { this.authBusy=false; }
+  }
+
+  showPasswordReset(token) {
+    const reset=this.passwordReset(token);
+    const form=document.getElementById('reset-form');
+    const cancel=document.getElementById('reset-cancel');
+    const toggle=active=>{
+      form.classList.toggle('hidden',!active);
+      this.authLoginFormEl.classList.toggle('hidden',active);
+      this.authTabLoginEl.parentElement.classList.toggle('hidden',active);
+      this.localOnly.closest('.welcome-sub').classList.toggle('hidden',active);
+      this.authOverlayEl.querySelector('.welcome-title').textContent=active?'Choose a new password':'Welcome back';
+      this.authErrorEl.classList.add('hidden');
+      if(!active){
+        form.reset();
+        form.onsubmit=cancel.onclick=null;
+        this.setAuthTab('login');
+      }
+    };
+    toggle(true);
+    cancel.onclick=()=>{if(!this.authBusy) toggle(false)};
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(this.authBusy) return;
+      const password=document.getElementById('reset-pass').value;
+      if(password!==document.getElementById('reset-repeat').value) return this.showAuthError('Passwords do not match.');
+      this.authBusy=true;
+      try {
+        const email=await reset(password);
+        toggle(false);
+        document.getElementById('cloud-email').value=email;
+        const notice=document.getElementById('confirm-mail');
+        notice.textContent='Password updated. Sign in with your new password.';
+        notice.classList.remove('hidden');
+      } catch(err) { this.showAuthError(err.message); }
+      finally { this.authBusy=false; }
+    };
   }
 
   submitLogin() { return this.submitAccount(false); }

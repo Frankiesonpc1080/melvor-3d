@@ -24,6 +24,8 @@ export class CloudSlot {
       const errBody = await res.json().catch(()=>({}));
       const code = errBody.error_code || errBody.code;
       const detail = errBody.msg || errBody.error_description || '';
+      if(code==='otp_expired') throw Error('This link expired or was already used. Request a fresh email from Sign in.');
+      if(code==='same_password') throw Error('Choose a different password.');
       if(code==='email_not_confirmed') throw Error('Confirm your email before signing in.');
       if(code==='invalid_credentials') throw Error('Check your email and cloud password.');
       if(code==='user_already_exists') throw Error('An account with that email already exists. Switch to Sign in.');
@@ -140,15 +142,35 @@ export function cloudSaves(game,ui) {
   ui.pauseCloud=()=>{enabled=false;status('Cloud changed. Reconnect and compare saves.')};
   ui.cloudClient=()=>client?.token && client.deviceKey===game.saveKey &&
     (enabled || game.state.tradeEscrow?.cloud) ? client : null;
-  ui.confirmSignup=async code=>{
-    const code_verifier=localStorage.getItem('isle-signup-verifier');
-    if(!code_verifier) throw Error('Sign in here with your character name, email and password to continue.');
-    const session=await new CloudSlot('').request('/auth/v1/token?grant_type=pkce','POST',{auth_code:code,code_verifier});
+  ui.sendAccountMail=(email,recover)=>new CloudSlot('').request(
+    recover ? '/auth/v1/recover' : '/auth/v1/resend','POST',recover ? {email} : {email,type:'signup'});
+  ui.passwordReset=token_hash=>{
+    const slot=new CloudSlot('');
+    return async password=>{
+      if(!slot.token){
+        const session=await slot.request('/auth/v1/verify','POST',{type:'recovery',token_hash});
+        slot.token=session.access_token;
+      }
+      const user=await slot.request('/auth/v1/user','PUT',{password});
+      await slot.request('/auth/v1/logout?scope=local','POST').catch(()=>{});
+      return user.email;
+    };
+  };
+  ui.confirmSignup=async (code,token_hash)=>{
+    const slot=new CloudSlot('');
+    const session=token_hash
+      ? await slot.request('/auth/v1/verify','POST',{type:'signup',token_hash})
+      : await exchangeCode(slot,code);
     localStorage.removeItem('isle-signup-verifier');
     const name=session.user?.user_metadata?.character;
     if(typeof name!=='string') throw Error('Sign in to link your character.');
     return openCharacter(name,next=>next.open(session));
   };
+  async function exchangeCode(slot,code){
+    const code_verifier=localStorage.getItem('isle-signup-verifier');
+    if(!code_verifier) throw Error('Sign in here with your character name, email and password to continue.');
+    return slot.request('/auth/v1/token?grant_type=pkce','POST',{auth_code:code,code_verifier});
+  }
   ui.cloudLogin=(username,email,password,difficulty)=>{
     const profile=difficulty ? {character:username.trim(),pace:difficulty} : undefined;
     return openCharacter(username,next=>next.connect(email,password,!!profile,profile));
