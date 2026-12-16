@@ -1,3 +1,4 @@
+import { rigCreature } from './CreatureRig.js';
 import { fauna, wings } from './Fauna.js';
 import { creature } from './Art.js';
 import * as THREE from 'three';
@@ -82,6 +83,7 @@ export class EnemyBuilder {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
+    this.rig = null;
     this.root.clear();
     this.meshParts = [];
     this.dead = false;
@@ -92,6 +94,7 @@ export class EnemyBuilder {
     if (!monster) return;
 
     const model = this.buildModel(monster);
+    this.rig.finish();
     const scaleBoost = Math.min(1.85, 0.92 + monster.level / 220);
     model.scale.setScalar(scaleBoost);
     model.traverse((c) => {
@@ -108,6 +111,7 @@ export class EnemyBuilder {
     const type = classifyMonster(monster);
     const col = hashColor(monster.name);
     const g = new THREE.Group();
+    this.rig = rigCreature(g, type);
 
     if (type !== 'dragon' && fauna(g,monster.name.toLowerCase(),col)) return g;
     creature(g, type, col);
@@ -239,7 +243,8 @@ export class EnemyBuilder {
 
     const lungeOffset = Math.sin(this.lunge * Math.PI) * 0.9;
     this.root.position.x = ENEMY_SPAWN_POS.x - lungeOffset;
-    this.root.position.y = Math.sin(t * 3.0) * 0.08;
+    this.root.position.y = .18;
+    this.rig?.pose(t, lungeOffset, this.flash);
 
     for (const m of this.meshParts) {
       if (this.flash > 0) {

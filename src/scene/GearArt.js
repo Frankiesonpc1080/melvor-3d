@@ -135,7 +135,11 @@ export function outfit(hero, equipment, type, tools, style) {
   for (const s of sides) {
     attach(hero, s < 0 ? hero.leftLeg : hero.rightLeg, (p) => {
       if (gear.legs) {
-        p('box', color('legs'), 0, 0.148, 0, 0.312, 0.47, 0.334);
+        p('box', color('legs'), 0, -0.18, 0, 0.312, 0.39, 0.334);
+      }
+    });
+    attach(hero, s < 0 ? hero.leftKnee : hero.rightKnee, (p) => {
+      if (gear.legs) {
         p('puff', color('legs'), 0, 0.028, 0.138, 0.34, 0.26, 0.18);
       }
       if (gear.boots) {
@@ -146,11 +150,17 @@ export function outfit(hero, equipment, type, tools, style) {
     });
     attach(hero, s < 0 ? hero.leftArmPivot : hero.rightArmPivot, (p) => {
       if (gear.body) p('puff', color('body'), 0, 0.021, 0, 0.47, 0.438, 0.488);
+    });
+    attach(hero, s < 0 ? hero.leftElbow : hero.rightElbow, (p) => {
       if (gear.gloves) {
-        p('band', color('gloves'), 0, -0.425, 0, 0.37, 0.18, 0.38);
-        p('puff', color('gloves'), 0, -0.612, 0, 0.348, 0.318, 0.354);
+        p('band', color('gloves'), 0, -0.125, 0, 0.37, 0.18, 0.38);
       }
-      if (s > 0 && gear.ring) p('gem', color('ring'), 0.16, -0.611, 0.036, 0.11, 0.114, 0.102);
+    });
+    attach(hero, s < 0 ? hero.leftWrist : hero.rightWrist, (p) => {
+      if (gear.gloves) {
+        p('puff', color('gloves'), 0, 0, 0, 0.348, 0.318, 0.354);
+      }
+      if (s > 0 && gear.ring) p('gem', color('ring'), 0.16, 0, 0.036, 0.11, 0.114, 0.102);
     });
   }
   if (gear.shield)

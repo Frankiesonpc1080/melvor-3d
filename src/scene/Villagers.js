@@ -24,27 +24,27 @@ const cast = {
   agility: [-1.59, 0, 0.74, 0.77, 0x2f8d87, 1, 1, 'bun'],
 };
 
-function attendant(add, coat, face, locks, hat) {
+function attendant(body, arms, add, coat, face, locks, hat) {
   const disc = (c, y, w, h) => add('drum', c, 0, y, 0, w, h, w);
   const apron = hat === 'chef' || hat === 'goggles';
   const trim = hat === 'chef' ? cream : gold;
   const beard = hat === 'knit' || hat === 'cap' || hat === 'goggles';
-  add('drum', coat, 0, 0.97, 0, 0.67, 0.72, 0.54);
-  add('drum', leather, 0, 0.8, 0, 0.72, 0.12, 0.57);
-  add('box', trim, 0, 0.8, 0.29, 0.16, 0.13, 0.04);
+  body('drum', coat, 0, 0.97, 0, 0.67, 0.72, 0.54);
+  body('drum', leather, 0, 0.8, 0, 0.72, 0.12, 0.57);
+  body('box', trim, 0, 0.8, 0.29, 0.16, 0.13, 0.04);
   add('stone', face, 0, 1.61, 0, 0.69, 0.68, 0.65);
   add('stone', locks, 0, 1.72, -0.095, 0.77, 0.66, 0.64);
-  disc(cream, 1.32, 0.65, 0.11);
-  add('gem', trim, 0, 1.26, 0.317, 0.17, 0.24, 0.08);
+  body('drum', cream, 0, 1.32, 0, 0.65, 0.11, 0.65);
+  body('gem', trim, 0, 1.26, 0.317, 0.17, 0.24, 0.08);
   for (const s of [-1, 1]) {
     const reach = s < 0 ? 0.08 : 0.24;
-    add('drum', ink, s * 0.16, 0.45, 0, 0.265, 0.56, 0.29);
-    add('stone', leather, s * 0.16, 0.145, 0.05, 0.32, 0.31, 0.45);
-    add('drum', leather, s * 0.16, 0.27, 0, 0.31, 0.1, 0.32);
-    add('stone', coat, s * 0.36, 1.15, 0, 0.3, 0.42, 0.36, s * 0.3);
-    add('drum', coat, s * 0.425, 0.96, reach / 2, 0.22, 0.35, 0.23, 0, 0, -reach * 2.5);
-    add('drum', trim, s * 0.425, 0.85, reach, 0.23, 0.075, 0.24);
-    add('stone', face, s * 0.425, 0.76, reach, 0.22, 0.23, 0.24);
+    body('drum', ink, s * 0.16, 0.45, 0, 0.265, 0.56, 0.29);
+    body('stone', leather, s * 0.16, 0.145, 0.05, 0.32, 0.31, 0.45);
+    body('drum', leather, s * 0.16, 0.27, 0, 0.31, 0.1, 0.32);
+    arms[s]('stone', coat, s * 0.36, 1.15, 0, 0.3, 0.42, 0.36, s * 0.3);
+    arms[s]('drum', coat, s * 0.425, 0.96, reach / 2, 0.22, 0.35, 0.23, 0, 0, -reach * 2.5);
+    arms[s]('drum', trim, s * 0.425, 0.85, reach, 0.23, 0.075, 0.24);
+    arms[s]('stone', face, s * 0.425, 0.76, reach, 0.22, 0.23, 0.24);
     add('stone', face, s * 0.324, 1.56, 0, 0.13, 0.18, 0.14);
     add('stone', ink, s * 0.129, 1.61, 0.305, 0.07, 0.102, 0.066);
     add('box', locks, s * 0.13, 1.695, 0.286, 0.117, 0.029, 0.045, -s * 0.12);
@@ -55,7 +55,7 @@ function attendant(add, coat, face, locks, hat) {
   }
   if (beard) add('stone', locks, 0, 1.397, 0.177, 0.56, 0.42, 0.38);
   add('box', leather, 0, 1.48, beard ? 0.368 : 0.296, 0.117, 0.027, 0.023);
-  if (apron) add('box', hat === 'chef' ? cream : leather, 0, 0.915, 0.303, 0.46, 0.67, 0.06);
+  if (apron) body('box', hat === 'chef' ? cream : leather, 0, 0.915, 0.303, 0.46, 0.67, 0.06);
   switch (hat) {
     case 'chef':
       disc(cream, 1.886, 0.71, 0.225);
@@ -94,14 +94,58 @@ function attendant(add, coat, face, locks, hat) {
 }
 
 export function villagers(scene) {
+  const rigs = [];
   for (const station of scene.children) {
     const meta = station.children.find((c) => c.userData.interact?.kind === 'zone')?.userData.interact;
     if (!meta || !cast[meta.skill]) continue;
     const [x, y, z, yaw, coat, complexion, style, hat] = cast[meta.skill];
-    const model = detail(station, (add) => attendant(add, coat, skin[complexion], hair[style], hat));
+    const model = detail(station, (body) => {
+      const parts = { head: [], left: [], right: [] };
+      const collect =
+        (part) =>
+        (...args) =>
+          parts[part].push(args);
+      attendant(
+        body,
+        { '-1': collect('left'), 1: collect('right') },
+        collect('head'),
+        coat,
+        skin[complexion],
+        hair[style],
+        hat,
+      );
+      const rig = { phase: rigs.length * 2.4 };
+      for (const [name, shapes] of Object.entries(parts)) {
+        const joint = detail(station, (add) => shapes.forEach((args) => add(...args)));
+        joint.position.set(
+          name === 'head' ? 0 : name === 'left' ? -0.36 : 0.36,
+          name === 'head' ? 1.32 : 1.16,
+          0,
+        );
+        joint.geometry.translate(-joint.position.x, -joint.position.y, 0);
+        joint.userData.interact = meta;
+        joint.name = name;
+        rig[name] = joint;
+      }
+      rigs.push(rig);
+    });
+    const { head, left, right } = rigs.at(-1);
+    model.add(head, left, right);
     model.position.set(x, y, z);
     model.rotation.y = yaw;
     model.userData.interact = meta;
     model.name = meta.skill + ' attendant';
   }
+  return (t) => {
+    for (const { head, left, right, phase } of rigs) {
+      const sway = Math.sin(t * 1.8 + phase);
+      const greeting = Math.max(0, Math.sin(t * 0.73 + phase)) ** 6;
+      head.rotation.y = 0.32 * Math.sin(t * 0.84 + phase);
+      head.rotation.x = 0.075 * sway + 0.17 * greeting;
+      head.rotation.z = 0.065 * Math.cos(t + phase);
+      left.rotation.x = -0.12 + 0.15 * sway;
+      right.rotation.x = -0.17 - greeting * 1.35;
+      right.rotation.z = 0.09 + greeting * (0.78 + 0.24 * Math.sin(8 * t + phase));
+    }
+  };
 }

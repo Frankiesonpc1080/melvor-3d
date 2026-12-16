@@ -1,3 +1,4 @@
+import { meadow } from './Meadow.js';
 import { villagers } from './Villagers.js';
 import { landscape, trail, foliage, dress } from './Art.js';
 import * as THREE from 'three';
@@ -112,7 +113,8 @@ export class WorldBuilder {
     this.buildAgilityCourse();
     this.buildTownshipVista();
     this.buildCombatArena();
-    villagers(scene);
+    this.animateVillagers = villagers(scene);
+    this.animateMeadow = meadow(scene);
     this.buildDecor();
     this.buildSelectionRing();
   }
@@ -819,6 +821,8 @@ export class WorldBuilder {
   }
 
   update(t, dt) {
+    this.animateVillagers(t);
+    this.animateMeadow(t);
     if (this.oceanGeo) {
       const pos = this.oceanGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
